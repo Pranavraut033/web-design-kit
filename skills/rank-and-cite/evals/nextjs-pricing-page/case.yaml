@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: nextjs-pricing-page
+expected_outcome: |
+  Finds the layout-level robots noindex and fixes it, adds page-level metadata (title, description,
+  canonical, OG) via the Next.js metadata API on the pricing route, moves the plan data out of
+  client-only useEffect so prices are in server-rendered HTML, uses a real h1 and a question-style
+  answer about cost, adds Product/SoftwareApplication JSON-LD with offers matching the visible
+  prices, and states that verification was source-only because no server could run.
+context:
+  scaffold_script: place-files.sh

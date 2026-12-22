@@ -1,6 +1,10 @@
 {
-  "name": "ui-interactions",
-  "description": "Pick and build UI interactions by name from a collection of 145 entries, each with numbers and a working demo.",
-  "version": "0.1.0",
-  "author": { "name": "Pranav Raut" }
+  "name": "web-design-kit",
+  "displayName": "Web Design Kit",
+  "description": "Six skills for building marketing websites: one conductor (marketing-website) plus brand, components, 145 UI interactions with demos, search and AI answers, and a GDPR audit.",
+  "version": "0.2.0",
+  "author": { "name": "Pranav Raut", "url": "https://github.com/Pranavraut033" },
+  "homepage": "https://github.com/Pranavraut033/web-design-kit",
+  "repository": "https://github.com/Pranavraut033/web-design-kit",
+  "keywords": ["marketing", "landing-page", "design", "animation", "seo", "gdpr"]
 }

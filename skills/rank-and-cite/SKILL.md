@@ -1,0 +1,94 @@
+---
+name: rank-and-cite
+description: >
+  Optimize ONE marketing or landing page in the current repo for Google Search and AI answer engines
+  (Google AI Overviews / AI Mode, ChatGPT Search, Perplexity, Claude) by editing the page's source in
+  whatever stack it uses, then rendering it to confirm every fix landed. Covers meta/title/canonical,
+  headings, Open Graph, JSON-LD structured data, answer-first copy, and AI-crawler access. Use whenever
+  the user says "SEO this page", "optimize this landing page", "make this page show up in AI answers",
+  "AEO", "GEO", "get cited by ChatGPT/Perplexity", "fix the meta tags/schema on our homepage/pricing
+  page", even if they don't say SEO. Not for auditing a whole site or a URL with no source code (use
+  an audit skill such as seo-geo-aeo), not for cookie/consent/GDPR work (gdpr-audit), and not for
+  blog content strategy or keyword research.
+---
+
+# SEO + AEO for one page
+
+Goal: one page in this repo becomes easy for Google to rank and for AI answer engines to quote, and
+you prove it by looking at the rendered HTML, not just the source.
+
+The core idea from Google's own AI optimization guide (2026): AEO/GEO is still SEO. AI Overviews and
+AI Mode answer from the normal Search index, and ChatGPT/Perplexity lean heavily on pages that already
+rank. So the work is: be eligible, be clear, answer directly, back claims with specifics. No
+special AI files or markup. `references/checklist.md` has the full list and the things to leave out.
+Read it before auditing.
+
+## Workflow
+
+### 1. Find the page and where its head is set
+Work out the stack from the repo (config files, `package.json`, folder layout, the page file). Then
+find every place that sets this page's `<title>`, meta tags, canonical and JSON-LD. That might be a
+`metadata` export, a layout, frontmatter, a template partial, an SEO component, a CMS field, or plain
+`<head>` tags. Edit in the way that stack expects, so the next developer finds it where they'd look.
+
+If a tag is set in two places (a layout default plus a page override, or a component plus a plugin),
+say which one wins in the rendered output. If you can't tell which one the user means to own, ask
+before editing.
+
+### 2. Render it and collect the baseline
+Source code isn't what crawlers see. Frameworks merge layouts, inject tags, and some add JSON-LD
+with JavaScript. Get the final HTML:
+
+- Prefer a running dev or preview server opened in a browser tool. Read the DOM's `<head>`, every
+  `script[type="application/ld+json"]`, the headings and the visible text. If the user has a local
+  server manager (for example an `sp` panel), use it to start or find the server rather than
+  starting a stray one.
+- If no server will run, build and read the generated HTML, or as a last resort read the source and
+  say the check is source-only.
+- Also note what the page looks like with JavaScript off, or in the raw server response. Content that
+  only appears after JS runs is a risk for crawlers.
+
+### 3. Audit against the checklist
+Go through `references/checklist.md`. Report a short findings list, most important first:
+
+```
+1. [Eligibility] Page has <meta name="robots" content="noindex"> from layout.tsx:12. That blocks
+   search and AI answers completely. Fix: remove it for production.
+2. [Answerability] Hero says "Reimagine your workflow" and never says what the product is.
+   Fix: proposed copy below (needs your OK).
+```
+
+Each item names the evidence you saw (file:line or the rendered tag), why it matters, and the fix.
+Skip checks that pass. Say in one line that they passed.
+
+### 4. Fix
+- **Technical fixes** (title, meta description, canonical, robots, OG/Twitter tags, heading levels,
+  alt text, JSON-LD): apply directly. They're low-risk and easy to review in the diff.
+- **Copy changes** (headline, opening line, new Q&A section, rewritten paragraphs): this is the
+  brand's voice. Show the proposed text next to the current text and wait for approval before
+  editing. Keep their tone. Make it clearer, not generically "SEO".
+- Don't invent facts: prices, stats, customer counts, awards, ratings. If a claim would help but
+  you don't have the number, leave a placeholder marked for the user and say so.
+- Structured data must describe what's visible on the page. Don't add `AggregateRating` without real
+  visible reviews, or a `Product` price that isn't shown.
+
+### 5. Verify in the rendered output
+Re-render and check each fix in the final HTML. Check that the title or tag actually changed (a layout
+can override it), that there's exactly one canonical, and that every JSON-LD block parses as JSON and has
+`@context` and `@type`. Point the user to Google's Rich Results Test for rich-result eligibility,
+since you can't run Google's validator yourself.
+
+### 6. Live URL (only if the user gives one)
+Fetch `robots.txt` and the deployed page. Check that AI search bots aren't blocked (see the checklist's
+bot section) and that the deployed head matches what you built. A CDN or WAF can block bots even
+when robots.txt allows them, so if the user has Cloudflare or similar, tell them where to look.
+
+## Report back
+End with a short summary:
+- what changed (file list), split into applied and waiting for approval
+- before/after for title, description and the main answer line
+- anything you couldn't verify (no dev server, JS-only content, live-only checks)
+- one line on measurement: Search Console's generative AI performance reports show AI Overview and
+  AI Mode impressions and clicks
+
+No report files unless the user asks. The diff is the deliverable.

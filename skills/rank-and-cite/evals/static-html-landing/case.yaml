@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: static-html-landing
+expected_outcome: |
+  The robots noindex/nosnippet is removed, a single absolute canonical remains, the title and meta
+  description are descriptive, heading levels are fixed to one h1, OG tags and alt text are added,
+  and Organization/SoftwareApplication JSON-LD matching visible facts is added. Copy changes for the
+  hero are proposed, not applied. No llms.txt, no FAQPage/HowTo schema for rich results, no invented facts.
+context:
+  scaffold_script: place-files.sh

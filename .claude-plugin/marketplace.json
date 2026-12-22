@@ -1,11 +1,11 @@
 {
-  "name": "ui-interactions",
+  "name": "web-design-kit",
   "owner": { "name": "Pranav Raut" },
   "plugins": [
     {
-      "name": "ui-interactions",
+      "name": "web-design-kit",
       "source": "./",
-      "description": "Pick and build UI interactions by name from a collection of 145 entries, each with numbers and a working demo."
+      "description": "Six skills for building marketing websites: marketing-website, brand-first-design, ui-builder, ui-interactions, rank-and-cite and gdpr-audit."
     }
   ]
 }

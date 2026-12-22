@@ -13,7 +13,7 @@ own stack.
 **Collection root:** the repository this skill sits in, two folders above this file (follow the
 symlink if the skill was linked into a skills folder). If there is no `entries/` folder there,
 the skill was installed on its own: read entries and demos from
-`https://raw.githubusercontent.com/Pranavraut033/ui-interactions/main/entries/<id>/entry.md`
+`https://raw.githubusercontent.com/Pranavraut033/web-design-kit/main/entries/<id>/entry.md`
 (and `demo.html`), or work from `references/` here alone.
 
 | What | Where |

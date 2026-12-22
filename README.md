@@ -1,8 +1,21 @@
-# UI interactions
+# Web design kit
 
-A collection of 145 UI interactions (microinteractions), by Pranav Raut. Each one has an agreed
-name, a short written entry with its numbers, and a demo you can press, drag and hover. The same
-folder is also a skill that lets a coding agent pick and build them by name.
+Six agent skills for building marketing websites, by Pranav Raut, plus the collection of 145
+UI interactions (microinteractions) one of them reads. Each interaction has an agreed name, a
+short written entry with its numbers, and a demo you can press, drag and hover.
+
+## The skills
+
+Call `/marketing-website` and it runs the others in order. Each also works on its own.
+
+| Skill | What it does |
+|---|---|
+| `marketing-website` | The conductor: brief and reference sites, then the five below in order, then a browser check |
+| `brand-first-design` | Researches a theme, palette and type for the product instead of default looks |
+| `ui-builder` | Tokens, reusable components, every state, keyboard and contrast |
+| `ui-interactions` | Picks motion by name from the 145 entries and builds it in your stack |
+| `rank-and-cite` | Makes one page easy for Google and AI answer engines to find and quote |
+| `gdpr-audit` | Scans a site for GDPR and cookie issues, reports, fixes only on your go |
 
 ## What is here
 
@@ -10,7 +23,8 @@ folder is also a skill that lets a coding agent pick and build them by name.
 |---|---|
 | `entries/<id>/` | `entry.md` (what it is, when to use it, numbers, reduced-motion version) and `demo.html` (one self-contained file) |
 | `index.html` | The showcase page with every demo, built from the entries |
-| `skills/ui-interactions/` | The agent skill: `SKILL.md`, a catalogue of all entries and the motion rules |
+| `skills/` | The six skills, one folder each |
+| `tests/gdpr-audit/` | Tests and evals for the GDPR scanner |
 | `research/master-list.md` | The wider list of 310 interactions, built or not, with sources |
 | `site/`, `tools/` | The page template and the scripts that build and check everything |
 | `vendor/` | Google's Material Web library (Apache-2.0), used only by six Material demos |
@@ -27,25 +41,23 @@ python3 -m http.server 8733
 
 Then open `http://localhost:8733/`. Any static file server works.
 
-## Use it as an agent skill
+## Install the skills
 
-The skill reads entries from this repository, so keep the clone.
+`ui-interactions` reads entries from this repository, so keep the clone.
 
 **Claude Code, as a plugin:**
 
 ```
-/plugin marketplace add Pranavraut033/ui-interactions
-/plugin install ui-interactions@ui-interactions
+/plugin marketplace add Pranavraut033/web-design-kit
+/plugin install web-design-kit@web-design-kit
 ```
 
-**Claude Code or any agent that reads skill folders, by link:**
+**Any agent that reads skill folders:** clone the repo and link or copy the folders under
+`skills/` into the agent's skills folder.
 
 ```bash
-git clone https://github.com/Pranavraut033/ui-interactions.git
-ln -s "$PWD/ui-interactions/skills/ui-interactions" ~/.claude/skills/ui-interactions
+git clone https://github.com/Pranavraut033/web-design-kit.git
 ```
-
-For other agents, point them at `skills/ui-interactions/SKILL.md`.
 
 ## Add or change an entry
 
@@ -58,5 +70,7 @@ one, and the feel of each demo has not had a final review.
 
 ## Licence
 
-No licence has been chosen yet, so all rights are reserved for now. The file
-`vendor/material-web.js` is Google's and is under Apache-2.0 (`vendor/LICENSE-material-web.txt`).
+`skills/gdpr-audit` and `skills/rank-and-cite` are MIT (licence file in each folder).
+`vendor/material-web.js` is Google's, under Apache-2.0 (`vendor/LICENSE-material-web.txt`).
+`skills/gdpr-audit/data` holds the Open Cookie Database with its own licence file.
+No licence has been chosen yet for the rest, so all rights are reserved there for now.
