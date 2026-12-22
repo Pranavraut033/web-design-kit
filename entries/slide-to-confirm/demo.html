@@ -1,0 +1,195 @@
+<!-- ponytail: no haptics, sound or shimmer on the label, and nothing is really powered off -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slide to confirm</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.track {
+  position: relative; width: 264px; height: 60px; border-radius: 30px; background: var(--track);
+  user-select: none; -webkit-user-select: none;
+}
+.track .label {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding-left: 48px; color: var(--muted); pointer-events: none;
+}
+.thumb {
+  position: absolute; top: 4px; left: 4px; width: 52px; height: 52px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface); color: var(--danger); cursor: grab;
+  touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.thumb.dragging { cursor: grabbing; }
+.track.done { background: var(--danger); }
+.track.done .label { color: var(--on-accent); padding: 0 56px 0 0; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+/* prefers-reduced-motion is handled in the script: the thumb returns at once. */
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="track" id="track">
+      <span class="label" id="label">slide to power off</span>
+      <div class="thumb" id="thumb" role="slider" tabindex="0" aria-label="Slide to power off"
+        aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/></svg>
+      </div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Drag the round thumb to the far end. Let go early and it returns. Arrow keys and End also work.</p>
+</main>
+<script>
+const CONFIRM_FRACTION = 0.95;
+const LABEL_FADE_FRACTION = 0.5;
+const KEY_STEP_FRACTION = 0.1;
+const DONE_MS = 1600;
+const STIFFNESS = 400;
+const DAMPING = 34;
+const SUBSTEP_MS = 4;
+const MAX_FRAME_MS = 64;
+const INSET_PX = 4;
+
+const track = document.getElementById('track');
+const thumb = document.getElementById('thumb');
+const label = document.getElementById('label');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let x = 0;        // thumb offset from the start, px
+let v = 0;        // px/s
+let drag = null;
+let done = false;
+let raf = 0;
+let last = 0;
+
+function travel() { return track.clientWidth - thumb.offsetWidth - 2 * INSET_PX; }
+
+function render() {
+  const share = x / travel();
+  thumb.style.transform = 'translateX(' + x + 'px)';
+  thumb.setAttribute('aria-valuenow', Math.round(Math.max(0, Math.min(1, share)) * 100));
+  label.style.opacity = done ? 1 : Math.max(0, 1 - share / LABEL_FADE_FRACTION);
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+
+function tick(now) {
+  let left = Math.max(0, Math.min(now - last, MAX_FRAME_MS)) / 1000;
+  last = now;
+  while (left > 0) {
+    const dt = Math.min(left, SUBSTEP_MS / 1000);
+    v += (-STIFFNESS * x - DAMPING * v) * dt;
+    x += v * dt;
+    if (x < 0) { x = 0; v = 0; }      // the thumb stops against the end of the track
+    left -= dt;
+  }
+  if (Math.abs(x) < 0.01 && Math.abs(v) < 0.01) { x = 0; v = 0; }
+  render();
+  raf = x || v ? requestAnimationFrame(tick) : 0;
+}
+
+function goBack() {
+  halt();
+  if (reduced.matches) { x = 0; v = 0; render(); return; }
+  last = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+function confirmAction() {
+  halt();
+  done = true; drag = null; v = 0; x = travel();
+  thumb.classList.remove('dragging');
+  thumb.setAttribute('aria-disabled', 'true');
+  track.classList.add('done');
+  label.textContent = 'Powered off';
+  status.textContent = 'Confirmed';
+  render();
+  setTimeout(function () {
+    done = false;
+    thumb.removeAttribute('aria-disabled');
+    track.classList.remove('done');
+    label.textContent = 'slide to power off';
+    status.textContent = '';
+    goBack();
+  }, DONE_MS);
+}
+
+thumb.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || done || drag) return;
+  thumb.setPointerCapture(e.pointerId);
+  halt();                              // grab: keep the current position
+  v = 0;
+  drag = { id: e.pointerId, dx: e.clientX - x };
+  thumb.classList.add('dragging');
+  status.textContent = '';
+});
+thumb.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  x = Math.max(0, Math.min(travel(), e.clientX - drag.dx));
+  render();
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag = null;
+  thumb.classList.remove('dragging');
+  if (e.type === 'pointerup' && x >= travel() * CONFIRM_FRACTION) confirmAction();
+  else goBack();
+}
+thumb.addEventListener('pointerup', release);
+thumb.addEventListener('pointercancel', release);
+thumb.addEventListener('lostpointercapture', release);
+
+thumb.addEventListener('keydown', function (e) {
+  const up = e.key === 'ArrowRight' || e.key === 'ArrowUp';
+  const down = e.key === 'ArrowLeft' || e.key === 'ArrowDown';
+  if (!up && !down && e.key !== 'Home' && e.key !== 'End') return;
+  e.preventDefault();
+  if (done || drag || (e.repeat && e.key === 'End')) return;
+  halt();
+  v = 0;
+  if (e.key === 'End') x = travel();
+  else if (e.key === 'Home') x = 0;
+  else x = Math.max(0, Math.min(travel(), x + (up ? 1 : -1) * KEY_STEP_FRACTION * travel()));
+  if (x >= travel() * CONFIRM_FRACTION) confirmAction();
+  else render();
+});
+thumb.addEventListener('blur', function () { if (!done && !drag && x) goBack(); });
+</script>
+</body>
+</html>

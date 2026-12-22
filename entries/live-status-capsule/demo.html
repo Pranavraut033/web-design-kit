@@ -1,0 +1,241 @@
+<!-- ponytail: the capsule is drawn inside a fake phone; real Live Activities are system chrome, with haptics, a tap that opens the app and two activities side by side, none of which is here -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expanding status capsule</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --behind: var(--text); --on-behind: var(--surface); }
+@media (prefers-color-scheme: dark) { :root { --behind: var(--bg); --on-behind: var(--text); } }
+.phone { position: relative; width: 232px; height: 440px; overflow: hidden; border: 1px solid var(--line); border-radius: 28px; background: var(--surface); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active { opacity: 0.7; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.island { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); overflow: hidden; background: var(--behind); color: var(--on-behind); border: 1px solid var(--line); }
+.compact { position: absolute; inset: 0; width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border: 0; background: transparent; font-size: 13px; touch-action: none; }
+.island button:focus-visible { outline-offset: -3px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--accent); }
+.time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.big { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 212px; height: 118px; padding: 14px 16px; }
+.big .line { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.big .time { font-size: 26px; }
+.big .btns { display: flex; gap: 8px; margin-top: 10px; }
+.big button { flex: 1; min-height: 44px; border: 1px solid var(--muted); border-radius: 22px; background: transparent; font-size: 14px; }
+.apps { display: grid; grid-template-columns: repeat(4, 40px); justify-content: space-between; gap: 18px 0; padding: 150px 18px 0; }
+.apps i { height: 40px; border-radius: 10px; background: var(--track); }
+.start:disabled { pointer-events: none; }
+.start { position: absolute; left: 16px; right: 16px; bottom: 18px; min-height: 48px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .compact, .big { transition: opacity 150ms; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="apps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <button type="button" class="start" id="start">Start timer</button>
+      <div class="island" id="island">
+        <button type="button" class="compact" id="compact" aria-expanded="false" aria-label="Timer, expand"><span class="dot"></span><span class="time" id="small"></span></button>
+        <div class="big" id="big">
+          <div class="line"><span>Tea timer</span><span class="time" id="large"></span></div>
+          <div class="btns">
+            <button type="button" id="pause">Pause</button>
+            <button type="button" id="end">End</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Start the timer, then press and hold the capsule. Tap outside to close it.</p>
+</main>
+<script>
+const STIFFNESS = 380;
+const DAMPING = 28;
+const STEP_S = 0.004;
+const MAX_FRAME_S = 0.25;
+const HOLD_MS = 350;
+const HOLD_SWELL_SCALE = 1.06;
+const AUTO_START_MS = 900;
+const TIMER_S = 180;
+const IDLE_W_PX = 72;
+const COMPACT_W_PX = 156;
+const SMALL_H_PX = 28;
+const BIG_W_PX = 212;
+const BIG_H_PX = 118;
+const BIG_RADIUS_PX = 34;
+
+const $ = function (id) { return document.getElementById(id); };
+const phone = $('phone'), island = $('island'), compact = $('compact'), big = $('big'),
+  small = $('small'), large = $('large'), startBtn = $('start'), pauseBtn = $('pause'), endBtn = $('end');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let live = false;
+let expanded = false;
+let pressing = false;
+let holdTimer = 0;
+let endsAt = 0;
+let pausedLeft = 0;      // ms left while paused, 0 when running
+let size = { w: IDLE_W_PX, h: SMALL_H_PX };
+let vel = { w: 0, h: 0 };
+let last = 0;
+let raf = 0;
+
+function target() {
+  if (expanded) return { w: BIG_W_PX, h: BIG_H_PX };
+  const k = pressing ? HOLD_SWELL_SCALE : 1;
+  return { w: (live ? COMPACT_W_PX : IDLE_W_PX) * k, h: SMALL_H_PX * k };
+}
+
+function clamp(n) { return Math.max(0, Math.min(1, n)); }
+
+function render() {
+  const e = clamp((size.h - SMALL_H_PX) / (BIG_H_PX - SMALL_H_PX));
+  const shown = clamp((size.w - IDLE_W_PX) / (COMPACT_W_PX - IDLE_W_PX));
+  island.style.width = size.w + 'px';
+  island.style.height = size.h + 'px';
+  island.style.borderRadius = Math.min(size.h / 2, BIG_RADIUS_PX) + 'px';
+  compact.style.opacity = expanded && reduced.matches ? 0 : shown * clamp(1 - e * 3);
+  big.style.opacity = clamp((e - 0.4) / 0.6);
+  compact.style.visibility = expanded ? 'hidden' : 'visible';
+  big.style.visibility = expanded || e > 0.01 ? 'visible' : 'hidden';
+}
+
+function tick(now) {
+  let left = Math.max(0, Math.min((now - last) / 1000, MAX_FRAME_S));
+  last = now;
+  const to = target();
+  while (left > 0) {
+    const dt = Math.min(left, STEP_S);
+    left -= dt;
+    ['w', 'h'].forEach(function (k) {
+      vel[k] += (-STIFFNESS * (size[k] - to[k]) - DAMPING * vel[k]) * dt;
+      size[k] += vel[k] * dt;
+    });
+  }
+  const rest = ['w', 'h'].every(function (k) { return Math.abs(size[k] - to[k]) < 0.1 && Math.abs(vel[k]) < 1; });
+  if (rest) { size = to; vel = { w: 0, h: 0 }; }
+  render();
+  raf = rest ? 0 : requestAnimationFrame(tick);
+}
+
+function update() {
+  compact.disabled = !live;
+  compact.setAttribute('aria-expanded', expanded);
+  big.inert = !expanded;
+  startBtn.disabled = live;
+  startBtn.style.opacity = live ? 0.4 : '';
+  if (reduced.matches) {
+    size = target();
+    render();
+  } else {
+    render();
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  }
+}
+
+function clock() {
+  if (!live) return;
+  const ms = pausedLeft || Math.max(0, endsAt - performance.now());
+  const s = Math.ceil(ms / 1000);
+  small.textContent = large.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  if (s === 0) stopTimer();
+}
+
+function startTimer() {
+  if (live) return;
+  clearTimeout(autoTimer);
+  live = true;
+  pausedLeft = 0;
+  endsAt = performance.now() + TIMER_S * 1000;
+  pauseBtn.textContent = 'Pause';
+  const hadFocus = document.activeElement === startBtn;
+  clock();
+  update();
+  if (hadFocus) compact.focus({ preventScroll: true });
+}
+
+function stopTimer() {
+  const hadFocus = island.contains(document.activeElement);
+  clearTimeout(holdTimer);
+  live = expanded = pressing = false;
+  update();
+  if (hadFocus) startBtn.focus({ preventScroll: true });
+}
+
+function expand(next) {
+  if (!live || expanded === next) return;
+  expanded = next;
+  update();
+  (next ? pauseBtn : compact).focus({ preventScroll: true });
+}
+
+function letGo() {
+  clearTimeout(holdTimer);
+  if (!pressing) return;
+  pressing = false;
+  update();
+}
+
+compact.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || !live || pressing) return;
+  pressing = true;
+  update();
+  holdTimer = setTimeout(function () { pressing = false; expand(true); }, HOLD_MS);
+});
+compact.addEventListener('pointerup', letGo);
+compact.addEventListener('pointerleave', letGo);
+compact.addEventListener('pointercancel', letGo);
+// detail is 0 only for keyboard activation, so a short tap does not expand.
+compact.addEventListener('click', function (e) { if (e.detail === 0) expand(true); });
+phone.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+document.addEventListener('pointerdown', function (e) { if (!island.contains(e.target)) expand(false); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') expand(false); });
+
+startBtn.addEventListener('click', startTimer);
+endBtn.addEventListener('click', stopTimer);
+pauseBtn.addEventListener('click', function () {
+  if (pausedLeft) {
+    endsAt = performance.now() + pausedLeft;
+    pausedLeft = 0;
+  } else {
+    pausedLeft = Math.max(1, endsAt - performance.now());
+  }
+  pauseBtn.textContent = pausedLeft ? 'Resume' : 'Pause';
+});
+
+setInterval(clock, 200);
+const autoTimer = setTimeout(startTimer, AUTO_START_MS);
+update();
+</script>
+</body>
+</html>

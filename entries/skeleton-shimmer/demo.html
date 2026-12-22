@@ -1,0 +1,147 @@
+<!-- ponytail: loading is faked with a timer; a real list also handles errors and a minimum visible time for the skeleton -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skeleton shimmer</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --shimmer-ms: 1400ms; --band-width: 40%; --band-opacity: 0.7; --fade-ms: 200ms; }
+.list { position: relative; width: 100%; }
+.layer { list-style: none; margin: 0; padding: 0; }
+.layer li { display: flex; align-items: center; gap: 12px; height: 56px; }
+.avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); }
+.lines { flex: 1; min-width: 0; }
+.line { display: block; height: 20px; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.line + .line { color: var(--muted); }
+
+.content { opacity: 0; visibility: hidden; }
+.skeleton { position: absolute; inset: 0; overflow: hidden; visibility: hidden; }
+.skeleton .avatar, .skeleton .line::before { background: var(--track); }
+.skeleton .line::before {
+  content: ""; display: block; height: 12px; width: 70%; border-radius: 6px;
+  position: relative; top: 4px;
+}
+.skeleton .line + .line::before { width: 45%; }
+.band {
+  position: absolute; top: 0; bottom: 0; left: 0; width: var(--band-width);
+  background: linear-gradient(90deg, transparent, var(--surface), transparent);
+  opacity: var(--band-opacity); transform: translateX(-100%);
+  animation: sweep var(--shimmer-ms) linear infinite;
+}
+/* translateX is relative to the band: 250% of a 40% band is the full list width. */
+@keyframes sweep { to { transform: translateX(250%); } }
+/* The surface colour is darker than the placeholders in dark mode, so brighten instead. */
+@media (prefers-color-scheme: dark) {
+  :root { --band-opacity: 0.2; }
+  .band { background: linear-gradient(90deg, transparent, var(--muted), transparent); mix-blend-mode: color-dodge; }
+}
+
+.list.loading .skeleton { visibility: visible; }
+.list.ready .content { opacity: 1; visibility: visible; }
+.list.fade .content { transition: opacity var(--fade-ms) linear; }
+.list.fade .skeleton { opacity: 0; transition: opacity var(--fade-ms) linear, visibility 0s var(--fade-ms); }
+
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; }
+.reload {
+  height: 44px; padding: 0 20px; border: 0; border-radius: 12px;
+  background: var(--accent); color: var(--on-accent);
+  font: inherit; font-weight: 500; cursor: pointer;
+}
+.reload:focus-visible, .fast input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.fast { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  .band { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="list" id="list" aria-busy="false">
+      <ul class="layer content">
+        <li><span class="avatar"></span><span class="lines"><span class="line">Maya Chen</span><span class="line">Shared the trip photos</span></span></li>
+        <li><span class="avatar"></span><span class="lines"><span class="line">Jonas Weber</span><span class="line">Lunch on Friday?</span></span></li>
+        <li><span class="avatar"></span><span class="lines"><span class="line">Priya Nair</span><span class="line">Sent the final draft</span></span></li>
+      </ul>
+      <div class="layer skeleton" aria-hidden="true">
+        <ul class="layer">
+          <li><span class="avatar"></span><span class="lines"><span class="line"></span><span class="line"></span></span></li>
+          <li><span class="avatar"></span><span class="lines"><span class="line"></span><span class="line"></span></span></li>
+          <li><span class="avatar"></span><span class="lines"><span class="line"></span><span class="line"></span></span></li>
+        </ul>
+        <div class="band"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="reload" id="reload" type="button">Reload</button>
+      <label class="fast"><input type="checkbox" id="fast"> Fast load (150 ms)</label>
+    </div>
+  </div>
+  <p class="hint">Press Reload. Tick Fast load to see a load too short for a skeleton.</p>
+</main>
+<script>
+const LOAD_MS = 2200;
+const FAST_LOAD_MS = 150;
+const SHOW_AFTER_MS = 200;
+
+const list = document.getElementById('list');
+const reload = document.getElementById('reload');
+const fast = document.getElementById('fast');
+
+let showTimer = 0;
+let loadTimer = 0;
+
+function load() {
+  clearTimeout(showTimer);
+  clearTimeout(loadTimer);
+  list.classList.remove('loading', 'ready', 'fade');
+  list.setAttribute('aria-busy', 'true');
+  showTimer = setTimeout(function () { list.classList.add('loading'); }, SHOW_AFTER_MS);
+  loadTimer = setTimeout(finish, fast.checked ? FAST_LOAD_MS : LOAD_MS);
+}
+
+function finish() {
+  clearTimeout(showTimer);
+  // Cross-fade only if the skeleton was shown; otherwise the content simply appears.
+  if (list.classList.contains('loading')) list.classList.add('fade');
+  list.classList.remove('loading');
+  list.classList.add('ready');
+  list.setAttribute('aria-busy', 'false');
+}
+
+reload.addEventListener('click', load);
+load();
+</script>
+</body>
+</html>

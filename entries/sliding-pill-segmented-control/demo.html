@@ -1,0 +1,238 @@
+<!-- ponytail: no haptics, and iOS also dims or enlarges segments while dragging -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sliding pill segmented control</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.segments {
+  position: relative; display: flex; max-width: 100%; padding: 4px;
+  background: var(--track); border-radius: 14px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.segment {
+  position: relative; z-index: 1; height: 44px; padding: 0 10px; white-space: nowrap;
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  border: 0; border-radius: 10px; background: none; color: var(--muted);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.segment[aria-checked="true"] { color: var(--text); }
+.segment:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pill { position: absolute; top: 4px; left: 0; width: 0; height: 44px; }
+/* the scale sits on an inner layer so it never fights the position */
+.pill::before {
+  content: ''; position: absolute; inset: 0; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px;
+  transition: transform var(--press-ms) ease-out;
+}
+.pill.pressed::before { transform: scale(var(--press-scale)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pill::before { transition: none; }
+  .pill.pressed::before { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="segments" id="segments" role="radiogroup" aria-label="Range">
+      <span class="pill" id="pill" aria-hidden="true"></span>
+      <button class="segment" type="button" role="radio" aria-checked="true" tabindex="0">Day</button>
+      <button class="segment" type="button" role="radio" aria-checked="false" tabindex="-1">Week</button>
+      <button class="segment" type="button" role="radio" aria-checked="false" tabindex="-1">Month</button>
+      <button class="segment" type="button" role="radio" aria-checked="false" tabindex="-1">All time</button>
+    </div>
+  </div>
+  <p class="hint">Tap a segment or drag the pill. Left and Right arrows also work.</p>
+</main>
+<script>
+const STIFFNESS = 400;
+const DAMPING = 30;
+const PRESS_SCALE = 0.96;
+const PRESS_MS = 140;
+const DRAG_SLOP_PX = 4;
+
+const group = document.getElementById('segments');
+const pill = document.getElementById('pill');
+const items = Array.from(group.querySelectorAll('.segment'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+group.style.setProperty('--press-scale', PRESS_SCALE);
+group.style.setProperty('--press-ms', PRESS_MS + 'ms');
+
+let selected = 0;
+let c = 0, cv = 0;       // pill centre and its speed
+let w = 0, wv = 0;       // pill width and its speed
+let press = null;        // { id, startX, startC, onPill, index, moved }
+let last = 0;
+let raf = 0;
+
+function centre(i) { return items[i].offsetLeft + items[i].offsetWidth / 2; }
+
+function nearest(x) {
+  let best = 0;
+  items.forEach(function (_, i) {
+    if (Math.abs(centre(i) - x) < Math.abs(centre(best) - x)) best = i;
+  });
+  return best;
+}
+
+// the segment under a point, or -1
+function indexAt(e) {
+  return items.findIndex(function (item) {
+    const r = item.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  });
+}
+
+function dragging() { return press !== null && press.onPill; }
+
+function render() {
+  pill.style.left = (c - w / 2) + 'px';
+  pill.style.width = w + 'px';
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.032));
+  last = now;
+  let moving = false;
+  const target = dragging() ? nearest(c) : selected;
+  const tw = items[target].offsetWidth;
+
+  wv += (-STIFFNESS * (w - tw) - DAMPING * wv) * dt;
+  w += wv * dt;
+  if (Math.abs(w - tw) < 0.01 && Math.abs(wv) < 0.01) { w = tw; wv = 0; }
+  else moving = true;
+
+  if (!dragging()) {
+    const tc = centre(selected);
+    cv += (-STIFFNESS * (c - tc) - DAMPING * cv) * dt;
+    c += cv * dt;
+    if (Math.abs(c - tc) < 0.01 && Math.abs(cv) < 0.01) { c = tc; cv = 0; }
+    else moving = true;
+  }
+
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+function jump() {
+  if (!dragging()) c = centre(selected);
+  w = items[dragging() ? nearest(c) : selected].offsetWidth;
+  cv = wv = 0;
+  render();
+}
+
+function animate() {
+  if (reduced.matches) return jump();
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function select(i) {
+  selected = i;
+  items.forEach(function (item, n) {
+    item.setAttribute('aria-checked', String(n === i));
+    item.tabIndex = n === i ? 0 : -1;
+  });
+  animate();
+}
+
+group.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || press) return;
+  const x = e.clientX - group.getBoundingClientRect().left - group.clientLeft;
+  const r = pill.getBoundingClientRect();
+  const onPill = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  press = { id: e.pointerId, startX: x, startC: c, onPill: onPill, index: indexAt(e), moved: false };
+  group.setPointerCapture(e.pointerId);
+  if (onPill) {
+    cv = 0;                       // take over from where the pill is now
+    pill.classList.add('pressed');
+  }
+});
+
+group.addEventListener('pointermove', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  const dx = e.clientX - group.getBoundingClientRect().left - group.clientLeft - press.startX;
+  if (Math.abs(dx) >= DRAG_SLOP_PX) press.moved = true;
+  if (!press.onPill) return;
+  // the limits widen if the pill was grabbed during an overshoot, so it never jumps
+  const lo = Math.min(centre(0), press.startC);
+  const hi = Math.max(centre(items.length - 1), press.startC);
+  c = Math.max(lo, Math.min(hi, press.startC + dx));
+  render();
+  animate();
+});
+
+function end(e, cancelled) {
+  if (!press || e.pointerId !== press.id) return;
+  const done = press;
+  press = null;
+  pill.classList.remove('pressed');
+  let next = selected;
+  if (!cancelled) {
+    const under = indexAt(e);
+    if (done.onPill && done.moved) next = nearest(c);
+    else if (under !== -1 && under === done.index) next = under;
+  }
+  select(next);
+  if (!cancelled) items[next].focus({ preventScroll: true });  // keep keyboard focus on the selected segment
+}
+
+group.addEventListener('pointerup', function (e) { end(e, false); });
+group.addEventListener('pointercancel', function (e) { end(e, true); });
+group.addEventListener('lostpointercapture', function (e) { end(e, true); });
+group.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+items.forEach(function (item, i) {
+  // Space, Enter and screen readers give a click with no pointer behind it
+  item.addEventListener('click', function (e) {
+    if (e.detail === 0) select(i);
+  });
+});
+
+group.addEventListener('keydown', function (e) {
+  const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (!step || press) return;
+  e.preventDefault();
+  const next = (selected + step + items.length) % items.length;
+  items[next].focus();
+  select(next);
+});
+
+window.addEventListener('resize', jump);
+jump();
+</script>
+</body>
+</html>

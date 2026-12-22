@@ -1,0 +1,353 @@
+<!-- ponytail: drawn inside a small phone frame with made-up apps; one page only, no folders, widgets or haptics, and Delete removes the icon without asking -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit-mode jiggle</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root {
+  --shadow: rgb(0 0 0 / 0.3); --on-icon: #ffffff;
+  --i1: #3b82f6; --i2: #22a06b; --i3: #e5793a; --i4: #9b5de5; --i5: #e0487a; --i6: #13a0b5;
+}
+.phone {
+  position: relative; isolation: isolate; overflow: hidden; width: 230px; height: 360px;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.toggle, .reset {
+  min-height: 44px; border: 0; border-radius: 22px; background: var(--track); color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.toggle { position: absolute; top: 8px; right: 12px; min-width: 64px; }
+.reset { padding: 0 20px; }
+.grid { position: absolute; top: 62px; left: 10px; width: 208px; height: 270px; }
+.slot { position: absolute; top: 0; left: 0; width: 52px; height: 72px; }
+.wig { position: relative; width: 100%; height: 100%; }
+.app {
+  width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0 0;
+  border: 0; background: none; color: var(--text); font: 11px/1.2 system-ui, sans-serif; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pic {
+  width: 44px; height: 44px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+  background-image: linear-gradient(160deg, color-mix(in srgb, var(--c) 70%, var(--on-icon)), var(--c));
+}
+.pic svg { width: 26px; height: 26px; fill: none; stroke: var(--on-icon); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.app:focus-visible, .toggle:focus-visible, .reset:focus-visible, .minus:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 12px; }
+.minus {
+  position: absolute; top: -10px; left: -10px; width: 32px; height: 32px; padding: 0; border: 0;
+  background: none; cursor: pointer; display: none;
+}
+.minus::before {
+  content: "\2212"; display: block; width: 20px; height: 20px; margin: 6px; border-radius: 50%;
+  background: var(--track); border: 1px solid var(--line); color: var(--text); font: 700 16px/17px system-ui;
+}
+.editing .minus { display: block; }
+.editing .app { cursor: grab; }
+.app { transition: transform var(--lift-ms) cubic-bezier(0.2, 0, 0, 1); }
+.slot.held .app { transform: scale(var(--held-scale)); }
+.editing .wig { animation: wiggle var(--wiggle-ms) ease-in-out infinite alternate; animation-delay: var(--delay); }
+.slot.held .wig { animation: none; }
+.slot.held .pic { box-shadow: 0 8px 18px var(--shadow); }
+.slot.held { z-index: 2; }
+@keyframes wiggle { from { transform: rotate(calc(var(--wiggle-deg) * -1)); } to { transform: rotate(var(--wiggle-deg)); } }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .editing .wig { animation: none; }
+  .app { transition: none; }
+  .editing .pic { outline: 2px dashed var(--muted); outline-offset: 2px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <button type="button" class="toggle" id="toggle">Edit</button>
+      <div class="grid" id="grid"></div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <button type="button" class="reset" id="reset">Reset</button>
+  </div>
+  <p class="hint">Press and hold an icon, then drag. Done stops the shaking.</p>
+</main>
+<script>
+const LONG_PRESS_MS = 500;
+const SLOP_PX = 8;
+const COLS = 4;
+const COL_PX = 52;
+const ROW_PX = 82;
+const WIGGLE_DEG = 2.2;
+const WIGGLE_MS = 130;
+const HELD_SCALE = 1.15;
+const LIFT_MS = 150;
+const REMOVE_MS = 180;
+const STIFFNESS = 420;
+const DAMPING = 34;
+const STEP_S = 0.004;
+
+const phone = document.getElementById('phone');
+const grid = document.getElementById('grid');
+const toggle = document.getElementById('toggle');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// name, colour, icon path
+const APPS = [
+  ['Mail', 1, 'M4 6h16v12H4zM4 7l8 6 8-6'],
+  ['Photos', 3, 'M4 5h16v14H4zM6 17l5-6 3 3 2-2 3 5'],
+  ['Maps', 2, 'M12 21s6-6 6-11a6 6 0 0 0-12 0c0 5 6 11 6 11zM12 8v4'],
+  ['Music', 5, 'M9 18V6l10-2v12M9 18a2.5 2 0 1 1-5 0 2.5 2 0 0 1 5 0zM19 16a2.5 2 0 1 1-5 0 2.5 2 0 0 1 5 0z'],
+  ['Clock', 4, 'M12 4a8 8 0 1 0 .1 0zM12 8v4l3 2'],
+  ['Notes', 6, 'M6 4h12v16H6zM9 9h6M9 13h6M9 17h3'],
+  ['Phone', 2, 'M7 4l3 5-2 2c1 2 3 4 5 5l2-2 5 3-2 3C10 20 4 12 4 6z'],
+  ['Weather', 1, 'M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11 1 3.500 3.500 0 0 0 1 7z'],
+  ['Camera', 4, 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3 3 0 1 0 .1 0z'],
+  ['Wallet', 3, 'M4 7h16v12H4zM4 7l12-3v3M15 13h2']
+];
+
+let order = [];
+let editing = false;
+let press = null;       // a pointer that is down but not yet dragging
+let drag = null;
+let raf = 0, last = 0;
+
+phone.style.setProperty('--wiggle-deg', WIGGLE_DEG + 'deg');
+phone.style.setProperty('--wiggle-ms', WIGGLE_MS + 'ms');
+phone.style.setProperty('--held-scale', HELD_SCALE);
+phone.style.setProperty('--lift-ms', LIFT_MS + 'ms');
+
+function home(index) { return { x: (index % COLS) * COL_PX, y: Math.floor(index / COLS) * ROW_PX }; }
+
+function draw(item) {
+  const held = drag && drag.item === item;
+  item.el.style.transform = 'translate(' + item.x + 'px, ' + item.y + 'px)';
+  item.el.classList.toggle('held', !!held);
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));
+  last = now;
+  const steps = Math.ceil(dt / STEP_S), h = dt / steps;
+  let busy = false;
+  order.forEach(function (item, i) {
+    if (!drag || drag.item !== item) {
+      const t = home(i);
+      for (let s = 0; s < steps; s++) {
+        item.vx += (-STIFFNESS * (item.x - t.x) - DAMPING * item.vx) * h;
+        item.vy += (-STIFFNESS * (item.y - t.y) - DAMPING * item.vy) * h;
+        item.x += item.vx * h;
+        item.y += item.vy * h;
+      }
+      if (reduced.matches || (Math.abs(item.x - t.x) + Math.abs(item.y - t.y) < 0.1 && Math.abs(item.vx) + Math.abs(item.vy) < 1)) {
+        item.x = t.x; item.y = t.y; item.vx = 0; item.vy = 0;
+      } else busy = true;
+    }
+    draw(item);
+  });
+  raf = busy ? requestAnimationFrame(tick) : 0;
+}
+
+function wake() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function setEditing(on) {
+  editing = on;
+  phone.classList.toggle('editing', on);
+  toggle.textContent = on ? 'Done' : 'Edit';
+  status.textContent = on ? 'Editing. Drag icons to move them.' : '';
+  order.forEach(function (item) {
+    item.app.setAttribute('aria-label', on ? item.name + ', arrows move, Delete removes' : item.name);
+  });
+}
+
+// Keep Tab order the same as the order on screen.
+function syncDom() {
+  const focused = document.activeElement;
+  order.forEach(function (item) { grid.appendChild(item.el); });
+  if (focused && grid.contains(focused)) focused.focus({ preventScroll: true });
+}
+
+function moveTo(item, index) {
+  const from = order.indexOf(item);
+  index = Math.max(0, Math.min(order.length - 1, index));
+  if (index === from) return;
+  order.splice(from, 1);
+  order.splice(index, 0, item);
+  wake();
+}
+
+function remove(item, byKeyboard) {
+  if (item.leaving || (drag && drag.item === item)) return;
+  item.leaving = true;
+  status.textContent = 'Removed ' + item.name;
+  const done = function () {
+    const i = order.indexOf(item);
+    if (i < 0) return;
+    order.splice(i, 1);
+    item.el.remove();
+    if (byKeyboard) (order[i] || order[i - 1] || { app: toggle }).app.focus({ preventScroll: true });
+    wake();
+  };
+  item.wig.style.animation = 'none';
+  item.wig.style.transition = 'transform ' + REMOVE_MS + 'ms, opacity ' + REMOVE_MS + 'ms';
+  item.wig.style.opacity = 0;
+  if (!reduced.matches) item.wig.style.transform = 'scale(0.2)';
+  setTimeout(done, REMOVE_MS);
+}
+
+// Frame coordinates of a pointer, allowing for a scaled page.
+function point(e) {
+  const box = grid.getBoundingClientRect();
+  const scale = box.width / grid.offsetWidth;
+  return { x: (e.clientX - box.left) / scale, y: (e.clientY - box.top) / scale };
+}
+
+function startDrag(item, at) {
+  if (item.leaving) return;
+  drag = { item: item, dx: at.x - item.x, dy: at.y - item.y, before: order.slice() };
+  item.vx = 0; item.vy = 0;
+  draw(item);
+  wake();
+}
+
+phone.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || press || drag || e.target.closest('.toggle, .minus')) return;
+  const el = e.target.closest('.slot');
+  const item = order.find(function (o) { return o.el === el; }) || null;
+  if (item && item.leaving) return;
+  phone.setPointerCapture(e.pointerId);
+  const at = point(e);
+  press = { id: e.pointerId, item: item, x: at.x, y: at.y, at: at, long: false, moved: false, timer: 0 };
+  if (!editing) {
+    press.timer = setTimeout(function () {
+      press.long = true;
+      setEditing(true);
+      if (press.item) startDrag(press.item, press.at);
+    }, LONG_PRESS_MS);
+  }
+});
+
+phone.addEventListener('pointermove', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  const at = point(e);
+  press.at = at;
+  if (!press.moved && Math.hypot(at.x - press.x, at.y - press.y) > SLOP_PX) {
+    press.moved = true;
+    clearTimeout(press.timer);
+    if (editing && press.item && !drag) startDrag(press.item, at);
+  }
+  if (!drag) return;
+  const item = drag.item;
+  item.x = at.x - drag.dx;
+  item.y = at.y - drag.dy;
+  const col = Math.max(0, Math.min(COLS - 1, Math.round(item.x / COL_PX)));
+  const row = Math.max(0, Math.round(item.y / ROW_PX));
+  if (press.moved) moveTo(item, row * COLS + col);
+  draw(item);
+});
+
+function end(e) {
+  if (!press || e.pointerId !== press.id) return;
+  const p = press;
+  press = null;
+  clearTimeout(p.timer);
+  if (drag) {
+    if (e.type === 'pointercancel') order = drag.before.filter(function (o) { return o.el.isConnected; });
+    drag = null;
+    syncDom();
+    wake();
+    order.forEach(draw);
+  } else if (e.type === 'pointerup' && !p.moved && !p.long) {
+    if (!editing && p.item) status.textContent = 'Opened ' + p.item.name;
+    else if (editing && !p.item) setEditing(false);
+  }
+}
+phone.addEventListener('pointerup', end);
+phone.addEventListener('pointercancel', end);
+phone.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+toggle.addEventListener('click', function () { setEditing(!editing); });
+phone.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && editing) { setEditing(false); toggle.focus(); }
+});
+
+function build() {
+  clearTimeout(press && press.timer);
+  press = null; drag = null;
+  grid.textContent = '';
+  setEditing(false);
+  order = APPS.map(function (a, i) {
+    const el = document.createElement('div');
+    el.className = 'slot';
+    el.innerHTML = '<div class="wig"><button type="button" class="app"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></span><span></span></button>' +
+      '<button type="button" class="minus"></button></div>';
+    const wig = el.firstChild;
+    const app = wig.firstChild;
+    const minus = wig.lastChild;
+    app.firstChild.style.setProperty('--c', 'var(--i' + a[1] + ')');
+    el.querySelector('path').setAttribute('d', a[2]);
+    app.lastChild.textContent = a[0];
+    app.setAttribute('aria-label', a[0]);
+    minus.setAttribute('aria-label', 'Remove ' + a[0]);
+    wig.style.setProperty('--delay', -((i * 73) % (WIGGLE_MS * 2)) + 'ms');   // out of step with each other
+    const t = home(i);
+    const item = { el: el, wig: wig, app: app, name: a[0], x: t.x, y: t.y, vx: 0, vy: 0, leaving: false };
+    minus.addEventListener('click', function (e) { remove(item, e.detail === 0); });
+    app.addEventListener('click', function (e) {
+      if (e.detail === 0 && !editing) status.textContent = 'Opened ' + item.name;
+    });
+    app.addEventListener('keydown', function (e) {
+      if (!editing) return;
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS }[e.key];
+      if (step) {
+        e.preventDefault();
+        moveTo(item, order.indexOf(item) + step);
+        syncDom();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        remove(item, true);
+      }
+    });
+    grid.appendChild(el);
+    draw(item);
+    return item;
+  });
+}
+
+document.getElementById('reset').addEventListener('click', build);
+build();
+</script>
+</body>
+</html>

@@ -1,0 +1,220 @@
+<!-- ponytail: the stretch is a plain pill shape, not a true liquid deformation; no haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squash and stretch toggle</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* the button is 44 px tall for the hit area; the visible track sits inside it */
+.switch {
+  display: flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 22px; }
+.track { position: relative; display: block; background: var(--track); border-radius: 999px; }
+.on-colour { position: absolute; inset: 0; background: var(--accent); border-radius: inherit; opacity: 0; }
+.thumb {
+  position: absolute; display: block; border-radius: 999px;
+  background: var(--on-accent); box-shadow: 0 0 0 1px var(--line);
+}
+
+/* reduced motion: the script skips the spring and stretch and fades the colour */
+@media (prefers-reduced-motion: reduce) {
+  .switch { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <span id="name">Notifications</span>
+    <button class="switch" id="switch" type="button" role="switch" aria-checked="false" aria-labelledby="name">
+      <span class="track" id="track">
+        <span class="on-colour" id="colour"></span>
+        <span class="thumb" id="thumb"></span>
+      </span>
+    </button>
+  </div>
+  <p class="hint">Tap the switch, or drag its thumb. Space or Enter also works.</p>
+</main>
+<script>
+const TRACK_W_PX = 64;
+const TRACK_H_PX = 36;
+const THUMB_PX = 28;
+const PRESS_STRETCH = 1.35;
+const PRESS_SQUASH = 0.88;
+const PRESS_STIFFNESS = 400;
+const PRESS_DAMPING = 30;
+const MAX_PULL_PX = 8;
+const STIFFNESS = 320;
+const DAMPING = 18;
+const VELOCITY_STRETCH = 0.0012;
+const MAX_VELOCITY_STRETCH = 0.35;
+const TAP_SLOP_PX = 4;
+const FADE_MS = 120;
+
+const PAD_PX = (TRACK_H_PX - THUMB_PX) / 2;
+const TRAVEL_PX = TRACK_W_PX - THUMB_PX - 2 * PAD_PX;
+const PRESS_EXTRA_PX = (PRESS_STRETCH - 1) * THUMB_PX;
+
+const btn = document.getElementById('switch');
+const track = document.getElementById('track');
+const colour = document.getElementById('colour');
+const thumb = document.getElementById('thumb');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+track.style.width = TRACK_W_PX + 'px';
+track.style.height = TRACK_H_PX + 'px';
+
+let on = false;
+let p = 0, v = 0;        // thumb position, 0..TRAVEL_PX, and its speed in px/s
+let e = 0, ev = 0;       // extra width from pressing, in px, and its speed
+let eTarget = 0;
+let carry = 0;           // speed stretch left over from a grab; widens only, then fades
+let drag = null;         // { id, startX, startP, moved }
+let last = 0;
+let raf = 0;
+
+function speedExtra() {
+  if (drag || reduced.matches) return 0;
+  return Math.min(Math.abs(v) * VELOCITY_STRETCH, MAX_VELOCITY_STRETCH) * THUMB_PX;
+}
+
+function render() {
+  const w = THUMB_PX + e + carry + speedExtra();
+  const h = THUMB_PX * (1 - (1 - PRESS_SQUASH) * Math.min(1, e / PRESS_EXTRA_PX));
+  const ratio = Math.max(0, Math.min(1, p / TRAVEL_PX));
+  // the extra width grows away from the side the thumb rests against
+  thumb.style.left = (PAD_PX + p - (w - THUMB_PX) * ratio) + 'px';
+  thumb.style.top = (TRACK_H_PX - h) / 2 + 'px';
+  thumb.style.width = w + 'px';
+  thumb.style.height = h + 'px';
+  colour.style.transition = reduced.matches ? 'opacity ' + FADE_MS + 'ms' : 'none';
+  colour.style.opacity = ratio;
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.032));
+  last = now;
+  let moving = false;
+
+  ev += (-PRESS_STIFFNESS * (e - eTarget) - PRESS_DAMPING * ev) * dt;
+  e += ev * dt;
+  if (Math.abs(e - eTarget) < 0.01 && Math.abs(ev) < 0.01) { e = eTarget; ev = 0; }
+  else moving = true;
+
+  carry *= Math.exp(-PRESS_DAMPING * dt);
+  if (carry < 0.01) carry = 0;
+  else moving = true;
+
+  if (!drag) {
+    const target = on ? TRAVEL_PX : 0;
+    v += (-STIFFNESS * (p - target) - DAMPING * v) * dt;
+    p += v * dt;
+    if (Math.abs(p - target) < 0.01 && Math.abs(v) < 0.01) { p = target; v = 0; }
+    else moving = true;
+  }
+
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+function animate() {
+  if (reduced.matches) {
+    e = ev = eTarget = v = carry = 0;
+    if (!drag) p = on ? TRAVEL_PX : 0;
+    render();
+    return;
+  }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function setOn(value) {
+  on = value;
+  btn.setAttribute('aria-checked', String(on));
+  animate();
+}
+
+btn.addEventListener('pointerdown', function (event) {
+  if (event.button !== 0 || drag) return;
+  btn.setPointerCapture(event.pointerId);
+  // take over from wherever the thumb is now, at its current width
+  carry += speedExtra();
+  v = 0;
+  drag = { id: event.pointerId, startX: event.clientX, startP: p, moved: 0 };
+  eTarget = PRESS_EXTRA_PX;
+  animate();
+});
+
+btn.addEventListener('pointermove', function (event) {
+  if (!drag || event.pointerId !== drag.id) return;
+  const dx = event.clientX - drag.startX;
+  drag.moved = Math.max(drag.moved, Math.abs(dx));
+  // the stretched thumb has less room, so p moves faster to keep the thumb under the finger
+  const gain = TRAVEL_PX / (TRAVEL_PX - (reduced.matches ? 0 : PRESS_EXTRA_PX));
+  const raw = drag.startP + dx * gain;
+  // the limits widen if the thumb was grabbed during an overshoot, so it never jumps
+  p = Math.max(Math.min(0, drag.startP), Math.min(Math.max(TRAVEL_PX, drag.startP), raw));
+  const pull = Math.abs(raw - p) / gain;   // in finger px
+  eTarget = PRESS_EXTRA_PX + (1 - 1 / (pull * 0.55 / MAX_PULL_PX + 1)) * MAX_PULL_PX;
+  render();
+  animate();
+});
+
+function end(event, cancelled) {
+  if (!drag || event.pointerId !== drag.id) return;
+  const moved = drag.moved;
+  drag = null;
+  eTarget = 0;
+  if (cancelled) setOn(on);
+  else setOn(moved < TAP_SLOP_PX ? !on : p > TRAVEL_PX / 2);
+}
+
+btn.addEventListener('pointerup', function (event) { end(event, false); });
+btn.addEventListener('pointercancel', function (event) { end(event, true); });
+btn.addEventListener('lostpointercapture', function (event) { end(event, true); });
+btn.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+
+// Space, Enter and screen readers give a click with no pointer behind it
+btn.addEventListener('click', function (event) {
+  if (event.detail === 0 && !drag) setOn(!on);
+});
+btn.addEventListener('keydown', function (event) {
+  if (event.key === 'Enter' && event.repeat) event.preventDefault();
+});
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!-- ponytail: the text message autofill that a phone offers above its keyboard is stood in for by the button under the boxes -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One-time code auto-advance</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.boxes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; width: 100%; max-width: 289px; }
+.boxes input {
+  width: 100%; min-width: 0; height: 52px; padding: 0; text-align: center;
+  font: 600 22px/1 system-ui, sans-serif; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+}
+.boxes input:hover { border-color: var(--muted); }
+.boxes input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+.fillbtn {
+  min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; cursor: pointer;
+  background: var(--track); color: var(--text); font: inherit; touch-action: manipulation;
+}
+.fillbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="boxes" id="boxes" role="group" aria-label="6 digit code">
+      <input type="text" inputmode="numeric" autocomplete="one-time-code" aria-label="Digit 1">
+      <input type="text" inputmode="numeric" autocomplete="off" aria-label="Digit 2">
+      <input type="text" inputmode="numeric" autocomplete="off" aria-label="Digit 3">
+      <input type="text" inputmode="numeric" autocomplete="off" aria-label="Digit 4">
+      <input type="text" inputmode="numeric" autocomplete="off" aria-label="Digit 5">
+      <input type="text" inputmode="numeric" autocomplete="off" aria-label="Digit 6">
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <button class="fillbtn" id="autofill" type="button">From Messages: 482913</button>
+  </div>
+  <p class="hint">Type digits, paste a code, or use Backspace to go back.</p>
+</main>
+<script>
+const POP_MS = 140;
+const POP_SCALE = 1.08;
+const SAMPLE_CODE = '482913';
+
+const boxes = Array.from(document.querySelectorAll('#boxes input'));
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+function pop(box) {
+  if (reduced.matches) return;
+  box.animate([{ transform: 'scale(1)' }, { transform: 'scale(' + POP_SCALE + ')' }, { transform: 'scale(1)' }],
+    { duration: POP_MS, easing: 'ease-out' });
+}
+
+function report() {
+  const code = boxes.map(function (b) { return b.value; }).join('');
+  status.textContent = code.length === boxes.length ? 'Code entered: ' + code : '';
+}
+
+// Write digits into the boxes from `index` on, then move to the next one.
+function fill(index, digits) {
+  if (digits.length >= boxes.length) index = 0;
+  const used = digits.slice(0, boxes.length - index);
+  used.split('').forEach(function (d, i) {
+    boxes[index + i].value = d;
+    pop(boxes[index + i]);
+  });
+  const next = boxes[Math.min(index + used.length, boxes.length - 1)];
+  next.focus();
+  next.select();
+  report();
+}
+
+boxes.forEach(function (box, i) {
+  // Ignore letters and spaces, so they do not wipe the selected digit.
+  box.addEventListener('beforeinput', function (e) {
+    if (e.data && !/\d/.test(e.data)) e.preventDefault();
+  });
+  box.addEventListener('input', function (e) {
+    // A typed key replaces the digit even if the caret was beside it.
+    const raw = e.inputType === 'insertText' && e.data ? e.data : box.value;
+    const digits = raw.replace(/\D/g, '');
+    box.value = '';
+    if (digits) fill(i, digits);
+    else report();
+  });
+  box.addEventListener('paste', function (e) {
+    e.preventDefault();
+    const digits = e.clipboardData.getData('text').replace(/\D/g, '');
+    if (digits) fill(i, digits);
+  });
+  box.addEventListener('keydown', function (e) {
+    let go = -1;
+    if (e.key === 'Backspace' && !box.value && i > 0) { go = i - 1; boxes[go].value = ''; report(); }
+    else if (e.key === 'ArrowLeft' && i > 0) go = i - 1;
+    else if (e.key === 'ArrowRight' && i < boxes.length - 1) go = i + 1;
+    else return;
+    e.preventDefault();
+    boxes[go].focus();
+    boxes[go].select();
+  });
+  box.addEventListener('focus', function () { box.select(); });
+  // A tap past the first empty box lands on the first empty box.
+  function redirect(e) {
+    const empty = boxes.findIndex(function (b) { return !b.value; });
+    if (empty === -1 || i <= empty) {
+      if (e.type === 'click') box.select();   // a tap leaves a caret; Backspace needs the digit selected
+      return;
+    }
+    e.preventDefault();
+    boxes[empty].focus();
+  }
+  box.addEventListener('pointerdown', redirect);
+  box.addEventListener('click', redirect);   // touch may focus the tapped box after pointerdown
+});
+
+document.getElementById('autofill').addEventListener('click', function () { fill(0, SAMPLE_CODE); });
+</script>
+</body>
+</html>

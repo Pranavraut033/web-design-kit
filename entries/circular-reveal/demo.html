@@ -1,0 +1,163 @@
+<!-- ponytail: one clip-path circle between two views in the same page; no platform ViewAnimationUtils or View Transitions API, so both views are live elements -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Circular reveal</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+:root { --scrim: rgba(0, 0, 0, 0.42); --shadow: rgba(0, 0, 0, 0.22); }
+.phone {
+  position: relative; overflow: hidden; width: min(100%, 272px); height: 460px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 28px;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.phone button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+.phone button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; font-weight: 600; }
+.row { display: flex; gap: 12px; align-items: center; padding: 10px 16px; }
+.row i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--track); }
+.row b { display: block; height: 9px; border-radius: 5px; background: var(--track); }
+.row span { flex: 1; display: grid; gap: 7px; }
+
+.view { position: absolute; inset: 0; }
+.below { background: var(--bg); }
+.above { background: var(--accent); color: var(--on-accent); clip-path: circle(0 at 50% 50%); visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
+.above h2 { margin: 0; font-size: 22px; }
+.above p { margin: 0; font-size: 14px; }
+.phone .go { position: absolute; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 26px; line-height: 1; box-shadow: 0 3px 10px var(--shadow); }
+.phone .go.a { right: 16px; bottom: 16px; }
+.phone .go.b { left: 16px; bottom: 16px; }
+.phone .chip { position: absolute; right: 10px; top: 6px; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 22px; background: var(--track); font-size: 14px; }
+.phone .back { min-height: 44px; padding: 0 22px; border-radius: 22px; background: var(--on-accent); color: var(--accent); font-weight: 600; }
+.phone .above button:focus-visible { outline-color: var(--on-accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="view below" id="below">
+        <div class="bar">Inbox</div>
+        <div class="row" aria-hidden="true"><i></i><span><b style="width:62%"></b><b style="width:90%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:48%"></b><b style="width:76%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:70%"></b><b style="width:84%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:55%"></b><b style="width:66%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:66%"></b><b style="width:92%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:44%"></b><b style="width:72%"></b></span></div>
+        <button class="chip go-any" type="button">Search</button>
+        <button class="go b go-any" type="button" aria-label="Take a photo">&#9679;</button>
+        <button class="go a go-any" type="button" aria-label="Compose">+</button>
+      </div>
+      <div class="view above" id="above" inert>
+        <h2 id="title">Compose</h2>
+        <p>The circle grew from the button you pressed.</p>
+        <button class="back" id="back" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Tap any of the three buttons. Close sends the circle back where it came from.</p>
+</main>
+<script>
+const REVEAL_MS = 420;
+const HIDE_MS = 320;
+const FADE_MS = 150;
+
+const phone = document.getElementById('phone');
+const below = document.getElementById('below');
+const above = document.getElementById('above');
+const back = document.getElementById('back');
+const title = document.getElementById('title');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let t = 0;          // 0 hidden, 1 fully revealed (linear time)
+let dir = -1;
+let origin = { x: 0, y: 0, start: 0, end: 0 };
+let trigger = null;
+let last = 0, raf = 0;
+
+function ease(p) { return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
+
+function render() {
+  const r = origin.start + (origin.end - origin.start) * ease(t);
+  above.style.clipPath = t >= 1 ? 'none' : 'circle(' + r + 'px at ' + origin.x + 'px ' + origin.y + 'px)';
+  above.style.visibility = t > 0 || dir > 0 ? 'visible' : 'hidden';   // visible before focus() on open
+}
+
+function tick(now) {
+  const dt = now - last;   // unclamped, so the reveal takes its stated time when frames drop
+  last = now;
+  t = Math.max(0, Math.min(1, t + dir * dt / (dir > 0 ? REVEAL_MS : HIDE_MS)));
+  render();
+  raf = (dir > 0 ? t < 1 : t > 0) ? requestAnimationFrame(tick) : 0;
+}
+
+function go(next) {
+  dir = next;
+  above.inert = dir < 0;
+  below.inert = dir > 0;
+  if (reduced.matches) {
+    t = dir > 0 ? 1 : 0;
+    above.style.clipPath = 'none';
+    // visibility is delayed only when hiding, so the view can take focus as it opens
+    above.style.transition = 'opacity ' + FADE_MS + 'ms' + (t ? '' : ', visibility ' + FADE_MS + 'ms');
+    above.style.opacity = t;
+    above.style.visibility = t ? 'visible' : 'hidden';
+    return;
+  }
+  above.style.opacity = 1;
+  render();
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+document.querySelectorAll('.go-any').forEach(function (button) {
+  button.addEventListener('click', function () {
+    const p = phone.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    const x = b.left + b.width / 2 - p.left - phone.clientLeft;
+    const y = b.top + b.height / 2 - p.top - phone.clientTop;
+    const w = phone.clientWidth, h = phone.clientHeight;
+    // End radius reaches the farthest corner.
+    origin = { x: x, y: y, start: Math.min(b.width, b.height) / 2, end: Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) };
+    if (button !== trigger) t = 0;   // a new button mid-close starts its own circle
+    trigger = button;
+    title.textContent = button.getAttribute('aria-label') || button.textContent;
+    go(1);
+    back.focus({ preventScroll: true });
+  });
+});
+
+function close() {
+  go(-1);
+  if (trigger) trigger.focus({ preventScroll: true });
+}
+back.addEventListener('click', close);
+back.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dir > 0) close(); });
+if (reduced.matches) above.style.opacity = 0;   // so the first opening fades too
+</script>
+</body>
+</html>

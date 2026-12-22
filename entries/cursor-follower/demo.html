@@ -1,0 +1,177 @@
+<!-- ponytail: the drawn cursor exists only inside the stage; a real site would replace the pointer across the whole page -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cursor follower</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { position: relative; overflow: hidden; min-height: 340px; gap: 28px; touch-action: none;
+  user-select: none; -webkit-user-select: none; }
+.stage.on, .stage.on button { cursor: none; }
+.stage button {
+  min-width: 150px; min-height: 48px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.stage button.round { min-width: 56px; width: 56px; height: 56px; border-radius: 28px; }
+.stage button:focus-visible { outline: 2px solid var(--accent); outline-offset: 8px; }
+.ring, .dot { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity 150ms; }
+.ring { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.dot { width: 8px; height: 8px; border-radius: 4px; background: var(--text); }
+.on .ring, .on .dot { opacity: 1; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <button type="button">Work</button>
+    <button type="button">About</button>
+    <button type="button" class="round" aria-label="Play">&#9654;</button>
+    <p class="status" id="status" aria-live="polite"></p>
+    <div class="ring" id="ring" aria-hidden="true"></div>
+    <div class="dot" id="dot" aria-hidden="true"></div>
+  </div>
+  <p class="hint">Move across the buttons, or drag a finger. Tab also moves the ring.</p>
+</main>
+<script>
+const RING_PX = 36;
+const FOLLOW_TAU_MS = 90;
+const STICK_PAD_PX = 6;
+const PULL_RATIO = 0.15;
+
+const stage = document.querySelector('.stage');
+const ring = document.getElementById('ring');
+const dot = document.getElementById('dot');
+const status = document.getElementById('status');
+const buttons = Array.from(stage.querySelectorAll('button'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Ring centre, size and corner radius, in stage px.
+const cur = { x: 0, y: 0, w: RING_PX, h: RING_PX, r: RING_PX / 2 };
+const goal = Object.assign({}, cur);
+let pointer = null;     // { x, y } while the pointer is inside
+let focused = null;     // button that has keyboard focus
+let last = 0;
+let raf = 0;
+
+function box(el) {
+  const s = stage.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return { left: r.left - s.left - stage.clientLeft, top: r.top - s.top - stage.clientTop, w: r.width, h: r.height };
+}
+
+function aim() {
+  let hit = null;
+  if (pointer) {
+    hit = buttons.find(function (b) {
+      const r = box(b);
+      return pointer.x >= r.left && pointer.x <= r.left + r.w && pointer.y >= r.top && pointer.y <= r.top + r.h;
+    });
+  } else {
+    hit = focused;
+  }
+  if (hit) {
+    const r = box(hit);
+    const cx = r.left + r.w / 2, cy = r.top + r.h / 2;
+    // Stuck to the target, leaning a little towards the pointer but never cutting into it.
+    const lean = function (d) { return Math.max(-STICK_PAD_PX, Math.min(STICK_PAD_PX, d * PULL_RATIO)); };
+    goal.x = cx + (pointer ? lean(pointer.x - cx) : 0);
+    goal.y = cy + (pointer ? lean(pointer.y - cy) : 0);
+    goal.w = r.w + STICK_PAD_PX * 2;
+    goal.h = r.h + STICK_PAD_PX * 2;
+    goal.r = parseFloat(getComputedStyle(hit).borderTopLeftRadius) + STICK_PAD_PX;
+  } else if (pointer) {
+    goal.x = pointer.x; goal.y = pointer.y;
+    goal.w = RING_PX; goal.h = RING_PX; goal.r = RING_PX / 2;
+  }
+  stage.classList.toggle('on', !!(pointer || focused));
+  dot.style.visibility = pointer ? 'visible' : 'hidden';
+  if (pointer) dot.style.transform = 'translate(' + (pointer.x - 4) + 'px, ' + (pointer.y - 4) + 'px)';
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function tick(now) {
+  const dt = Math.max(0, now - last);
+  last = now;
+  // Frame-rate independent smoothing: the same lag at 30 or 120 frames a second.
+  const k = reduced.matches ? 1 : 1 - Math.exp(-dt / FOLLOW_TAU_MS);
+  let moving = false;
+  for (const p in cur) {
+    cur[p] += (goal[p] - cur[p]) * k;
+    if (Math.abs(goal[p] - cur[p]) < 0.1) cur[p] = goal[p];
+    else moving = true;
+  }
+  ring.style.width = cur.w + 'px';
+  ring.style.height = cur.h + 'px';
+  ring.style.borderRadius = cur.r + 'px';
+  ring.style.transform = 'translate(' + (cur.x - cur.w / 2) + 'px, ' + (cur.y - cur.h / 2) + 'px)';
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+function point(e) {
+  if (!e.isPrimary) return;      // a second finger does not take over
+  const s = stage.getBoundingClientRect();
+  const first = !pointer && !focused;
+  pointer = {
+    x: Math.max(0, Math.min(stage.clientWidth, e.clientX - s.left - stage.clientLeft)),
+    y: Math.max(0, Math.min(stage.clientHeight, e.clientY - s.top - stage.clientTop))
+  };
+  // Appear under the pointer at the free size: do not fly in, or shrink from the last button.
+  if (first) Object.assign(cur, { x: pointer.x, y: pointer.y, w: RING_PX, h: RING_PX, r: RING_PX / 2 });
+  aim();
+}
+
+function leave(e) { if (!e.isPrimary) return; pointer = null; aim(); }
+
+stage.addEventListener('pointerdown', point);
+stage.addEventListener('pointermove', point);
+stage.addEventListener('pointerleave', leave);
+stage.addEventListener('pointercancel', leave);
+stage.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') leave(e); });
+
+buttons.forEach(function (b) {
+  b.addEventListener('focus', function () {
+    if (!b.matches(':focus-visible')) return;
+    focused = b;
+    if (!stage.classList.contains('on')) { const r = box(b); cur.x = r.left + r.w / 2; cur.y = r.top + r.h / 2; }
+    aim();
+  });
+  b.addEventListener('blur', function () { focused = null; aim(); });
+  b.addEventListener('click', function () {
+    status.textContent = (b.getAttribute('aria-label') || b.textContent) + ' pressed';
+  });
+});
+</script>
+</body>
+</html>

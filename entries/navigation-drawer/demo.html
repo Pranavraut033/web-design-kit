@@ -1,0 +1,234 @@
+<!-- ponytail: only the modal drawer is shown, not the standard one that stays beside the page; the edge swipe is inside the drawn frame, not the Android system gesture -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Navigation drawer</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+:root { --scrim: rgba(0, 0, 0, 0.42); --shadow: rgba(0, 0, 0, 0.22); }
+.phone {
+  position: relative; overflow: hidden; width: min(100%, 272px); height: 460px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 28px;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.phone button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+.phone button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; font-weight: 600; }
+.row { display: flex; gap: 12px; align-items: center; padding: 10px 16px; }
+.row i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--track); }
+.row b { display: block; height: 9px; border-radius: 5px; background: var(--track); }
+.row span { flex: 1; display: grid; gap: 7px; }
+
+.page { position: absolute; inset: 0; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; touch-action: none; }
+.edge { position: absolute; top: 56px; bottom: 0; left: 0; width: 24px; touch-action: none; }
+.drawer { position: absolute; top: 0; bottom: 0; left: 0; width: 216px; padding: 14px 10px; background: var(--surface); border-radius: 0 16px 16px 0; touch-action: pan-y; visibility: hidden; }
+.drawer h2 { margin: 6px 14px 12px; font-size: 14px; color: var(--muted); }
+.phone .drawer button { display: block; width: 100%; height: 48px; padding: 0 16px; border-radius: 24px; background: transparent; text-align: left; font-size: 15px; font-weight: 500; }
+.phone .drawer button:hover { background: var(--track); }
+.phone .drawer button[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
+.phone .menu { width: 44px; height: 44px; border-radius: 22px; background: transparent; font-size: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="page" id="page">
+        <div class="bar"><button class="menu" id="menu" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="drawer">&#9776;</button><span id="title">Inbox</span></div>
+        <div class="row" aria-hidden="true"><i></i><span><b style="width:62%"></b><b style="width:90%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:48%"></b><b style="width:76%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:70%"></b><b style="width:84%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:55%"></b><b style="width:66%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:66%"></b><b style="width:92%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:44%"></b><b style="width:72%"></b></span></div>
+      </div>
+      <div class="edge" id="edge"></div>
+      <div class="scrim" id="scrim"></div>
+      <nav class="drawer" id="drawer" aria-label="Folders">
+        <h2>Mail</h2>
+        <button type="button" aria-current="page">Inbox</button>
+        <button type="button">Starred</button>
+        <button type="button">Sent</button>
+        <button type="button">Drafts</button>
+        <button type="button">Bin</button>
+      </nav>
+    </div>
+  </div>
+  <p class="hint">Tap the menu button, or drag from the left edge. Drag left, tap outside or press Escape to close.</p>
+</main>
+<script>
+const STIFFNESS = 400;
+const DAMPING = 40;
+const FLICK_PX_PER_S = 350;
+const OPEN_AT_RATIO = 0.5;
+const SLOP_PX = 8;
+const VELOCITY_WINDOW_MS = 80;
+const FADE_MS = 150;
+
+const page = document.getElementById('page');
+const menu = document.getElementById('menu');
+const title = document.getElementById('title');
+const edge = document.getElementById('edge');
+const scrim = document.getElementById('scrim');
+const drawer = document.getElementById('drawer');
+const items = Array.from(drawer.querySelectorAll('button'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Semi-implicit Euler in sub-steps of at most 4 ms, so dropped frames stay stable.
+function spring(s, target, dt, stiffness, damping) {
+  const n = Math.max(1, Math.ceil(dt / 0.004));
+  const h = dt / n;
+  for (let i = 0; i < n; i++) {
+    s.v += (-stiffness * (s.x - target) - damping * s.v) * h;
+    s.x += s.v * h;
+  }
+  if (Math.abs(s.x - target) < 0.001 && Math.abs(s.v) < 0.01) { s.x = target; s.v = 0; return true; }
+  return false;
+}
+
+const s = { x: 0, v: 0 };   // 0 closed, 1 open
+let open = false, drag = null, last = 0, raf = 0, justDragged = false;
+
+function render() {
+  const w = drawer.offsetWidth;
+  drawer.style.transform = 'translateX(' + ((s.x - 1) * w) + 'px)';
+  drawer.style.visibility = s.x > 0 || open ? 'visible' : 'hidden';
+  scrim.style.opacity = Math.max(0, Math.min(1, s.x));
+}
+
+function halt() { cancelAnimationFrame(raf); raf = 0; }
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));   // a frame can be stamped before the event that started it
+  last = now;
+  const still = spring(s, open ? 1 : 0, dt, STIFFNESS, DAMPING);
+  if (s.x > 1) { s.x = 1; s.v = 0; }   // the drawer never leaves a gap at the edge
+  render();
+  raf = still ? 0 : requestAnimationFrame(tick);
+}
+
+function set(next, velocity) {
+  const changed = next !== open;
+  open = next;
+  menu.setAttribute('aria-expanded', String(open));
+  page.inert = open;
+  scrim.style.pointerEvents = open ? 'auto' : 'none';
+  edge.style.pointerEvents = open ? 'none' : 'auto';
+  drag = null;                   // Escape or a menu press ends a drag in progress
+  halt();
+  if (reduced.matches) {
+    // visibility is delayed only when hiding, so the drawer can take focus as it opens
+    drawer.style.transition = 'opacity ' + FADE_MS + 'ms' + (open ? '' : ', visibility ' + FADE_MS + 'ms');
+    scrim.style.transition = 'opacity ' + FADE_MS + 'ms';
+    s.v = 0;
+    if (open) drawer.style.transform = 'none';   // closing fades from where a drag left it
+    drawer.style.opacity = open ? 1 : 0;
+    drawer.style.visibility = open ? 'visible' : 'hidden';
+    scrim.style.opacity = open ? 1 : 0;
+    s.x = open ? 1 : 0;
+  } else {
+    drawer.style.transition = scrim.style.transition = 'none';
+    drawer.style.opacity = 1;
+    s.v = velocity || 0;
+    render();   // the drawer must be visible before it can take focus
+    last = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+  if (changed) (open ? items[0] : menu).focus({ preventScroll: true });
+}
+
+function down(e) {
+  if (e.button !== 0 || (drag && drag.id !== e.pointerId)) return;
+  drag = { id: e.pointerId, el: e.currentTarget, start: e.clientX, from: s.x, moved: false, samples: [{ t: e.timeStamp, x: e.clientX }] };
+  halt();                        // grabbing mid-animation takes over from here
+}
+
+function move(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.start;
+  if (!drag.moved) {
+    if (Math.abs(dx) < SLOP_PX) return;
+    drag.moved = true;
+    drag.start = e.clientX;
+    drag.el.setPointerCapture(e.pointerId);
+    drag.samples.push({ t: e.timeStamp, x: e.clientX });   // a fast flick may send few moves
+    if (reduced.matches) { drawer.style.transition = 'none'; scrim.style.transition = 'none'; drawer.style.opacity = 1; }
+    render();
+    return;
+  }
+  s.x = Math.max(0, Math.min(1, drag.from + dx / drawer.offsetWidth));
+  drag.samples.push({ t: e.timeStamp, x: e.clientX });
+  if (drag.samples.length > 20) drag.samples.shift();
+  render();
+}
+
+function up(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (!d.moved) {
+    if (e.type === 'pointerup' && d.el === scrim) set(false);
+    else if (s.x > 0 && s.x < 1) set(open);
+    return;
+  }
+  justDragged = true;
+  setTimeout(function () { justDragged = false; }, 0);
+  const recent = d.samples.filter(function (p) { return e.timeStamp - p.t <= VELOCITY_WINDOW_MS; });
+  let speed = 0;
+  if (recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) speed = (b.x - a.x) / (b.t - a.t) * 1000;
+  }
+  const next = Math.abs(speed) > FLICK_PX_PER_S ? speed > 0 : s.x > OPEN_AT_RATIO;
+  set(next, speed / drawer.offsetWidth);
+}
+
+[drawer, scrim, edge].forEach(function (el) {
+  el.addEventListener('pointerdown', down);
+});
+// On window, because a slow drag can leave the thin edge strip before it is captured.
+window.addEventListener('pointermove', move);
+window.addEventListener('pointerup', up);
+window.addEventListener('pointercancel', up);
+
+menu.addEventListener('click', function () { set(true); });
+items.forEach(function (item) {
+  item.addEventListener('click', function () {
+    if (justDragged) return;
+    items.forEach(function (other) { other.removeAttribute('aria-current'); });
+    item.setAttribute('aria-current', 'page');
+    title.textContent = item.textContent;
+    set(false);
+  });
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && open) set(false); });
+render();
+if (reduced.matches) drawer.style.opacity = 0;   // so the first opening fades too
+</script>
+</body>
+</html>

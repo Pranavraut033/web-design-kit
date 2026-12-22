@@ -1,0 +1,188 @@
+<!-- ponytail: a browser cannot play native haptics; each pattern is shown as a shaking phone and a pulse chart, and where the browser supports vibration (mostly Android) a rough on/off version plays too, without strength levels -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haptic feedback patterns</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  width: 240px; max-width: 100%; padding: 16px 12px; border: 1px solid var(--line); border-radius: 28px;
+  background: var(--bg); display: flex; flex-direction: column; gap: 10px;
+  user-select: none; -webkit-user-select: none;
+}
+.chart { position: relative; height: 72px; border-bottom: 2px solid var(--line); }
+.pulse { position: absolute; bottom: 0; min-width: 4px; border-radius: 3px 3px 0 0; background: var(--muted); }
+.pulse.live { background: var(--accent); }
+.head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); opacity: 0; }
+.name { min-height: 3em; margin: 0; font-size: 13px; text-align: center; color: var(--muted); }
+.name b { display: block; color: var(--text); font-size: 15px; }
+.group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.group button {
+  min-height: 44px; padding: 0; border: 0; border-radius: 10px; background: var(--track); color: var(--text);
+  font: inherit; font-size: 13px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.group button:active, .group button.down { transform: scale(var(--press-scale)); }
+.group button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.group .wide { grid-column: 1 / -1; touch-action: none; }
+@media (prefers-reduced-motion: reduce) {
+  .group button:active, .group button.down { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="chart" id="chart" aria-hidden="true"><span class="head" id="head"></span></div>
+      <p class="name" id="name" aria-live="polite"><b>Pick a pattern</b>Height is strength, width is time</p>
+      <div class="group" role="group" aria-label="Patterns">
+        <button type="button" data-p="light">Light</button>
+        <button type="button" data-p="medium">Medium</button>
+        <button type="button" data-p="heavy">Heavy</button>
+        <button type="button" data-p="success">Success</button>
+        <button type="button" data-p="warning">Warning</button>
+        <button type="button" data-p="error">Error</button>
+        <button type="button" class="wide" id="hold">Press and release</button>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Tap a pattern. Hold the wide button to feel press and release apart.</p>
+</main>
+<script>
+// Each pulse is [start ms, length ms, strength 0..1].
+const PATTERNS = {
+  light:   { label: 'Impact, light',    note: 'A small thing lands',         pulses: [[0, 20, 0.35]] },
+  medium:  { label: 'Impact, medium',   note: 'A normal thing lands',        pulses: [[0, 30, 0.65]] },
+  heavy:   { label: 'Impact, heavy',    note: 'A big thing lands',           pulses: [[0, 45, 1]] },
+  success: { label: 'Success, confirm', note: 'Two taps, rising',            pulses: [[0, 30, 0.5], [120, 40, 0.9]] },
+  warning: { label: 'Warning',          note: 'Two taps, falling',           pulses: [[0, 40, 0.9], [160, 30, 0.55]] },
+  error:   { label: 'Error, reject',    note: 'Several hard taps',           pulses: [[0, 35, 0.8], [90, 35, 0.8], [180, 45, 1], [270, 60, 0.6]] },
+  press:   { label: 'Press',            note: 'Felt as the finger goes down', pulses: [[0, 30, 0.75]] },
+  release: { label: 'Release',          note: 'Softer, as it lifts',         pulses: [[0, 18, 0.35]] }
+};
+const CHART_MS = 400;
+const SHAKE_PX = 7;
+const SHAKE_HZ = 28;
+const TAIL_MS = 50;
+const PRESS_SCALE = 0.96;
+
+const phone = document.getElementById('phone');
+const chart = document.getElementById('chart');
+const head = document.getElementById('head');
+const name = document.getElementById('name');
+const hold = document.getElementById('hold');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+phone.style.setProperty('--press-scale', PRESS_SCALE);
+
+let pattern = null;
+let bars = [];
+let start = 0;
+let raf = 0;
+
+function tick() {
+  const t = performance.now() - start;     // elapsed time, so the pattern keeps its length
+  let strength = 0;
+  pattern.pulses.forEach(function (p, i) {
+    const after = t - p[0];
+    const live = after >= 0 && after < p[1] + TAIL_MS;
+    bars[i].classList.toggle('live', live);
+    if (live) strength = Math.max(strength, p[2] * (after < p[1] ? 1 : 1 - (after - p[1]) / TAIL_MS));
+  });
+  const x = reduced.matches ? 0 : Math.sin(t / 1000 * SHAKE_HZ * Math.PI * 2 + 1) * SHAKE_PX * strength;
+  phone.style.transform = x ? 'translateX(' + x + 'px)' : '';
+  head.style.opacity = reduced.matches ? 0 : 1;
+  head.style.left = Math.min(100, t / CHART_MS * 100) + '%';
+  if (t < CHART_MS) { raf = requestAnimationFrame(tick); return; }
+  raf = 0;
+  head.style.opacity = 0;
+  phone.style.transform = '';
+  bars.forEach(function (b) { b.classList.remove('live'); });
+}
+
+function vibrate(pulses) {
+  if (!navigator.vibrate || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return;
+  const out = [];
+  let end = 0;
+  pulses.forEach(function (p, i) {
+    if (i) out.push(p[0] - end);
+    out.push(p[1]);
+    end = p[0] + p[1];
+  });
+  navigator.vibrate(out);
+}
+
+function play(id) {
+  pattern = PATTERNS[id];
+  bars.forEach(function (b) { b.remove(); });
+  bars = pattern.pulses.map(function (p) {
+    const b = document.createElement('span');
+    b.className = 'pulse';
+    b.style.left = p[0] / CHART_MS * 100 + '%';
+    b.style.width = p[1] / CHART_MS * 100 + '%';
+    b.style.height = p[2] * 100 + '%';
+    chart.appendChild(b);
+    return b;
+  });
+  name.innerHTML = '<b>' + pattern.label + '</b>' + pattern.note;
+  vibrate(pattern.pulses);
+  start = performance.now();
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+
+document.querySelectorAll('[data-p]').forEach(function (b) {
+  b.addEventListener('click', function () { play(b.dataset.p); });
+});
+
+let holding = false;
+let pointer = null;    // id of the finger on the hold button
+function pressDown() { if (holding) return; holding = true; hold.classList.add('down'); play('press'); }
+function pressUp() { if (!holding) return; holding = false; pointer = null; hold.classList.remove('down'); play('release'); }
+hold.addEventListener('pointerdown', function (e) { 
+  if (e.button !== 0 || holding) return;
+  hold.setPointerCapture(e.pointerId);     // the shake moves the button; capture stops that ending the press
+  pointer = e.pointerId;
+  pressDown();
+});
+function pointerEnd(e) { if (e.pointerId === pointer) pressUp(); }
+hold.addEventListener('pointerup', pointerEnd);
+hold.addEventListener('pointercancel', pointerEnd);
+hold.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+hold.addEventListener('keydown', function (e) {
+  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); pressDown(); }
+});
+hold.addEventListener('keyup', function (e) { if (e.key === ' ' || e.key === 'Enter') pressUp(); });
+hold.addEventListener('blur', pressUp);
+</script>
+</body>
+</html>

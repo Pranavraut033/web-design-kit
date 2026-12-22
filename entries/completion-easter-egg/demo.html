@@ -1,0 +1,187 @@
+<!-- ponytail: one fixed surprise and a fake list; real apps often vary it or save it for now and then -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Completion easter egg</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { min-height: 340px; }
+ul { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 260px; overflow: hidden; }
+li { overflow: hidden; }
+li button {
+  display: flex; align-items: center; gap: 12px; width: 100%; height: 48px; margin-bottom: 8px; padding: 0 14px;
+  border: 0; border-radius: 12px; background: var(--track); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+li button::before { content: ""; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--muted); }
+li button:active { transform: scale(0.98); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.empty { display: none; flex-direction: column; align-items: center; gap: 8px; }
+.empty.show { display: flex; }
+.scene { position: relative; width: 180px; height: 150px; }
+.scene svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cat { position: absolute; left: 50px; width: 80px; height: 112px; padding: 0; border: 0; background: none; cursor: pointer; visibility: hidden; }
+.cat svg { position: static; }
+.hole { position: absolute; left: 0; right: 0; bottom: 8px; height: 156px; overflow: hidden; pointer-events: none; }
+.hole .cat { bottom: -12px; pointer-events: auto; }
+.ink { fill: var(--text); }
+.fur { fill: var(--track); stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.tray { fill: var(--surface); stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.star { position: absolute; left: 86px; top: 70px; width: 8px; height: 8px; background: var(--accent); transform: rotate(45deg); opacity: 0; pointer-events: none; }
+.msg { margin: 0; text-align: center; min-height: 1.5em; }
+.again { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--track); color: var(--text); font: inherit; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { li button:active { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <ul id="list"></ul>
+    <div class="empty" id="empty">
+      <div class="scene" id="scene">
+        <div class="hole">
+          <button class="cat" id="cat" type="button" aria-label="Pet the cat">
+            <svg viewBox="0 0 80 112" width="80" height="112" aria-hidden="true">
+              <path class="fur" d="M12 112V34L14 6l18 14h16L66 6l2 28v78z"/>
+              <g id="eyes"><circle class="ink" cx="29" cy="38" r="4"/><circle class="ink" cx="51" cy="38" r="4"/></g>
+              <path class="line" d="M34 49q3 4 6 0q3 4 6 0M10 46l12 2M10 55l12-2M70 46l-12 2M70 55l-12-2"/>
+            </svg>
+          </button>
+        </div>
+        <svg viewBox="0 0 180 150" aria-hidden="true" style="pointer-events: none">
+          <path class="tray" d="M22 116h40l8 12h40l8-12h40v22a8 8 0 0 1-8 8H30a8 8 0 0 1-8-8z"/>
+        </svg>
+      </div>
+      <p class="msg" id="msg" aria-live="polite"></p>
+      <button class="again" id="again" type="button">Bring tasks back</button>
+    </div>
+  </div>
+  <p class="hint">Tap every task to clear it. Then tap who turns up.</p>
+</main>
+<script>
+const ROW_MS = 260;
+const EGG_DELAY_MS = 450;
+const RISE_MS = 600;
+const BLINK_EVERY_MS = 2800;
+const JUMP_MS = 500;
+const JUMP_PX = 22;
+const STARS = 7;
+const STAR_PX = 70;
+
+const $ = function (id) { return document.getElementById(id); };
+const list = $('list'), empty = $('empty'), cat = $('cat'), msg = $('msg');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const TASKS = ['Reply to Sam', 'Water the plants', 'Book the train', 'File the receipt'];
+let timer = 0, blink = null;
+
+function fill() {
+  clearTimeout(timer);
+  if (blink) { blink.cancel(); blink = null; }
+  empty.classList.remove('show');
+  cat.style.visibility = 'hidden';
+  list.textContent = '';
+  TASKS.forEach(function (text) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.addEventListener('click', function () { clearTask(li, b); });
+    li.appendChild(b);
+    list.appendChild(li);
+  });
+}
+
+function clearTask(li, b) {
+  if (b.disabled) return;
+  b.disabled = true;
+  const gone = function () {
+    li.remove();
+    const next = list.querySelector('button:not(:disabled)');
+    if (next) next.focus({ preventScroll: true });
+    else if (!list.children.length) finish();
+  };
+  if (reduced.matches) return gone();
+  li.animate([
+    { height: li.offsetHeight + 'px', transform: 'translateX(0)', opacity: 1 },
+    { height: li.offsetHeight + 'px', transform: 'translateX(60%)', opacity: 0, offset: 0.55 },
+    { height: '0px', transform: 'translateX(60%)', opacity: 0 }
+  ], { duration: ROW_MS, easing: 'ease-in', fill: 'forwards' }).onfinish = gone;
+}
+
+function finish() {
+  empty.classList.add('show');
+  msg.textContent = 'All clear.';
+  $('again').focus({ preventScroll: true });
+  timer = setTimeout(function () {
+    cat.style.visibility = 'visible';
+    msg.textContent = 'All clear. You have company.';
+    if (reduced.matches) return;
+    cat.animate([{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }],
+      { duration: RISE_MS, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
+    blink = $('eyes').animate([
+      { transform: 'scaleY(1)' }, { transform: 'scaleY(1)', offset: 0.9 },
+      { transform: 'scaleY(0.1)', offset: 0.95 }, { transform: 'scaleY(1)' }
+    ], { duration: BLINK_EVERY_MS, iterations: Infinity });
+  }, reduced.matches ? 0 : EGG_DELAY_MS);
+}
+$('eyes').style.transformOrigin = '40px 38px';
+
+cat.addEventListener('click', function () {
+  msg.textContent = 'Purr.';
+  if (reduced.matches) return;
+  // A tap while it is still moving only throws stars, so the cat never snaps back.
+  if (!cat.getAnimations().length) cat.animate([
+    { transform: 'translateY(0)', easing: 'ease-out' },
+    { transform: 'translateY(-' + JUMP_PX + 'px)', easing: 'ease-in' },
+    { transform: 'translateY(0)' }
+  ], { duration: JUMP_MS });
+  for (let i = 0; i < STARS; i++) {
+    const star = document.createElement('span');
+    star.className = 'star';
+    $('scene').appendChild(star);
+    const a = Math.PI * (1 + (i + 0.5) / STARS);   // upper half circle
+    star.animate([
+      { transform: 'translate(0, 0) rotate(45deg)', opacity: 1 },
+      { transform: 'translate(' + Math.cos(a) * STAR_PX + 'px, ' + Math.sin(a) * STAR_PX + 'px) rotate(225deg)', opacity: 0 }
+    ], { duration: JUMP_MS * 1.4, easing: 'ease-out' }).onfinish = function () { star.remove(); };
+  }
+});
+
+$('again').addEventListener('click', function () {
+  fill();
+  list.querySelector('button').focus({ preventScroll: true });
+});
+fill();
+</script>
+</body>
+</html>

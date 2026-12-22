@@ -1,0 +1,226 @@
+<!-- ponytail: the phone is drawn in the page and scrolling is written in script (drag, glide, wheel) so it can be measured; it is not the platform's own scroll physics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elastic list</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; width: 260px; height: 440px; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 32px;
+  display: flex; flex-direction: column;
+}
+.bar { padding: 16px 20px 10px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.body { position: relative; flex: 1; min-height: 0; }
+
+.view { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.view:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.item {
+  position: absolute; top: 0; left: 12px; right: 12px; height: 56px;
+  display: flex; align-items: center; gap: 12px; padding: 0 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; font-size: 15px;
+}
+.item i { width: 32px; height: 32px; border-radius: 50%; background: var(--track); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="bar">Inbox</div>
+      <div class="body">
+        <div class="view" id="view" tabindex="0" role="list" aria-label="Messages"></div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Drag or flick the list. Fast scrolling spreads the rows apart.</p>
+</main>
+<script>
+const ROW_COUNT = 30;
+const ROW_PX = 56;
+const GAP_PX = 8;
+const PAD_PX = 12;
+const STRETCH_PER_PX_S = 0.012;
+const MAX_STRETCH_PX = 18;
+const MIN_STRETCH_PX = -5;
+const STIFFNESS = 220;
+const DAMPING = 16;
+const GLIDE_TAU_S = 0.33;
+const EDGE_STIFFNESS = 260;
+const EDGE_DAMPING = 32;
+const RUBBER = 0.55;
+const KEY_PX_PER_S = 900;
+const VELOCITY_WINDOW_MS = 80;
+const STEP_S = 0.004;
+
+const view = document.getElementById('view');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const PITCH = ROW_PX + GAP_PX;
+const rows = [];
+for (let i = 0; i < ROW_COUNT; i++) {
+  const el = document.createElement('div');
+  el.className = 'item';
+  el.setAttribute('role', 'listitem');
+  el.innerHTML = '<i></i>Message ' + (i + 1);
+  view.appendChild(el);
+  rows.push(el);
+}
+
+let pos = 0, vel = 0;            // scroll offset in px, px per s
+let stretch = 0, stretchV = 0;   // extra px in every gap
+let shownPos = 0;                // pos at the last frame, to measure speed
+let anchor = 0;                  // y in the view that stays put: the finger
+let drag = null;
+let raf = 0, last = 0;
+
+function max() { return Math.max(0, ROW_COUNT * PITCH - GAP_PX + PAD_PX * 2 - view.clientHeight); }
+
+function rubber(over) {
+  const size = view.clientHeight;
+  return (1 - 1 / (over * RUBBER / size + 1)) * size;
+}
+
+// Inverse of rubber, so grabbing the list while it is past an end does not jump.
+function unrubber(shown) {
+  const size = view.clientHeight;
+  return (1 / (1 - Math.min(shown / size, 0.95)) - 1) * size / RUBBER;
+}
+
+// Move the still point without moving any row: pos takes up the difference.
+function setAnchor(y) {
+  const shift = -(y - anchor) * stretch / (PITCH + stretch);
+  pos += shift;
+  shownPos += shift;
+  anchor = y;
+}
+
+function render() {
+  rows.forEach(function (el, i) {
+    const y = PAD_PX + i * PITCH - pos;
+    const away = (y + ROW_PX / 2 - anchor) / PITCH;   // rows from the finger
+    el.style.transform = 'translateY(' + (y + away * stretch) + 'px)';
+  });
+}
+
+function run() {
+  if (!raf) { last = performance.now(); shownPos = pos; raf = requestAnimationFrame(tick); }
+}
+
+function tick(now) {
+  const dt = Math.max(0.001, Math.min((now - last) / 1000, 0.1));
+  last = now;
+  const steps = Math.ceil(dt / STEP_S);
+  const h = dt / steps;
+  if (!drag) {
+    for (let i = 0; i < steps; i++) {
+      const edge = pos < 0 ? 0 : pos > max() ? max() : null;
+      if (edge === null) vel *= Math.exp(-h / GLIDE_TAU_S);
+      else vel += (-EDGE_STIFFNESS * (pos - edge) - EDGE_DAMPING * vel) * h;
+      pos += vel * h;
+    }
+  }
+  const speed = Math.abs(pos - shownPos) / dt;
+  shownPos = pos;
+  const target = reduced.matches ? 0 : Math.min(MAX_STRETCH_PX, speed * STRETCH_PER_PX_S);
+  for (let i = 0; i < steps; i++) {
+    stretchV += (-STIFFNESS * (stretch - target) - DAMPING * stretchV) * h;
+    stretch = Math.max(MIN_STRETCH_PX, Math.min(MAX_STRETCH_PX, stretch + stretchV * h));
+  }
+  if (reduced.matches) { stretch = 0; stretchV = 0; }
+  const inside = pos >= -0.5 && pos <= max() + 0.5;
+  const still = !drag && inside && Math.abs(vel) < 5 && speed < 5 && Math.abs(stretch) < 0.05 && Math.abs(stretchV) < 0.5;
+  if (still) { vel = 0; stretch = 0; stretchV = 0; pos = Math.max(0, Math.min(max(), pos)); }
+  render();
+  raf = still ? 0 : requestAnimationFrame(tick);
+}
+
+view.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  view.setPointerCapture(e.pointerId);
+  setAnchor(e.clientY - view.getBoundingClientRect().top);
+  vel = 0;
+  const from = pos < 0 ? -unrubber(-pos) : pos > max() ? max() + unrubber(pos - max()) : pos;
+  drag = { id: e.pointerId, y: e.clientY, from: from, samples: [{ t: e.timeStamp, y: e.clientY }] };
+  run();
+});
+
+view.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  let p = drag.from - (e.clientY - drag.y);
+  if (p < 0) p = -rubber(-p);
+  else if (p > max()) p = max() + rubber(p - max());
+  pos = p;
+  anchor = e.clientY - view.getBoundingClientRect().top;
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+  run();
+});
+
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const recent = drag.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  drag = null;
+  if (recent.length > 1 && !reduced.matches) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) vel = -(b.y - a.y) / (b.t - a.t) * 1000;
+  }
+  if (reduced.matches) pos = Math.max(0, Math.min(max(), pos));
+  run();
+}
+view.addEventListener('pointerup', release);
+view.addEventListener('pointercancel', release);
+
+view.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  if (drag) return;
+  setAnchor(e.clientY - view.getBoundingClientRect().top);
+  run();
+  vel = 0;
+  pos = Math.max(0, Math.min(max(), pos + e.deltaY));
+}, { passive: false });
+
+view.addEventListener('keydown', function (e) {
+  const dir = { ArrowDown: 1, ArrowUp: -1, PageDown: 3, PageUp: -3 }[e.key];
+  if (dir === undefined) return;
+  e.preventDefault();
+  if (drag) return;
+  setAnchor(view.clientHeight / 2);
+  if (reduced.matches) pos = Math.max(0, Math.min(max(), pos + dir * PITCH));
+  else vel = dir * KEY_PX_PER_S;
+  run();
+});
+
+render();
+</script>
+</body>
+</html>

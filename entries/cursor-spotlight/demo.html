@@ -1,0 +1,134 @@
+<!-- ponytail: a flat radial gradient stands in for the Fluent reveal brush; on touch the light follows a dragging finger -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cursor spotlight</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(100%, 264px);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tile {
+  position: relative; isolation: isolate; height: 112px; padding: 14px;
+  border-radius: 12px; background: var(--line); font-size: 14px;
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.tile small { color: var(--muted); }
+/* ::before lights the 1 px border, ::after the surface. The opaque .base sits between them,
+   so the border colour never shows through the surface during a fade. */
+.tile::before, .tile::after {
+  content: ""; position: absolute; z-index: -1; opacity: 0;
+  transition: opacity var(--fade-ms, 150ms) ease-out;
+}
+.tile::before {
+  inset: 0; border-radius: inherit;
+  background: radial-gradient(var(--border-r, 110px) circle at var(--x, -999px) var(--y, -999px), var(--accent), transparent 100%);
+}
+.tile::after {
+  inset: 1px; border-radius: 11px;
+  background:
+    radial-gradient(var(--fill-r, 140px) circle at var(--x, -999px) var(--y, -999px),
+      color-mix(in srgb, var(--accent) 24%, transparent), transparent 100%),
+    var(--surface);
+}
+.tile { z-index: 0; }
+.tile span, .tile small { position: relative; }
+.tile .base { position: absolute; inset: 1px; border-radius: 11px; background: var(--surface); z-index: -1; }
+.grid.lit .tile::before, .grid.lit .tile::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .grid.lit .tile::before, .grid.lit .tile::after { opacity: 0; }
+  .tile::before { background: var(--accent); }
+  .tile::after { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+  .grid.lit .tile.under::before, .grid.lit .tile.under::after { opacity: 1; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="grid" id="grid">
+      <div class="tile"><i class="base"></i><span>Inbox</span><small>4 new</small></div>
+      <div class="tile"><i class="base"></i><span>Calendar</span><small>2 today</small></div>
+      <div class="tile"><i class="base"></i><span>Files</span><small>18 shared</small></div>
+      <div class="tile"><i class="base"></i><span>Notes</span><small>7 pinned</small></div>
+    </div>
+  </div>
+  <p class="hint">Move the pointer across the tiles, or drag a finger over them.</p>
+</main>
+<script>
+const BORDER_RADIUS_PX = 110;
+const FILL_RADIUS_PX = 140;
+const FADE_MS = 150;
+
+const grid = document.getElementById('grid');
+const tiles = Array.from(grid.children);
+
+grid.style.setProperty('--border-r', BORDER_RADIUS_PX + 'px');
+grid.style.setProperty('--fill-r', FILL_RADIUS_PX + 'px');
+grid.style.setProperty('--fade-ms', FADE_MS + 'ms');
+
+let px = 0, py = 0;   // pointer in viewport px
+let raf = 0;
+
+// One write per frame. Every tile gets the same light in its own coordinates,
+// so the glow crosses the gaps and catches neighbouring borders.
+function render() {
+  raf = 0;
+  tiles.forEach(function (tile) {
+    const r = tile.getBoundingClientRect();
+    const x = px - r.left, y = py - r.top;
+    tile.style.setProperty('--x', x + 'px');
+    tile.style.setProperty('--y', y + 'px');
+    tile.classList.toggle('under', x >= 0 && y >= 0 && x <= r.width && y <= r.height);
+  });
+}
+
+function point(e) {
+  if (!e.isPrimary) return;      // a second finger does not take over
+  px = e.clientX; py = e.clientY;
+  grid.classList.add('lit');
+  if (!raf) raf = requestAnimationFrame(render);
+}
+
+function leave(e) { if (e.isPrimary) grid.classList.remove('lit'); }
+
+grid.addEventListener('pointerdown', point);
+grid.addEventListener('pointermove', point);
+grid.addEventListener('pointerleave', leave);
+grid.addEventListener('pointercancel', leave);
+grid.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') leave(e); });
+</script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+<!-- ponytail: the final values are fixed in the page; a real one would get them from data -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Count-up</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.btn {
+  min-height: 44px; min-width: 96px; padding: 0 16px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.btn:active { transform: scale(0.97); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.stats { width: 100%; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.num { font-size: 44px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cap { color: var(--muted); font-size: 14px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+  .btn:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="stats">
+      <div><div class="num" aria-hidden="true" data-to="12480" data-suffix="">0</div><span class="sr">12,480</span><div class="cap">downloads this month</div></div>
+      <div><div class="num" aria-hidden="true" data-to="98.6" data-suffix="%" data-places="1">0.0%</div><span class="sr">98.6%</span><div class="cap">uptime</div></div>
+      <div><div class="num" aria-hidden="true" data-to="342" data-suffix="">0</div><span class="sr">342</span><div class="cap">open projects</div></div>
+    </div>
+    <button class="btn" id="replay" type="button">Replay</button>
+  </div>
+  <p class="hint">The numbers run up when they come into view. Press Replay to see it again.</p>
+</main>
+<script>
+const DURATION_MS = 1600;
+const EASE_POWER = 3;
+const VISIBLE_SHARE = 0.5;
+
+const nums = Array.from(document.querySelectorAll('.num'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let start = 0;
+let raf = 0;
+
+// share is 0..1 of the final value
+function show(share) {
+  nums.forEach(function (el) {
+    const places = Number(el.dataset.places || 0);
+    el.textContent = (Number(el.dataset.to) * share).toLocaleString('en-US', {
+      minimumFractionDigits: places, maximumFractionDigits: places
+    }) + el.dataset.suffix;
+  });
+}
+
+function tick(now) {
+  // Position comes from elapsed time, so dropped frames do not stretch the run.
+  const t = Math.max(0, Math.min(1, (now - start) / DURATION_MS));
+  show(1 - Math.pow(1 - t, EASE_POWER));
+  raf = t < 1 ? requestAnimationFrame(tick) : 0;
+}
+
+function play() {
+  seen.disconnect();
+  cancelAnimationFrame(raf);
+  if (reduced.matches) { show(1); return; }
+  show(0);
+  start = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+document.getElementById('replay').addEventListener('click', play);
+
+// Start when the stage is on screen, so the run is not over before anyone sees it.
+const seen = new IntersectionObserver(function (entries) {
+  if (entries.some(function (e) { return e.isIntersecting; })) play();
+}, { threshold: VISIBLE_SHARE });
+if (reduced.matches) play();
+else seen.observe(document.querySelector('.stage'));
+</script>
+</body>
+</html>

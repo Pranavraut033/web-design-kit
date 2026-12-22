@@ -1,0 +1,83 @@
+<!-- ponytail: uses Material Web tabs, indicator and ripple as they are (it slides and resizes, no elastic lead-and-trail); only the panel text and skipping the 250 ms reduced-motion fade are hand-written, and the panel is not swipeable -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sliding tab indicator</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+  --md-ref-typeface-plain: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --md-ref-typeface-brand: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --md-sys-color-primary: var(--accent);
+  --md-sys-color-on-primary: var(--on-accent);
+  --md-sys-color-surface: var(--surface);
+  --md-sys-color-on-surface: var(--text);
+  --md-sys-color-on-surface-variant: var(--muted);
+  --md-sys-color-outline: var(--line);
+  --md-sys-color-surface-container-highest: var(--track);
+  --md-focus-ring-color: var(--accent);
+  --md-divider-color: var(--line);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+md-tabs { width: 100%; max-width: 312px; }
+md-primary-tab:hover { cursor: pointer; }
+.panel { margin: 0; min-height: 72px; font-size: 14px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <md-tabs id="tabs" aria-label="Library" auto-activate>
+      <md-primary-tab id="t0" aria-controls="panel">All</md-primary-tab>
+      <md-primary-tab id="t1" aria-controls="panel">Downloads</md-primary-tab>
+      <md-primary-tab id="t2" aria-controls="panel">New</md-primary-tab>
+    </md-tabs>
+    <p class="panel" id="panel" role="tabpanel" aria-labelledby="t0">All content</p>
+  </div>
+  <p class="hint">Tap a tab. Arrow keys also work.</p>
+</main>
+<script type="module" src="../../vendor/material-web.js"></script>
+<script type="module">
+const tabs = document.getElementById('tabs');
+const panel = document.getElementById('panel');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+tabs.addEventListener('change', function () {
+  const tab = tabs.activeTab;
+  panel.textContent = tab.textContent.trim() + ' content';
+  panel.setAttribute('aria-labelledby', tab.id);
+  if (!reduced.matches) return;
+  // The library swaps the slide for a 250 ms fade, started just after this event. Finish it before it is painted.
+  requestAnimationFrame(function () {
+    tab.shadowRoot.querySelector('.indicator').getAnimations().forEach(function (a) { a.finish(); });
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,372 @@
+<!-- ponytail: both ends are inside one page, so there is no dragging between apps or windows and no haptics; a touch drag starts at once instead of after a short hold -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag and drop with lift</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --shadow: rgb(0 0 0 / 0.3); }
+.board { position: relative; width: 100%; height: 280px; }
+.folder {
+  position: absolute; top: 4px; width: 46%; height: 112px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: 500;
+  border: 2px solid transparent; border-radius: 16px; background: var(--track);
+  transition: transform 150ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms;
+}
+.folder small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.folder.can { border: 2px dashed var(--accent); }
+.folder.over { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); transform: scale(1.06); }
+.folder.cannot { opacity: 0.45; }
+.folder.cannot.refuse { opacity: 1; border: 2px solid var(--danger); }
+.file, .ghost {
+  width: 80px; height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text);
+  font: 12px/1.2 system-ui, sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.file { position: absolute; bottom: 4px; cursor: grab; touch-action: none; }
+.file:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.file.source { opacity: 0.35; }
+.file[hidden] { display: none; }
+.thumb { width: 48px; height: 52px; border-radius: 6px; }
+.image .thumb {
+  background: radial-gradient(circle at 70% 28%, var(--on-accent) 0 6px, transparent 7px),
+    linear-gradient(160deg, transparent 58%, var(--accent) 59%), var(--track);
+}
+.doc .thumb { background: repeating-linear-gradient(var(--track) 0 6px, var(--muted) 6px 8px, var(--track) 8px 10px); }
+.ghost { position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none; touch-action: none; }
+.ghost.returning { pointer-events: auto; cursor: grab; }
+.badge {
+  position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; border-radius: 50%; display: none;
+  font: 700 16px/22px system-ui; text-align: center; color: var(--on-accent);
+}
+.ghost.ok .badge { display: block; background: var(--accent); }
+.ghost.no .badge { display: block; background: var(--danger); }
+.status { min-height: 3em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+.reset {
+  min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--track);
+  color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .folder { transition: none; }
+  .folder.over { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="board" id="board">
+      <div class="folder" data-kind="image" style="left: 0">Pictures<small>images only</small><small class="count">0 files</small></div>
+      <div class="folder" data-kind="doc" style="right: 0">Documents<small>text only</small><small class="count">0 files</small></div>
+      <button type="button" class="file image" data-kind="image" style="left: 0"><span class="thumb"></span><span>beach.jpg</span></button>
+      <button type="button" class="file doc" data-kind="doc" style="left: calc(50% - 40px)"><span class="thumb"></span><span>notes.txt</span></button>
+      <button type="button" class="file image" data-kind="image" style="right: 0"><span class="thumb"></span><span>hills.png</span></button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <button type="button" class="reset" id="reset">Reset</button>
+  </div>
+  <p class="hint">Drag a file onto a folder. Keyboard: Space to pick up, arrows to aim, Space to drop.</p>
+</main>
+<script>
+const SLOP_PX = 4;
+const LIFT_SCALE = 1.1;
+const SHADOW_PX = 24;
+const STIFFNESS = 400;
+const DAMPING = 32;
+const DROP_MS = 220;
+const DROP_SCALE = 0.3;
+const STEP_S = 0.004;
+
+const board = document.getElementById('board');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const folders = Array.from(board.querySelectorAll('.folder'));
+const files = Array.from(board.querySelectorAll('.file'));
+
+let ghost = null;    // the raised copy: { el, file, x, y, vx, vy, lift, lv, mode, aim }
+let drag = null;     // pointer: { id, file, x, y, active }
+let raf = 0, last = 0;
+
+function nameOf(el) { return el.lastElementChild.textContent; }
+function folderName(f) { return f.firstChild.textContent; }
+
+// Board coordinates of a pointer, allowing for a scaled page.
+function point(e) {
+  const box = board.getBoundingClientRect();
+  const scale = box.width / board.offsetWidth;
+  return { x: (e.clientX - box.left) / scale, y: (e.clientY - box.top) / scale };
+}
+
+function folderAt(at) {
+  return folders.find(function (f) {
+    return at.x >= f.offsetLeft && at.x <= f.offsetLeft + f.offsetWidth &&
+      at.y >= f.offsetTop && at.y <= f.offsetTop + f.offsetHeight;
+  }) || null;
+}
+
+function highlight(over) {
+  const kind = ghost && ghost.mode !== 'home' && ghost.mode !== 'drop' ? ghost.file.dataset.kind : '';
+  folders.forEach(function (f) {
+    const ok = f.dataset.kind === kind;
+    f.classList.toggle('can', !!kind && ok && f !== over);
+    f.classList.toggle('over', !!kind && ok && f === over);
+    f.classList.toggle('cannot', !!kind && !ok);
+    f.classList.toggle('refuse', !!kind && !ok && f === over);
+  });
+  if (ghost) {
+    const on = !!kind && !!over;
+    ghost.el.classList.toggle('ok', on && over.dataset.kind === kind);
+    ghost.el.classList.toggle('no', on && over.dataset.kind !== kind);
+    ghost.el.querySelector('.badge').textContent = on && over.dataset.kind === kind ? '+' : '\u00d7';
+  }
+}
+
+function draw() {
+  const g = ghost;
+  const scale = g.shrink * (reduced.matches ? 1 : 1 + (LIFT_SCALE - 1) * g.lift);
+  g.el.style.transform = 'translate(' + g.x + 'px, ' + g.y + 'px) scale(' + scale + ')';
+  g.el.style.boxShadow = '0 ' + (g.lift * SHADOW_PX / 2) + 'px ' + (g.lift * SHADOW_PX) + 'px var(--shadow)';
+}
+
+function removeGhost() {
+  if (!ghost) return;
+  ghost.el.remove();
+  ghost.file.classList.remove('source');
+  ghost = null;
+  highlight(null);
+}
+
+function tick(now) {
+  raf = 0;
+  const g = ghost;
+  if (!g) return;
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));
+  last = now;
+  const steps = Math.ceil(dt / STEP_S), h = dt / steps;
+  let busy = false;
+
+  if (g.mode === 'drop') {
+    const t = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - g.start) / DROP_MS));
+    const e = 1 - Math.pow(1 - t, 3);
+    g.x = g.fromX + (g.toX - g.fromX) * e;
+    g.y = g.fromY + (g.toY - g.fromY) * e;
+    g.shrink = 1 - (1 - DROP_SCALE) * e;
+    g.el.style.opacity = 1 - e * e;
+    draw();
+    if (t < 1) raf = requestAnimationFrame(tick);
+    else finishDrop();
+    return;
+  }
+
+  const liftTo = g.mode === 'home' ? 0 : 1;
+  const target = g.mode === 'home' ? { x: g.file.offsetLeft, y: g.file.offsetTop } : g.mode === 'keys' ? aimPoint() : null;
+  if (reduced.matches) {
+    g.lift = liftTo;
+    if (target) { g.x = target.x; g.y = target.y; }
+  } else {
+    for (let i = 0; i < steps; i++) {
+      g.lv += (-STIFFNESS * (g.lift - liftTo) - DAMPING * g.lv) * h;
+      g.lift += g.lv * h;
+      if (target) {
+        g.vx += (-STIFFNESS * (g.x - target.x) - DAMPING * g.vx) * h;
+        g.vy += (-STIFFNESS * (g.y - target.y) - DAMPING * g.vy) * h;
+        g.x += g.vx * h;
+        g.y += g.vy * h;
+      }
+    }
+    busy = Math.abs(g.lift - liftTo) > 0.01 || Math.abs(g.lv) > 0.01 ||
+      (!!target && (Math.abs(g.x - target.x) + Math.abs(g.y - target.y) > 0.1 || Math.abs(g.vx) + Math.abs(g.vy) > 1));
+  }
+  draw();
+  if (busy) raf = requestAnimationFrame(tick);
+  else if (g.mode === 'home') removeGhost();
+}
+
+function wake() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function lift(file, mode) {
+  if (ghost && ghost.mode === 'drop') { cancelAnimationFrame(raf); raf = 0; finishDrop(); }
+  if (ghost && ghost.file !== file) removeGhost();
+  if (!ghost) {
+    const el = document.createElement('div');
+    el.className = 'ghost ' + file.dataset.kind;
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = file.innerHTML + '<span class="badge"></span>';
+    board.appendChild(el);
+    ghost = { el: el, file: file, x: file.offsetLeft, y: file.offsetTop, vx: 0, vy: 0, lift: 0, lv: 0, shrink: 1, aim: -1 };
+    el.addEventListener('pointerdown', function (e) { down(file, e); });
+  }
+  ghost.mode = mode;
+  ghost.el.classList.remove('returning');
+  file.classList.add('source');
+  highlight(null);
+  draw();
+  wake();
+}
+
+function goHome() {
+  if (!ghost) return;
+  ghost.mode = 'home';
+  ghost.el.classList.add('returning');     // can be caught on the way back
+  highlight(null);
+  wake();
+}
+
+function dropInto(folder) {
+  const g = ghost;
+  if (!folder || folder.dataset.kind !== g.file.dataset.kind) {
+    status.textContent = folder ? folderName(folder) + ' does not take ' + nameOf(g.file) + '.' : 'Not dropped.';
+    goHome();
+    return;
+  }
+  g.mode = 'drop';
+  g.folder = folder;
+  g.fromX = g.x; g.fromY = g.y;
+  g.toX = folder.offsetLeft + (folder.offsetWidth - g.el.offsetWidth) / 2;
+  g.toY = folder.offsetTop + (folder.offsetHeight - g.el.offsetHeight) / 2;
+  g.start = performance.now();
+  highlight(null);
+  status.textContent = nameOf(g.file) + ' moved to ' + folderName(folder) + '.';
+  wake();
+}
+
+function finishDrop() {
+  const folder = ghost.folder;
+  const file = ghost.file;
+  folder.count = (folder.count || 0) + 1;
+  folder.querySelector('.count').textContent = folder.count + (folder.count === 1 ? ' file' : ' files');
+  const hadFocus = document.activeElement === file;
+  file.hidden = true;
+  removeGhost();
+  if (hadFocus) {
+    (files.find(function (f) { return !f.hidden; }) || document.getElementById('reset')).focus();
+  }
+}
+
+function down(file, e) {
+  if (e.button !== 0 || drag || (ghost && ghost.mode === 'drop' && ghost.file === file)) return;
+  board.setPointerCapture(e.pointerId);
+  const at = point(e);
+  drag = { id: e.pointerId, file: file, x: at.x, y: at.y, active: false };
+  // Catch a copy that is flying home at once, where it is.
+  if (ghost && ghost.file === file && ghost.mode === 'home') begin(at);
+}
+
+function begin(at) {
+  drag.active = true;
+  lift(drag.file, 'drag');
+  drag.dx = at.x - ghost.x;
+  drag.dy = at.y - ghost.y;
+  ghost.vx = 0; ghost.vy = 0;
+}
+
+board.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const at = point(e);
+  if (!drag.active) {
+    if (Math.hypot(at.x - drag.x, at.y - drag.y) < SLOP_PX) return;
+    begin({ x: drag.x, y: drag.y });
+  }
+  ghost.x = Math.max(0, Math.min(board.offsetWidth - ghost.el.offsetWidth, at.x - drag.dx));
+  ghost.y = Math.max(0, Math.min(board.offsetHeight - ghost.el.offsetHeight, at.y - drag.dy));
+  draw();
+  highlight(folderAt(at));
+});
+
+function end(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const active = drag.active;
+  drag = null;
+  if (!active) return;
+  if (e.type === 'pointercancel') goHome();
+  else dropInto(folderAt(point(e)));
+}
+board.addEventListener('pointerup', end);
+board.addEventListener('pointercancel', end);
+
+// Where the keyboard copy hovers: its own place, or over a folder.
+function aimPoint() {
+  const f = folders[ghost.aim];
+  if (!f) return { x: ghost.file.offsetLeft, y: ghost.file.offsetTop };
+  return { x: f.offsetLeft + (f.offsetWidth - ghost.el.offsetWidth) / 2, y: f.offsetTop + 24 };
+}
+
+files.forEach(function (file) {
+  file.addEventListener('pointerdown', function (e) { down(file, e); });
+  // detail is 0 when the button is pressed from the keyboard.
+  file.addEventListener('click', function (e) {
+    if (e.detail !== 0 || drag) return;
+    if (ghost && ghost.mode === 'drop' && ghost.file === file) return;   // already going in
+    if (ghost && ghost.mode === 'keys' && ghost.file === file) { dropInto(folders[ghost.aim] || null); return; }
+    lift(file, 'keys');
+    ghost.aim = -1;
+    status.textContent = 'Picked up ' + nameOf(file) + '. Use the arrow keys.';
+  });
+  file.addEventListener('keydown', function (e) {
+    if (!ghost || ghost.mode !== 'keys' || ghost.file !== file) return;
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    ghost.aim = ghost.aim < 0 ? (step < 0 ? 0 : folders.length - 1) : (ghost.aim + step + folders.length) % folders.length;
+    const f = folders[ghost.aim];
+    highlight(f);
+    status.textContent = 'Over ' + folderName(f) + (f.dataset.kind === file.dataset.kind ? '. Can drop.' : '. Cannot drop.');
+    wake();
+  });
+  file.addEventListener('blur', function () {
+    if (ghost && ghost.mode === 'keys' && ghost.file === file) goHome();
+  });
+});
+
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || !ghost || ghost.mode === 'drop') return;
+  drag = null;
+  status.textContent = 'Cancelled.';
+  goHome();
+});
+
+document.getElementById('reset').addEventListener('click', function () {
+  cancelAnimationFrame(raf);
+  raf = 0;
+  drag = null;
+  removeGhost();
+  files.forEach(function (f) { f.hidden = false; });
+  folders.forEach(function (f) { f.count = 0; f.querySelector('.count').textContent = '0 files'; });
+  status.textContent = '';
+});
+</script>
+</body>
+</html>

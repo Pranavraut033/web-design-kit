@@ -1,0 +1,197 @@
+<!-- ponytail: the phone and list are drawn in the page; the haptic tick iOS gives on each letter is shown as a short pulse on the letter -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A to Z index scrubber</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; width: 260px; height: 440px; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 32px;
+  display: flex; flex-direction: column;
+}
+.bar { padding: 16px 20px 10px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.body { position: relative; flex: 1; min-height: 0; }
+
+.scroller {
+  position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.scroller::-webkit-scrollbar { display: none; }
+.scroller:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.sec h3 {
+  position: sticky; top: 0; margin: 0; padding: 2px 20px;
+  background: var(--track); font-size: 13px; font-weight: 600; color: var(--muted);
+}
+.row { height: 40px; line-height: 40px; margin-left: 20px; border-bottom: 1px solid var(--line); font-size: 15px; white-space: nowrap; }
+
+.scroller .sec h3, .scroller .row { padding-right: 24px; }
+.index {
+  position: absolute; top: 50%; right: 0; transform: translateY(-50%); z-index: 2;
+  width: 28px; padding: 6px 0; display: flex; flex-direction: column; align-items: center;
+  cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  border-radius: 14px; -webkit-tap-highlight-color: transparent;
+}
+.index::before { content: ''; position: absolute; inset: 0 0 0 -16px; }   /* 44 px hit area */
+.index span { position: relative; height: 13px; line-height: 13px; font-size: 11px; font-weight: 600; color: var(--accent); }
+.index.active { background: var(--track); }
+.index:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.index span.tick { animation: tick 180ms ease-out; }
+@keyframes tick { from { scale: 1.9; } to { scale: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .index span.tick { animation: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="bar">Contacts</div>
+      <div class="body">
+        <div class="scroller" id="list" tabindex="0" aria-label="Contacts"></div>
+        <div class="index" id="index" role="slider" tabindex="0" aria-label="Section index" aria-orientation="vertical" aria-valuemin="1" aria-valuemax="26" aria-valuenow="1" aria-valuetext="A"></div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Tap a letter, or slide your finger down the alphabet. Arrow keys also work.</p>
+</main>
+<script>
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const LETTERS = 'ABCDEFGHIJKLMNOPRSTVWYZ';   // Q, U and X have no names
+
+const list = document.getElementById('list');
+const index = document.getElementById('index');
+
+const FIRST = ['da', 'ren', 'li', 'mo', 'sa', 'vin'];
+const LAST = ['Okafor', 'Berg', 'Silva', 'Tanaka', 'Novak', 'Haddad', 'Moreau'];
+const sections = [];
+LETTERS.split('').forEach(function (letter, n) {
+  const sec = document.createElement('div');
+  sec.className = 'sec';
+  const h = document.createElement('h3');
+  h.textContent = letter;
+  sec.appendChild(h);
+  for (let i = 0; i < 3 + (n * 5) % 4; i++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.textContent = letter + FIRST[(n + i) % FIRST.length] + ' ' + LAST[(n * 3 + i) % LAST.length];
+    sec.appendChild(row);
+  }
+  list.appendChild(sec);
+  sections.push({ letter: letter, el: sec });
+});
+
+const marks = ALPHABET.split('').map(function (letter) {
+  const s = document.createElement('span');
+  s.textContent = letter;
+  s.setAttribute('aria-hidden', 'true');
+  index.appendChild(s);
+  return s;
+});
+
+let pointer = null;
+let pointerY = 0;
+let current = 0;
+let raf = 0;
+let jumpTop = 0;     // where the last jump landed, to tell it from scrolling by hand
+
+// Jump to the section for letter i. A letter with no names goes to the next one that has some.
+function jump(i) {
+  current = i;
+  const target = sections.find(function (s) { return s.letter >= ALPHABET[i]; }) || sections[sections.length - 1];
+  list.scrollTop = target.el.offsetTop;
+  jumpTop = list.scrollTop;
+  marks.forEach(function (m, n) { m.classList.toggle('tick', n === i); });
+  announce();
+}
+
+function announce() {
+  index.setAttribute('aria-valuenow', current + 1);
+  index.setAttribute('aria-valuetext', ALPHABET[current]);
+}
+
+// Scrolled by hand: the arrow keys carry on from the section now at the top.
+list.addEventListener('scroll', function () {
+  if (pointer !== null || Math.abs(list.scrollTop - jumpTop) < 2) return;
+  jumpTop = -10;
+  let letter = sections[0].letter;
+  sections.forEach(function (s) { if (s.el.offsetTop <= list.scrollTop + 1) letter = s.letter; });
+  current = ALPHABET.indexOf(letter);
+  announce();
+});
+
+function update() {
+  raf = 0;
+  const first = marks[0].getBoundingClientRect();
+  const i = Math.max(0, Math.min(25, Math.floor((pointerY - first.top) / first.height)));
+  if (i !== current || !index.dataset.used) { index.dataset.used = '1'; jump(i); }
+}
+
+index.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || pointer !== null) return;
+  pointer = e.pointerId;
+  index.setPointerCapture(pointer);
+  index.classList.add('active');
+  delete index.dataset.used;
+  pointerY = e.clientY;
+  update();
+});
+index.addEventListener('pointermove', function (e) {
+  if (e.pointerId !== pointer) return;
+  pointerY = e.clientY;
+  if (!raf) raf = requestAnimationFrame(update);
+});
+function release(e) {
+  if (e.pointerId !== pointer) return;
+  pointer = null;
+  if (raf) { cancelAnimationFrame(raf); update(); }   // do not lose the last move of a quick slide
+  index.classList.remove('active');
+}
+index.addEventListener('pointerup', release);
+index.addEventListener('pointercancel', release);
+
+index.addEventListener('keydown', function (e) {
+  let i = current;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') i++;
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') i--;
+  else if (e.key === 'Home') i = 0;
+  else if (e.key === 'End') i = 25;
+  else return;
+  e.preventDefault();
+  jump(Math.max(0, Math.min(25, i)));
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,301 @@
+<!-- ponytail: the glow is one half-ellipse in CSS, not the platform edge effect shader; the list and the phone are drawn in the page -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edge glow overscroll</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; width: 240px; height: 400px; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 24px;
+}
+.view {
+  position: absolute; inset: 0; overflow: hidden; border-radius: 23px;
+  touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.view:active { cursor: grabbing; }
+.view:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.row {
+  display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 12px;
+  border-bottom: 1px solid var(--line); font-size: 14px;
+}
+.thumb {
+  width: 36px; height: 36px; flex: none; border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 65%, transparent),
+    color-mix(in srgb, var(--danger) 35%, transparent));
+}
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+.controls { display: flex; gap: 8px; }
+.controls button {
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.controls button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.controls button:active { opacity: 0.7; }
+.controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.glow {
+  position: absolute; left: -25%; width: 150%; height: var(--glow-height); pointer-events: none;
+  background: var(--accent); opacity: 0;
+}
+.glow.top { top: 0; border-radius: 0 0 50% 50% / 0 0 100% 100%; transform-origin: top center; }
+.glow.bottom { bottom: 0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; transform-origin: bottom center; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="view" id="view" tabindex="0" role="region" aria-label="Scrollable list">
+        <div class="content" id="content">
+          <div class="row"><span class="thumb"></span>Item 1</div>
+          <div class="row"><span class="thumb"></span>Item 2</div>
+          <div class="row"><span class="thumb"></span>Item 3</div>
+          <div class="row"><span class="thumb"></span>Item 4</div>
+          <div class="row"><span class="thumb"></span>Item 5</div>
+          <div class="row"><span class="thumb"></span>Item 6</div>
+          <div class="row"><span class="thumb"></span>Item 7</div>
+          <div class="row"><span class="thumb"></span>Item 8</div>
+          <div class="row"><span class="thumb"></span>Item 9</div>
+          <div class="row"><span class="thumb"></span>Item 10</div>
+          <div class="row"><span class="thumb"></span>Item 11</div>
+          <div class="row"><span class="thumb"></span>Item 12</div>
+          <div class="row"><span class="thumb"></span>Item 13</div>
+          <div class="row"><span class="thumb"></span>Item 14</div>
+          <div class="row"><span class="thumb"></span>Item 15</div>
+          <div class="row"><span class="thumb"></span>Item 16</div>
+          <div class="row"><span class="thumb"></span>Item 17</div>
+          <div class="row"><span class="thumb"></span>Item 18</div>
+        </div>
+        <div class="glow top" id="glowTop"></div>
+        <div class="glow bottom" id="glowBottom"></div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Drag down past the top, or fling hard into either end.</p>
+</main>
+<script>
+const FRICTION_PER_S = 2;
+const MIN_FLING_PX_PER_S = 80;
+const STOP_PX_PER_S = 8;
+const GLOW_HEIGHT_PX = 64;
+const GLOW_OPACITY = 0.5;
+const FULL_PULL_PX = 220;
+const FULL_ABSORB_PX_PER_S = 2500;
+const RISE_MS = 90;
+const FADE_MS = 450;
+const CALM_FADE_MS = 150;
+const SIDE_SHIFT_PX = 40;
+const KEY_GLOW = 0.6;
+const MAX_STEP_S = 0.004;
+const VELOCITY_WINDOW_MS = 80;
+const MAX_FLING_PX_PER_S = 4000;
+const KEY_STEP_PX = 56;
+const PAGE_RATIO = 0.9;
+
+const view = document.getElementById('view');
+const content = document.getElementById('content');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let pos = 0;        // scroll offset in px
+let v = 0;          // px per second
+let mode = 'idle';
+let drag = null;
+let last = 0;
+let raf = 0;
+
+function maxPos() { return Math.max(0, content.offsetHeight - view.clientHeight); }
+function clamp(p) { return Math.max(0, Math.min(maxPos(), p)); }
+
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+
+// Real elapsed time, cut into short slices so dropped frames do not change the motion.
+function tick(now) {
+  let left = Math.max(0, (now - last) / 1000);
+  last = now;
+  let moving = true;
+  while (left > 0 && moving) {
+    const h = Math.min(left, MAX_STEP_S);
+    moving = step(h);
+    left -= h;
+  }
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+// Finger speed over the last few samples, px per second. Zero if the finger paused.
+function fingerSpeed(samples, now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (b.y - a.y) / (b.t - a.t) * 1000 : 0;
+}
+
+function keyTarget(key, from) {
+  const pagePx = view.clientHeight * PAGE_RATIO;
+  const moves = {
+    ArrowDown: from + KEY_STEP_PX, ArrowUp: from - KEY_STEP_PX,
+    PageDown: from + pagePx, PageUp: from - pagePx, ' ': from + pagePx,
+    Home: 0, End: maxPos()
+  };
+  return key in moves ? moves[key] : null;
+}
+
+view.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  view.setPointerCapture(e.pointerId);
+  halt();                                  // touching a moving list stops it where it is
+  grab(e);
+  v = 0;
+  mode = 'drag';
+  drag = { id: e.pointerId, y: e.clientY, samples: [{ t: e.timeStamp, y: e.clientY }] };
+  render();
+});
+
+view.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag.y - e.clientY;            // finger up scrolls forward
+  drag.y = e.clientY;
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+  dragBy(d, e);
+  render();
+});
+
+function lift(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  let speed = 0;
+  if (e.type === 'pointerup') {
+    drag.samples.push({ t: e.timeStamp, y: e.clientY });
+    speed = -fingerSpeed(drag.samples, e.timeStamp);
+  }
+  drag = null;
+  release(Math.max(-MAX_FLING_PX_PER_S, Math.min(MAX_FLING_PX_PER_S, speed)));
+  render();
+}
+view.addEventListener('pointerup', lift);
+view.addEventListener('pointercancel', lift);
+
+view.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  if (drag) return;
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.clientHeight : 1;
+  wheelBy(e.deltaY * unit);
+}, { passive: false });
+
+view.addEventListener('keydown', function (e) {
+  if (keyTarget(e.key, 0) === null) return;
+  e.preventDefault();
+  if (!drag) keyTo(e.key);
+});
+
+const glows = [document.getElementById('glowTop'), document.getElementById('glowBottom')];
+glows.forEach(function (g) { g.style.setProperty('--glow-height', GLOW_HEIGHT_PX + 'px'); });
+const level = [0, 0];     // glow strength, 0..1
+const rising = [0, 0];    // strength a glow is still climbing to
+let shift = 0;            // glow leans towards the finger
+
+function grab() { rising[0] = 0; rising[1] = 0; }
+
+function dragBy(d, e) {
+  const box = view.getBoundingClientRect();
+  shift = ((e.clientX - box.left) / box.width - 0.5) * SIDE_SHIFT_PX;
+  const want = pos + d;
+  pos = clamp(want);          // the content stops dead at the edge
+  const over = want - pos;
+  if (over < 0) level[0] = Math.min(1, level[0] - over / FULL_PULL_PX);
+  else if (d > 0) level[0] = Math.max(0, level[0] - d / FULL_PULL_PX);
+  if (over > 0) level[1] = Math.min(1, level[1] + over / FULL_PULL_PX);
+  else if (d < 0) level[1] = Math.max(0, level[1] + d / FULL_PULL_PX);
+}
+
+function release(speed) {
+  mode = 'idle';
+  if (!reduced.matches && Math.abs(speed) >= MIN_FLING_PX_PER_S) { v = speed; mode = 'coast'; }
+  run();
+}
+
+// A moving list that hits an end turns its speed into glow.
+function absorb(speed) {
+  const i = speed < 0 ? 0 : 1;
+  rising[i] = Math.min(1, Math.abs(speed) / FULL_ABSORB_PX_PER_S);
+}
+
+function step(h) {
+  if (mode === 'coast') {
+    pos += v * h;
+    v *= Math.exp(-FRICTION_PER_S * h);
+    if (pos <= 0 || pos >= maxPos()) { pos = clamp(pos); absorb(v); v = 0; }
+    if (Math.abs(v) < STOP_PX_PER_S) { v = 0; mode = 'idle'; }
+  }
+  const fadeS = (reduced.matches ? CALM_FADE_MS : FADE_MS) / 1000;
+  for (let i = 0; i < 2; i++) {
+    if (rising[i] > level[i]) level[i] = Math.min(rising[i], level[i] + h / (RISE_MS / 1000));
+    else { rising[i] = 0; level[i] = Math.max(0, level[i] - h / fadeS); }
+  }
+  return mode === 'coast' || level[0] > 0 || level[1] > 0 || rising[0] > 0 || rising[1] > 0;
+}
+
+function render() {
+  content.style.transform = 'translateY(' + -pos + 'px)';
+  glows.forEach(function (g, i) {
+    const grow = reduced.matches ? 1 : level[i];
+    g.style.opacity = level[i] * GLOW_OPACITY;
+    g.style.transform = 'translateX(' + (reduced.matches ? 0 : shift) + 'px) scaleY(' + grow + ')';
+  });
+}
+
+function move(to) {
+  const hit = to - clamp(to);
+  v = 0; mode = 'idle';      // keep the loop running: restarting it on every wheel event would freeze the glow
+  pos = clamp(to);
+  if (hit) rising[hit < 0 ? 0 : 1] = Math.min(1, Math.abs(hit) / KEY_STEP_PX) * KEY_GLOW;
+  shift = 0;
+  render();
+  run();
+}
+function wheelBy(d) { move(pos + d); }
+function keyTo(key) { move(keyTarget(key, pos)); }
+
+render();
+</script>
+</body>
+</html>

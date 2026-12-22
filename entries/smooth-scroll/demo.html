@@ -1,0 +1,283 @@
+<!-- ponytail: a scripted page inside a drawn browser window; not the Lenis library; a finger drag stays 1:1 and only the glide after it is blended -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smooth wheel scroll</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; width: 240px; height: 400px; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 24px;
+}
+.view {
+  position: absolute; inset: 0; overflow: hidden; border-radius: 23px;
+  touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.view:active { cursor: grabbing; }
+.view:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.row {
+  display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 12px;
+  border-bottom: 1px solid var(--line); font-size: 14px;
+}
+.thumb {
+  width: 36px; height: 36px; flex: none; border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 65%, transparent),
+    color-mix(in srgb, var(--danger) 35%, transparent));
+}
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+.controls { display: flex; gap: 8px; }
+.controls button {
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.controls button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.controls button:active { opacity: 0.7; }
+.controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.phone { border-radius: 12px; }
+.chrome {
+  position: absolute; inset: 0 0 auto 0; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.chrome i { width: 9px; height: 9px; border-radius: 50%; background: var(--track); }
+.view { top: 28px; border-radius: 0 0 11px 11px; }
+section { padding: 14px 20px 6px 14px; }
+h2 { margin: 0 0 8px; font-size: 15px; }
+.pic {
+  height: 90px; border-radius: 8px; margin-bottom: 10px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 50%, transparent),
+    color-mix(in srgb, var(--danger) 30%, transparent));
+}
+section p { height: 8px; margin: 0 0 8px; border-radius: 4px; background: var(--track); }
+section p.short { width: 60%; }
+.rail { position: absolute; top: 4px; bottom: 4px; right: 4px; width: 5px; pointer-events: none; }
+.rail i { position: absolute; left: 0; width: 5px; border-radius: 3px; }
+.rail .now { height: 36px; background: var(--muted); }
+.rail .goal { height: 3px; background: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="view" id="view" tabindex="0" role="region" aria-label="Scrollable page">
+        <div class="content" id="content">
+          <section><h2>Section 1</h2><div class="pic"></div><p></p><p></p><p class="short"></p></section>
+          <section><h2>Section 2</h2><div class="pic"></div><p></p><p></p><p class="short"></p></section>
+          <section><h2>Section 3</h2><div class="pic"></div><p></p><p></p><p class="short"></p></section>
+          <section><h2>Section 4</h2><div class="pic"></div><p></p><p></p><p class="short"></p></section>
+          <section><h2>Section 5</h2><div class="pic"></div><p></p><p></p><p class="short"></p></section>
+          <section><h2>Section 6</h2><div class="pic"></div><p></p><p></p><p class="short"></p></section>
+          <section><h2>Section 7</h2><div class="pic"></div><p></p><p></p><p class="short"></p></section>
+          <section><h2>Section 8</h2><div class="pic"></div><p></p><p></p><p class="short"></p></section>
+        </div>
+        <div class="rail" id="rail" aria-hidden="true"><i class="now" id="now"></i><i class="goal" id="goal"></i></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button type="button" id="smooth" aria-pressed="true">Smoothing</button>
+      <button type="button" id="notch">Wheel step</button>
+    </div>
+  </div>
+  <p class="hint">Turn a mouse wheel, or press Wheel step. Compare with Smoothing off. The blue mark is the target.</p>
+</main>
+<script>
+const EASE_PER_S = 7;
+const NOTCH_PX = 160;
+const WHEEL_GAIN = 1;
+const FLING_PROJECT_S = 0.14;
+const STOP_DISTANCE_PX = 0.5;
+const MAX_STEP_S = 0.004;
+const VELOCITY_WINDOW_MS = 80;
+const MAX_FLING_PX_PER_S = 4000;
+const KEY_STEP_PX = 56;
+const PAGE_RATIO = 0.9;
+
+const view = document.getElementById('view');
+const content = document.getElementById('content');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let pos = 0;        // scroll offset in px
+let v = 0;          // px per second
+let mode = 'idle';
+let drag = null;
+let last = 0;
+let raf = 0;
+
+function maxPos() { return Math.max(0, content.offsetHeight - view.clientHeight); }
+function clamp(p) { return Math.max(0, Math.min(maxPos(), p)); }
+
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+
+// Real elapsed time, cut into short slices so dropped frames do not change the motion.
+function tick(now) {
+  let left = Math.max(0, (now - last) / 1000);
+  last = now;
+  let moving = true;
+  while (left > 0 && moving) {
+    const h = Math.min(left, MAX_STEP_S);
+    moving = step(h);
+    left -= h;
+  }
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+// Finger speed over the last few samples, px per second. Zero if the finger paused.
+function fingerSpeed(samples, now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (b.y - a.y) / (b.t - a.t) * 1000 : 0;
+}
+
+function keyTarget(key, from) {
+  const pagePx = view.clientHeight * PAGE_RATIO;
+  const moves = {
+    ArrowDown: from + KEY_STEP_PX, ArrowUp: from - KEY_STEP_PX,
+    PageDown: from + pagePx, PageUp: from - pagePx, ' ': from + pagePx,
+    Home: 0, End: maxPos()
+  };
+  return key in moves ? moves[key] : null;
+}
+
+view.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  view.setPointerCapture(e.pointerId);
+  halt();                                  // touching a moving list stops it where it is
+  grab(e);
+  v = 0;
+  mode = 'drag';
+  drag = { id: e.pointerId, y: e.clientY, samples: [{ t: e.timeStamp, y: e.clientY }] };
+  render();
+});
+
+view.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag.y - e.clientY;            // finger up scrolls forward
+  drag.y = e.clientY;
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+  dragBy(d, e);
+  render();
+});
+
+function lift(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  let speed = 0;
+  if (e.type === 'pointerup') {
+    drag.samples.push({ t: e.timeStamp, y: e.clientY });
+    speed = -fingerSpeed(drag.samples, e.timeStamp);
+  }
+  drag = null;
+  release(Math.max(-MAX_FLING_PX_PER_S, Math.min(MAX_FLING_PX_PER_S, speed)));
+  render();
+}
+view.addEventListener('pointerup', lift);
+view.addEventListener('pointercancel', lift);
+
+view.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  if (drag) return;
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.clientHeight : 1;
+  wheelBy(e.deltaY * unit);
+}, { passive: false });
+
+view.addEventListener('keydown', function (e) {
+  if (keyTarget(e.key, 0) === null) return;
+  e.preventDefault();
+  if (!drag) keyTo(e.key);
+});
+
+const smooth = document.getElementById('smooth');
+const notch = document.getElementById('notch');
+const rail = document.getElementById('rail');
+const now = document.getElementById('now');
+const goal = document.getElementById('goal');
+let target = 0;
+
+function on() { return smooth.getAttribute('aria-pressed') === 'true' && !reduced.matches; }
+
+function grab() { target = pos; }
+function dragBy(d) { pos = clamp(pos + d); target = pos; }
+
+function aim(to) {
+  target = clamp(to);
+  if (!on()) { halt(); pos = target; mode = 'idle'; render(); return; }
+  mode = 'ease';
+  render();
+  run();
+}
+
+function release(speed) { aim(pos + (on() ? speed * FLING_PROJECT_S : 0)); }
+
+// Close a fixed share of the remaining distance per unit of time.
+function step(h) {
+  pos += (target - pos) * (1 - Math.exp(-EASE_PER_S * h));
+  if (Math.abs(target - pos) >= STOP_DISTANCE_PX) return true;
+  pos = target; mode = 'idle';
+  return false;
+}
+
+function render() {
+  content.style.transform = 'translateY(' + -pos + 'px)';
+  const max = maxPos() || 1;
+  now.style.transform = 'translateY(' + pos / max * (rail.clientHeight - now.offsetHeight) + 'px)';
+  goal.style.transform = 'translateY(' + (target / max * (rail.clientHeight - now.offsetHeight)
+    + now.offsetHeight / 2) + 'px)';
+}
+
+function wheelBy(d) { aim(target + d * WHEEL_GAIN); }
+function keyTo(key) { aim(keyTarget(key, target)); }
+
+smooth.addEventListener('click', function () {
+  smooth.setAttribute('aria-pressed', String(smooth.getAttribute('aria-pressed') !== 'true'));
+  aim(target);
+});
+notch.addEventListener('click', function () {
+  aim(target >= maxPos() ? 0 : target + NOTCH_PX);
+});
+
+render();
+</script>
+</body>
+</html>

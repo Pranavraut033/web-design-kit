@@ -1,0 +1,129 @@
+<!-- ponytail: a plain stroke reveal; symbol systems also stagger layers and support custom drawing order per glyph -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Path draw</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+
+.mark { width: 120px; height: 120px; fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.mark path { stroke-dasharray: 1 2; stroke-dashoffset: 1; }
+.pay {
+  min-width: 160px; min-height: 44px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent);
+  font: inherit; font-weight: 500; cursor: pointer; touch-action: manipulation;
+}
+.pay:active { transform: scale(var(--press-scale, 0.97)); }
+.pay:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .pay:active { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <svg class="mark" id="mark" viewBox="0 0 100 100" aria-hidden="true">
+      <path id="ring" pathLength="1" d="M50 6a44 44 0 1 1 0 88a44 44 0 1 1 0-88"/>
+      <path id="tick" pathLength="1" d="M30 52L44 66L71 37"/>
+    </svg>
+    <button class="pay" id="play" type="button">Send</button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Press Send to draw the tick. Press again to draw it off.</p>
+</main>
+<script>
+const RING_MS = 500;
+const TICK_DELAY_MS = 380;
+const TICK_MS = 320;
+const OFF_MS = 250;
+const FADE_MS = 150;
+const PRESS_SCALE = 0.97;
+
+const mark = document.getElementById('mark');
+const ring = document.getElementById('ring');
+const tick = document.getElementById('tick');
+const btn = document.getElementById('play');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+btn.style.setProperty('--press-scale', PRESS_SCALE);
+
+let on = false;
+let raf = 0;
+let ringP = 0, tickP = 0;   // 0..1 drawn
+
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+function render() {
+  ring.style.strokeDashoffset = 1 - ringP;
+  tick.style.strokeDashoffset = 1 - tickP;
+  ring.style.visibility = ringP > 0.001 ? 'visible' : 'hidden';
+  tick.style.visibility = tickP > 0.001 ? 'visible' : 'hidden';
+}
+
+// Progress comes from the clock, so a draw takes its stated time even if frames drop.
+function play() {
+  cancelAnimationFrame(raf);
+  const start = performance.now();
+  const fromRing = ringP, fromTick = tickP, drawing = on;
+  function part(t, ms) { return Math.max(0, Math.min(1, t / ms)); }
+  function frame() {
+    const t = performance.now() - start;
+    let done;
+    if (reduced.matches) {
+      ringP = tickP = drawing ? 1 : 0;
+      mark.style.opacity = part(t, FADE_MS);
+      done = t >= FADE_MS;
+    } else if (drawing) {
+      ringP = fromRing + (1 - fromRing) * easeOut(part(t, RING_MS));
+      tickP = fromTick + (1 - fromTick) * easeOut(part(t - TICK_DELAY_MS, TICK_MS));
+      done = t >= Math.max(RING_MS, TICK_DELAY_MS + TICK_MS);
+    } else {
+      const left = 1 - easeOut(part(t, OFF_MS));
+      ringP = fromRing * left;
+      tickP = fromTick * left;
+      done = t >= OFF_MS;
+    }
+    render();
+    if (!done) raf = requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+btn.addEventListener('click', function () {
+  on = !on;
+  btn.textContent = on ? 'Reset' : 'Send';
+  status.textContent = on ? 'Sent' : '';
+  play();
+});
+render();
+</script>
+</body>
+</html>

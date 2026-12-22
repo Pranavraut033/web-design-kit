@@ -1,0 +1,222 @@
+<!-- ponytail: no haptics; the bubble is a single damped angle, not a full pendulum with gravity, and it does not dodge the screen edges -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weighted slider bubble</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.field { width: 100%; }
+.name { margin: 0 0 48px; font-size: 14px; color: var(--muted); text-align: center; }
+/* The side margin leaves room for the bubble to swing at both ends of the track. */
+.slider { position: relative; height: 44px; margin: 0 34px; cursor: pointer; outline: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.track, .fill { position: absolute; left: 0; top: 19px; height: 6px; border-radius: 3px; }
+.track { width: 100%; background: var(--track); }
+.fill { background: var(--accent); }
+.pos { position: absolute; top: 0; left: 0; width: 0; height: 100%; }
+.thumb { position: absolute; top: 11px; left: -11px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); }
+/* .arm is the hinge at the thumb centre (rotated by the script), .grow shows and hides. */
+.arm, .grow { position: absolute; width: 0; height: 0; }
+.arm { top: 22px; left: 0; pointer-events: none; }
+.grow { top: 0; left: 0; opacity: 0; transform: scale(0.3); transition: opacity var(--hide-ms, 150ms), transform var(--hide-ms, 150ms) cubic-bezier(0.2, 0, 0, 1); }
+.slider.show .grow { opacity: 1; transform: none; transition-duration: var(--show-ms, 180ms); transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); }
+.stem { position: absolute; bottom: 0; left: -1px; width: 2px; height: 30px; background: var(--text); }
+.bubble {
+  position: absolute; bottom: 28px; left: -22px; width: 44px; height: 32px; border-radius: 10px;
+  background: var(--text); color: var(--bg); font-size: 14px; font-weight: 600; line-height: 32px; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.num { display: block; }
+.slider:focus-visible .thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .grow, .slider.show .grow { transform: none; transition: opacity var(--hide-ms, 150ms); }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="field">
+      <p class="name" id="name">Volume</p>
+      <div class="slider" id="slider" role="slider" tabindex="0" aria-labelledby="name" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40">
+        <div class="track"></div>
+        <div class="fill" id="fill"></div>
+        <div class="pos" id="pos">
+          <div class="arm" id="arm" aria-hidden="true">
+            <div class="grow"><div class="stem"></div><div class="bubble"><span class="num" id="num">40</span></div></div>
+          </div>
+          <div class="thumb"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Drag back and forth, then stop. Arrow keys also work.</p>
+</main>
+<script>
+const STIFFNESS_PER_S2 = 150;
+const DAMPING_PER_S = 6.5;
+const MAX_TILT_DEG = 30;
+const LIMIT_TILT_DEG = 45;
+const TILT_GAIN_DEG_PER_PX_S = 0.05;
+const VELOCITY_SMOOTH_S = 0.04;
+const KEY_KICK_DEG_PER_S = 180;
+const SUBSTEP_S = 0.004;
+const SETTLE_DEG = 0.5;
+const SETTLE_DEG_PER_S = 6;
+const LINGER_MS = 350;
+const SHOW_MS = 180;
+const HIDE_MS = 150;
+
+const slider = document.getElementById('slider');
+const fill = document.getElementById('fill');
+const pos = document.getElementById('pos');
+const arm = document.getElementById('arm');
+const num = document.getElementById('num');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+slider.style.setProperty('--show-ms', SHOW_MS + 'ms');
+slider.style.setProperty('--hide-ms', HIDE_MS + 'ms');
+
+let x = 40;            // thumb position in percent, follows the finger 1:1
+let seenX = x;         // position at the previous frame
+let speed = 0;         // smoothed thumb speed, px per s
+let tilt = 0;          // degrees, positive leans right
+let spin = 0;          // degrees per s
+let drag = null;
+let shown = false;
+let hideAt = 0;        // earliest time the bubble may hide
+let last = 0;
+let raf = 0;
+
+function render() {
+  const value = Math.round(x);
+  fill.style.width = x + '%';
+  pos.style.left = x + '%';
+  arm.style.transform = 'rotate(' + tilt + 'deg)';
+  num.style.transform = 'rotate(' + -tilt + 'deg)';   // the number stays level
+  num.textContent = value;
+  slider.setAttribute('aria-valuenow', value);
+}
+
+function tick(now) {
+  const dt = Math.min((now - last) / 1000, 0.032);
+  if (dt <= 0) { raf = requestAnimationFrame(tick); return; }
+  last = now;
+
+  // Speed is measured per frame, so it falls to zero when the finger stops.
+  const raw = (x - seenX) / 100 * slider.clientWidth / dt;
+  seenX = x;
+  speed += (raw - speed) * (1 - Math.exp(-dt / VELOCITY_SMOOTH_S));
+
+  if (reduced.matches) {
+    tilt = 0; spin = 0;
+  } else {
+    // Lean against the direction of travel.
+    const target = Math.max(-MAX_TILT_DEG, Math.min(MAX_TILT_DEG, -TILT_GAIN_DEG_PER_PX_S * speed));
+    for (let left = dt; left > 0; left -= SUBSTEP_S) {
+      const h = Math.min(left, SUBSTEP_S);
+      spin += (-STIFFNESS_PER_S2 * (tilt - target) - DAMPING_PER_S * spin) * h;
+      tilt += spin * h;
+      if (Math.abs(tilt) > LIMIT_TILT_DEG) { tilt = Math.sign(tilt) * LIMIT_TILT_DEG; spin = 0; }
+    }
+  }
+
+  const settled = Math.abs(tilt) < SETTLE_DEG && Math.abs(spin) < SETTLE_DEG_PER_S;
+  if (shown && drag === null && settled && now >= hideAt) {
+    shown = false;
+    slider.classList.remove('show');
+  }
+  const still = Math.abs(tilt) < 0.01 && Math.abs(spin) < 0.01 && Math.abs(speed) < 1;
+  if (still) { tilt = 0; spin = 0; speed = 0; }
+  render();
+  raf = (shown || drag !== null || !still) ? requestAnimationFrame(tick) : 0;
+}
+
+function run() {
+  if (!raf) { seenX = x; speed = 0; last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function show() {
+  shown = true;
+  hideAt = performance.now() + LINGER_MS;
+  slider.classList.add('show');
+}
+
+function fromPointer(e) {
+  const r = slider.getBoundingClientRect();
+  x = Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100));
+}
+
+slider.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag !== null) return;
+  slider.setPointerCapture(e.pointerId);
+  drag = e.pointerId;
+  fromPointer(e);
+  seenX = x;              // the jump to the press point is not a swipe
+  show();
+  run();
+  render();
+});
+slider.addEventListener('pointermove', function (e) {
+  if (e.pointerId !== drag) return;
+  fromPointer(e);
+  render();
+});
+function end(e) {
+  if (e.pointerId !== drag) return;
+  drag = null;
+  hideAt = performance.now() + LINGER_MS;
+}
+slider.addEventListener('pointerup', end);
+slider.addEventListener('pointercancel', end);
+slider.addEventListener('lostpointercapture', end);
+
+slider.addEventListener('keydown', function (e) {
+  const next = { ArrowRight: x + 1, ArrowUp: x + 1, ArrowLeft: x - 1, ArrowDown: x - 1,
+    PageUp: x + 10, PageDown: x - 10, Home: 0, End: 100 }[e.key];
+  if (next === undefined) return;
+  e.preventDefault();
+  const to = Math.max(0, Math.min(100, Math.round(next)));
+  const direction = Math.sign(to - x);
+  x = to;
+  show();
+  run();
+  seenX = x;              // a key press swings by a fixed kick, not by the size of the jump
+  if (!reduced.matches) spin -= direction * KEY_KICK_DEG_PER_S;
+  render();
+});
+slider.addEventListener('blur', function () { if (drag === null) hideAt = 0; });
+
+render();
+</script>
+</body>
+</html>

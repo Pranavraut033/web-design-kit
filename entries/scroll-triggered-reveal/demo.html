@@ -1,0 +1,188 @@
+<!-- ponytail: the phone frame is drawn and scrolls with the browser scroller; mouse drag and its fling are added in script -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scroll-triggered reveal</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 240px; height: 340px;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+  isolation: isolate;
+}
+.scroller {
+  position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+  touch-action: pan-y; scrollbar-width: none; cursor: grab;
+  user-select: none; -webkit-user-select: none;
+}
+.scroller::-webkit-scrollbar { display: none; }
+.scroller:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 28px; }
+.scroller.dragging { cursor: grabbing; }
+.row { display: flex; gap: 10px; align-items: center; padding: 10px 14px; }
+.pic { flex: none; width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--track)); }
+.row:nth-child(3n) .pic { background: linear-gradient(160deg, var(--danger), var(--track)); }
+.row:nth-child(3n+1) .pic { background: radial-gradient(circle at 30% 30%, var(--track), var(--muted)); }
+.lines { flex: 1; }
+.lines i { display: block; height: 8px; margin: 5px 0; border-radius: 4px; background: var(--track); }
+.lines i + i { width: 60%; }
+.text { padding: 0 16px; margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
+
+.intro { height: 222px; padding: 50px 16px 0; }
+.intro h2 { margin: 0 0 6px; } .intro p { margin: 0; color: var(--muted); font-size: 14px; }
+.card { margin: 0 12px 16px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.card h3 { margin: 8px 0 0; font-size: 16px; } .card p { margin: 0; font-size: 13px; color: var(--muted); }
+.art { height: 76px; border-radius: 8px; background: radial-gradient(circle at 75% 35%, var(--surface) 0 10px, transparent 11px), linear-gradient(150deg, var(--accent), var(--track)); }
+.card:nth-of-type(even) .art { background: linear-gradient(20deg, var(--danger), var(--track)); }
+.card.waiting { opacity: 0; transform: translateY(var(--rise)); }
+.card { transition: opacity var(--reveal) cubic-bezier(0.2, 0, 0, 1), transform var(--reveal) cubic-bezier(0.2, 0, 0, 1); }
+.tail { height: 120px; }
+.replay { min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--track); color: var(--text); font: inherit; cursor: pointer; }
+.replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: opacity 150ms; }
+  .card.waiting { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="scroller" id="scroller" tabindex="0" role="region" aria-label="Trip guide page">
+<div class="intro"><h2>Trip guide</h2><p>Scroll to see each step arrive.</p></div>
+<article class="card"><div class="art"></div><h3>Plan</h3><p>Pick the days and the route.</p></article>
+<article class="card"><div class="art"></div><h3>Pack</h3><p>A short list that fits one bag.</p></article>
+<article class="card"><div class="art"></div><h3>Book</h3><p>Huts fill early in August.</p></article>
+<article class="card"><div class="art"></div><h3>Walk</h3><p>Six stages, about 15 km each.</p></article>
+<article class="card"><div class="art"></div><h3>Rest</h3><p>Keep one spare day.</p></article>
+<article class="card"><div class="art"></div><h3>Return</h3><p>Buses leave twice a day.</p></article>
+<div class="tail"></div>
+</div>
+    </div>
+    <button class="replay" id="replay" type="button">Replay</button>
+  </div>
+  <p class="hint">Scroll or drag up. Each card plays once. Replay resets.</p>
+</main>
+<script>
+const REVEAL_MS = 500;
+const RISE_PX = 32;
+const TRIGGER_INSET_PCT = 15;
+const FLING_TAU_MS = 325;
+const VELOCITY_WINDOW_MS = 80;
+
+const scroller = document.getElementById('scroller');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let drag = null;       // mouse drag in progress
+let flingRaf = 0;
+
+function stopFling() { cancelAnimationFrame(flingRaf); flingRaf = 0; }
+
+function fling(speed) {            // px per ms
+  let pos = scroller.scrollTop;
+  let last = performance.now();
+  function step(now) {
+    const dt = Math.max(0, now - last);
+    last = now;
+    const decay = Math.exp(-dt / FLING_TAU_MS);
+    pos += speed * FLING_TAU_MS * (1 - decay);
+    speed *= decay;
+    scroller.scrollTop = pos;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    flingRaf = Math.abs(speed) > 0.02 && pos > 0 && pos < max ? requestAnimationFrame(step) : 0;
+  }
+  flingRaf = requestAnimationFrame(step);
+}
+
+scroller.addEventListener('pointerdown', function (e) {
+  stopFling();
+  if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button')) return;
+  e.preventDefault();
+  scroller.setPointerCapture(e.pointerId);
+  scroller.classList.add('dragging');
+  drag = { id: e.pointerId, y: e.clientY, top: scroller.scrollTop, samples: [{ t: e.timeStamp, y: e.clientY }] };
+});
+scroller.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  scroller.scrollTop = drag.top - (e.clientY - drag.y);
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const recent = drag.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  drag = null;
+  scroller.classList.remove('dragging');
+  if (e.type === 'pointerup' && !reduced.matches && recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) fling((a.y - b.y) / (b.t - a.t));
+  }
+  scroller.dispatchEvent(new Event('scroll'));
+}
+scroller.addEventListener('pointerup', endDrag);
+scroller.addEventListener('pointercancel', endDrag);
+scroller.addEventListener('wheel', stopFling, { passive: true });
+scroller.addEventListener('keydown', stopFling);
+
+const cards = Array.from(scroller.querySelectorAll('.card'));
+scroller.style.setProperty('--reveal', REVEAL_MS + 'ms');
+scroller.style.setProperty('--rise', RISE_PX + 'px');
+let watcher = null;
+
+function arm() {
+  if (watcher) watcher.disconnect();
+  cards.forEach(function (c) {
+    c.style.transition = 'none';
+    c.classList.add('waiting');
+    c.offsetWidth;                   // apply the hidden state without animating it
+    c.style.transition = '';
+  });
+  watcher = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (e.isIntersecting) {
+        e.target.classList.remove('waiting');
+        watcher.unobserve(e.target);
+      }
+    });
+    // the huge top margin also reveals cards jumped past (End key), so none is left blank above
+  }, { root: scroller, rootMargin: '100000px 0px -' + TRIGGER_INSET_PCT + '% 0px' });
+  cards.forEach(function (c) { watcher.observe(c); });
+}
+document.getElementById('replay').addEventListener('click', function () {
+  stopFling();
+  scroller.scrollTop = 0;
+  arm();
+});
+arm();
+</script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!-- ponytail: files and folders are drawn inside a small frame, not real system windows; drag starts at once, with no touch lift delay, and the dragged item is not moved by keyboard -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spring-loaded drop target</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.frame {
+  position: relative; width: 240px; height: 300px; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--bg);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.bar { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 15px; }
+.back { min-width: 64px; min-height: 40px; border: 0; border-radius: 10px; background: var(--track); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.back:disabled { visibility: hidden; }
+.grid { position: absolute; left: 0; right: 0; top: 52px; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 96px; gap: 8px; padding: 12px; }
+.item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 2px solid transparent; border-radius: 12px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.file { cursor: grab; }
+.item:focus-visible, .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon { position: relative; width: 52px; height: 40px; border-radius: 6px; background: var(--accent); }
+.folder .icon::before { content: ""; position: absolute; left: 0; top: -6px; width: 22px; height: 10px; border-radius: 4px 4px 0 0; background: var(--accent); }
+.file .icon, .ghost .icon { width: 34px; height: 44px; background: var(--surface); border: 2px solid var(--muted); }
+.over { border-color: var(--accent); background: var(--track); }
+.back.over { outline: 2px solid var(--accent); outline-offset: 2px; }
+.flash { background: var(--accent); color: var(--on-accent); }
+.flash .icon, .flash .icon::before { background: var(--on-accent); }
+.ghost { position: absolute; left: 0; top: 0; width: 96px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; pointer-events: none; opacity: 0.85; }
+.ghost[hidden] { display: none; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="frame" id="frame">
+      <div class="bar"><button class="back" id="back" type="button">Back</button><span id="title"></span></div>
+      <div class="grid" id="grid"></div>
+      <div class="ghost" id="ghost" hidden><span class="icon"></span><span>Report</span></div>
+    </div>
+    <p class="status" id="status" aria-live="polite">Drag Report onto a folder and wait</p>
+  </div>
+  <p class="hint">Drag Report over a folder and hold it there. Hold over Back to go up. Folders also open with Enter.</p>
+</main>
+<script>
+const DWELL_MS = 800;
+const FLASH_MS = 90;
+const FLASH_COUNT = 2;
+const OPEN_MS = 250;
+const FADE_MS = 150;
+const DRAG_START_PX = 4;
+const STIFFNESS = 400;
+const DAMPING = 30;
+
+const frame = document.getElementById('frame');
+const grid = document.getElementById('grid');
+const back = document.getElementById('back');
+const title = document.getElementById('title');
+const ghost = document.getElementById('ghost');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const folders = { Home: { parent: null, kids: ['Work', 'Photos'] }, Work: { parent: 'Home', kids: ['Invoices'] },
+  Photos: { parent: 'Home', kids: [] }, Invoices: { parent: 'Work', kids: [] } };
+
+let view = 'Home';
+let fileIn = 'Home';
+let drag = null;       // { id, sx, sy, cx, cy, dx, dy, moved, from }
+let hover = null;      // folder button or Back under the dragged file
+let since = 0;         // when the file arrived over it
+let pos = { x: 0, y: 0, vx: 0, vy: 0, hx: 0, hy: 0 };
+let returning = false;
+let last = 0;
+let raf = 0;
+
+function el(cls, name) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'item ' + cls;
+  b.innerHTML = '<span class="icon"></span><span>' + name + '</span>';
+  b.dataset.name = name;
+  return b;
+}
+
+function show(next, from) {
+  view = next;
+  title.textContent = view;
+  back.disabled = !folders[view].parent;
+  grid.textContent = '';
+  folders[view].kids.forEach(function (name) {
+    const b = el('folder', name);
+    b.addEventListener('click', function () {
+      if (drag) return;
+      show(name, b.getBoundingClientRect());
+      back.focus();   // the pressed folder is gone, keep keyboard focus in the frame
+    });
+    grid.appendChild(b);
+  });
+  if (fileIn === view) {
+    const f = el('file', 'Report');
+    if (drag || returning) f.style.opacity = 0.35;
+    grid.appendChild(f);
+  }
+  if (!from) return;
+  // The folder opens out of the place where it was.
+  if (reduced.matches) { grid.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS); return; }
+  const g = grid.getBoundingClientRect();
+  grid.style.transformOrigin = (from.left + from.width / 2 - g.left) + 'px ' + (from.top + from.height / 2 - g.top) + 'px';
+  grid.animate([{ transform: 'scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+    { duration: OPEN_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+}
+
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function placeGhost() {
+  ghost.style.transform = 'translate(' + pos.x + 'px, ' + pos.y + 'px)';
+}
+
+function setHover(next) {
+  if (next === hover) return;
+  if (hover) hover.classList.remove('over', 'flash');
+  hover = next;
+  since = performance.now();
+  if (hover) hover.classList.add('over');
+}
+
+function targetAt(x, y) {
+  const list = Array.from(grid.querySelectorAll('.folder'));
+  if (!back.disabled) list.push(back);
+  return list.find(function (t) {
+    const r = t.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }) || null;
+}
+
+function spring() {
+  const now = performance.now();
+  const waited = now - since;
+  const flashFor = FLASH_COUNT * 2 * FLASH_MS;
+  if (waited < DWELL_MS) return;
+  if (waited < DWELL_MS + flashFor) {
+    hover.classList.toggle('flash', Math.floor((waited - DWELL_MS) / FLASH_MS) % 2 === 0);
+    return;
+  }
+  const from = hover.getBoundingClientRect();
+  const name = hover === back ? folders[view].parent : hover.dataset.name;
+  setHover(null);
+  show(name, from);
+  status.textContent = name + ' opened. Drop, or keep holding.';
+}
+
+function tick(now) {
+  let dt = Math.min(Math.max(0, (now - last) / 1000), 0.064);
+  last = now;
+  // Checked every frame: a folder can open under a finger that is holding still.
+  if (drag && drag.moved) setHover(targetAt(drag.cx, drag.cy));
+  if (drag && hover) spring();
+  if (returning) {
+    while (dt > 0) {
+      const h = Math.min(dt, 0.004);
+      dt -= h;
+      pos.vx += (-STIFFNESS * (pos.x - pos.hx) - DAMPING * pos.vx) * h;
+      pos.vy += (-STIFFNESS * (pos.y - pos.hy) - DAMPING * pos.vy) * h;
+      pos.x += pos.vx * h;
+      pos.y += pos.vy * h;
+    }
+    placeGhost();
+    if (Math.abs(pos.x - pos.hx) < 0.5 && Math.abs(pos.y - pos.hy) < 0.5 && Math.abs(pos.vx) < 5 && Math.abs(pos.vy) < 5) finishReturn();
+  }
+  raf = drag || returning ? requestAnimationFrame(tick) : 0;
+}
+
+function finishReturn() {
+  returning = false;
+  ghost.hidden = true;
+  show(view);
+}
+
+function local(x, y) {
+  const r = frame.getBoundingClientRect();
+  return { x: x - r.left - frame.clientLeft, y: y - r.top - frame.clientTop };
+}
+
+frame.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  const onFile = e.target.closest('.file');
+  if (!onFile && !returning) return;
+  const p = local(e.clientX, e.clientY);
+  if (returning) {
+    // Catch the file in mid flight.
+    if (Math.abs(p.x - pos.x - 48) > 48 || Math.abs(p.y - pos.y - 32) > 40) return;
+    returning = false;
+  } else {
+    const r = onFile.querySelector('.icon').getBoundingClientRect();
+    const home = local(r.left + r.width / 2 - 48, r.top);
+    pos = { x: home.x, y: home.y, vx: 0, vy: 0, hx: home.x, hy: home.y };
+  }
+  e.preventDefault();
+  frame.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, dx: p.x - pos.x, dy: p.y - pos.y, moved: !ghost.hidden, from: view };
+  run();
+});
+
+frame.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.cx = e.clientX;
+  drag.cy = e.clientY;
+  if (!drag.moved) {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < DRAG_START_PX) return;
+    drag.moved = true;
+    ghost.hidden = false;
+    const f = grid.querySelector('.file');
+    if (f) f.style.opacity = 0.35;
+  }
+  const p = local(e.clientX, e.clientY);
+  pos.x = p.x - drag.dx;
+  pos.y = p.y - drag.dy;
+  placeGhost();
+  setHover(targetAt(e.clientX, e.clientY));
+});
+
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (!d.moved) return;
+  const p = local(e.clientX, e.clientY);
+  const inside = p.x >= 0 && p.y >= 0 && p.x <= frame.clientWidth && p.y <= frame.clientHeight;
+  const target = hover;
+  setHover(null);
+  if (e.type === 'pointerup' && inside && target !== back && (target || view !== fileIn)) {
+    fileIn = target ? target.dataset.name : view;
+    status.textContent = 'Report moved to ' + fileIn;
+    ghost.hidden = true;
+    show(view);
+    return;
+  }
+  // No move: fly back, and close any folders that sprang open.
+  status.textContent = 'Not moved';
+  returning = !reduced.matches;
+  if (view !== d.from) show(d.from, frame.getBoundingClientRect());
+  if (!returning || view !== fileIn) return finishReturn();
+  pos.vx = pos.vy = 0;
+  run();
+}
+frame.addEventListener('pointerup', release);
+frame.addEventListener('pointercancel', release);
+
+back.addEventListener('click', function () {
+  if (drag) return;
+  show(folders[view].parent, back.getBoundingClientRect());
+  if (back.disabled) grid.firstElementChild.focus();
+});
+
+show('Home');
+</script>
+</body>
+</html>

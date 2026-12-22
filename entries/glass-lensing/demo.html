@@ -1,0 +1,196 @@
+<!-- ponytail: the bend is computed on a canvas over a drawn backdrop; real Liquid Glass bends and lights live system content, splits light differently and reacts to device motion -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass that bends what is behind it</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.scene { position: relative; width: 240px; height: 260px; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); }
+.scene canvas { display: block; width: 240px; height: 260px; touch-action: none; cursor: grab; }
+.name { position: absolute; left: 0; top: 0; width: 180px; height: 84px; display: flex; align-items: center; justify-content: center; font-weight: 600; pointer-events: none; text-shadow: 0 0 6px var(--surface), 0 0 3px var(--surface); }
+.toggle { min-width: 160px; min-height: 44px; border: 0; border-radius: 12px; background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
+.toggle:active { transform: scale(0.97); }
+.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .toggle:active { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="scene">
+      <canvas id="canvas" role="img" aria-label="Glass panel over a striped picture"></canvas>
+      <span class="name" id="name">Now playing</span>
+    </div>
+    <button class="toggle" id="toggle" type="button" aria-pressed="true">Hide glass</button>
+  </div>
+  <p class="hint">Show and hide the panel. Drag it over the picture to see the edges bend.</p>
+</main>
+<script>
+const SCENE_W_PX = 240;
+const SCENE_H_PX = 260;
+const PANEL_W_PX = 180;
+const PANEL_H_PX = 84;
+const RADIUS_PX = 30;
+const RIM_PX = 22;
+const BEND_PX = 10;
+const MAGNIFY_RATIO = 0.08;
+const APPEAR_MS = 450;
+const HIDE_MS = 300;
+const FADE_MS = 150;
+
+const canvas = document.getElementById('canvas');
+const toggle = document.getElementById('toggle');
+const nameEl = document.getElementById('name');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+const W = Math.round(SCENE_W_PX * dpr), H = Math.round(SCENE_H_PX * dpr);
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext('2d');
+
+let back = null;                      // backdrop pixels
+let px = (SCENE_W_PX - PANEL_W_PX) / 2, py = 90;
+let shown = true;
+let amount = 0, from = 0, start = 0;  // 0 no glass, 1 full glass
+let drag = null;
+let raf = 0;
+
+function drawBackdrop() {
+  const css = getComputedStyle(document.documentElement);
+  const color = function (n) { return css.getPropertyValue(n).trim(); };
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = color('--surface');
+  ctx.fillRect(0, 0, SCENE_W_PX, SCENE_H_PX);
+  ctx.fillStyle = color('--track');
+  for (let x = 0; x < SCENE_W_PX; x += 24) ctx.fillRect(x, 0, 12, SCENE_H_PX);
+  [['--accent', 60, 100, 46], ['--danger', 185, 165, 52], ['--muted', 175, 50, 26]].forEach(function (c) {
+    ctx.fillStyle = color(c[0]);
+    ctx.beginPath(); ctx.arc(c[1], c[2], c[3], 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.fillStyle = color('--text');
+  ctx.font = '600 18px system-ui, sans-serif';
+  for (let y = 30; y < SCENE_H_PX; y += 44) ctx.fillText('Behind the glass 0123456', 10, y);
+  back = ctx.getImageData(0, 0, W, H);
+}
+
+// bend scales the refraction; alpha is only below 1 for the reduced-motion fade.
+function render(bend, alpha) {
+  const out = new ImageData(new Uint8ClampedArray(back.data), W, H);
+  const src = back.data, dst = out.data;
+  const hw = PANEL_W_PX / 2, hh = PANEL_H_PX / 2, cx = px + hw, cy = py + hh;
+  const present = Math.min(1, bend * 3) * alpha;
+  for (let j = Math.floor(py * dpr); j < Math.ceil((py + PANEL_H_PX) * dpr); j++) {
+    for (let i = Math.floor(px * dpr); i < Math.ceil((px + PANEL_W_PX) * dpr); i++) {
+      if (i < 0 || j < 0 || i >= W || j >= H) continue;
+      const x = (i + 0.5) / dpr - cx, y = (j + 0.5) / dpr - cy;
+      const qx = Math.abs(x) - (hw - RADIUS_PX), qy = Math.abs(y) - (hh - RADIUS_PX);
+      const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
+      const depth = -(Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - RADIUS_PX);
+      if (depth <= 0) continue;
+      // Outward normal of the rounded rectangle at this pixel.
+      let nx, ny;
+      if (ox > 0 || oy > 0) { const l = Math.hypot(ox, oy); nx = ox / l; ny = oy / l; }
+      else if (qx > qy) { nx = 1; ny = 0; } else { nx = 0; ny = 1; }
+      nx *= Math.sign(x) || 1; ny *= Math.sign(y) || 1;
+      const edge = Math.max(0, 1 - depth / RIM_PX);
+      const pull = BEND_PX * edge * edge * bend;
+      const zoom = 1 - MAGNIFY_RATIO * bend;
+      const sx = Math.max(0, Math.min(W - 1.001, (cx + x * zoom - nx * pull) * dpr - 0.5));
+      const sy = Math.max(0, Math.min(H - 1.001, (cy + y * zoom - ny * pull) * dpr - 0.5));
+      const fx = sx % 1, fy = sy % 1;
+      const s = ((sy | 0) * W + (sx | 0)) * 4, d = (j * W + i) * 4;
+      // Light on the rim, strongest at the top left and bottom right.
+      const light = Math.max(0, 1 - depth / 2.5) * (0.25 + 0.6 * Math.abs(nx + ny) / 1.42) * present + 0.06 * present;
+      for (let k = 0; k < 3; k++) {
+        // Blend the four nearest pixels so the bent picture stays smooth.
+        const top = src[s + k] * (1 - fx) + src[s + 4 + k] * fx;
+        const low = src[s + W * 4 + k] * (1 - fx) + src[s + W * 4 + 4 + k] * fx;
+        const seen = top * (1 - fy) + low * fy;
+        const glass = seen + (255 - seen) * Math.min(1, light);
+        dst[d + k] = src[d + k] + (glass - src[d + k]) * alpha;
+      }
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+  nameEl.style.transform = 'translate(' + px + 'px, ' + py + 'px)';
+  nameEl.style.opacity = present;
+}
+
+function draw() {
+  if (reduced.matches) render(1, amount);
+  else render(amount, 1);
+}
+
+function frame() {
+  const goal = shown ? 1 : 0;
+  const length = reduced.matches ? FADE_MS : shown ? APPEAR_MS : HIDE_MS;
+  const t = Math.min(1, (performance.now() - start) / length);
+  amount = from + (goal - from) * (1 - Math.pow(1 - t, 3));
+  draw();
+  raf = t < 1 ? requestAnimationFrame(frame) : 0;
+}
+
+function setShown(next) {
+  shown = next;
+  from = amount;
+  start = performance.now();
+  toggle.textContent = shown ? 'Hide glass' : 'Show glass';
+  toggle.setAttribute('aria-pressed', String(shown));
+  if (!raf) raf = requestAnimationFrame(frame);
+}
+toggle.addEventListener('click', function () { setShown(!shown); });
+
+canvas.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag || !shown) return;
+  const r = canvas.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  if (x < px || x > px + PANEL_W_PX || y < py || y > py + PANEL_H_PX) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, dx: e.clientX - px, dy: e.clientY - py };
+});
+canvas.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  px = Math.max(0, Math.min(SCENE_W_PX - PANEL_W_PX, e.clientX - drag.dx));
+  py = Math.max(0, Math.min(SCENE_H_PX - PANEL_H_PX, e.clientY - drag.dy));
+  draw();
+});
+function release(e) { if (drag && e.pointerId === drag.id) drag = null; }
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { drawBackdrop(); draw(); });
+drawBackdrop();
+amount = 1;
+draw();
+</script>
+</body>
+</html>

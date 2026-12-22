@@ -1,0 +1,184 @@
+<!-- ponytail: no haptics or sound at the ends; the stretch is a custom effect, not a platform slider -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elastic slider</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+
+/* 68px leaves room on each side for MAX_STRETCH_PX plus half the thumb. */
+.slider { position: relative; width: min(220px, 100% - 68px); height: 56px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; border-radius: 28px; outline: 0; }
+.track { position: absolute; top: 23px; left: 0; height: 10px; width: 100%; border-radius: 5px; background: var(--track); overflow: hidden; }
+.fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+.thumb { position: absolute; top: 14px; left: -14px; width: 28px; height: 28px; border-radius: 50%; background: var(--surface); border: 3px solid var(--accent); }
+.slider:focus-visible .thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
+.name { margin: 0; font-size: 14px; color: var(--muted); }
+.value { margin: 0; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Reduced motion is handled in the script: no stretch and no spring. */
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <p class="name" id="name">Volume</p>
+    <div class="slider" id="slider" role="slider" tabindex="0" aria-labelledby="name" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60">
+      <div class="track" id="track"><div class="fill" id="fill"></div></div>
+      <div class="thumb" id="thumb"></div>
+    </div>
+    <p class="value" id="value">60</p>
+  </div>
+  <p class="hint">Drag the thumb past either end, then let go. Arrow keys also work.</p>
+</main>
+<script>
+const MAX_STRETCH_PX = 44;
+const RUBBER_RATIO = 0.55;
+const THIN_RATIO = 0.45;
+const STIFFNESS = 400;
+const DAMPING = 18;
+const KEY_STEP = 5;
+const KEY_BUMP_PX_PER_S = 220;
+const GRAB_RADIUS_PX = 22;
+const SUBSTEP_S = 0.004;
+
+const slider = document.getElementById('slider');
+const track = document.getElementById('track');
+const fill = document.getElementById('fill');
+const thumb = document.getElementById('thumb');
+const label = document.getElementById('value');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let value = 0.6;   // 0..1
+let over = 0;      // stretch in px: negative past the start, positive past the end
+let v = 0;
+let drag = null;
+let raf = 0, last = 0;
+
+function band(pull) { return (1 - 1 / (pull * RUBBER_RATIO / MAX_STRETCH_PX + 1)) * MAX_STRETCH_PX; }
+// The pull distance that gives this stretch, so a grab in mid-spring does not jump.
+function unband(off) {
+  const o = Math.min(off, MAX_STRETCH_PX * 0.98);
+  return MAX_STRETCH_PX * o / (RUBBER_RATIO * (MAX_STRETCH_PX - o));
+}
+function render() {
+  const w = slider.clientWidth;
+  const side = value >= 0.5 ? 1 : -1;               // only the end the thumb is at stretches
+  const stretch = Math.max(0, over * side);
+  const a = side < 0 ? -stretch : 0, b = w + (side > 0 ? stretch : 0);
+  const x = value * w + over;
+  const thin = 1 - THIN_RATIO * Math.min(1, stretch / MAX_STRETCH_PX);
+  track.style.left = a + 'px';
+  track.style.width = (b - a) + 'px';
+  track.style.transform = 'scaleY(' + thin + ')';
+  fill.style.width = (x - a) + 'px';
+  thumb.style.transform = 'translateX(' + x + 'px)';
+  const n = Math.round(value * 100);
+  label.textContent = n;
+  slider.setAttribute('aria-valuenow', n);
+}
+function halt() { cancelAnimationFrame(raf); raf = 0; }
+function tick(now) {
+  let dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  while (dt > 0) {
+    const h = Math.min(dt, SUBSTEP_S);
+    dt -= h;
+    v += (-STIFFNESS * over - DAMPING * v) * h;
+    over += v * h;
+  }
+  if (Math.abs(over) < 0.01 && Math.abs(v) < 0.01) { over = 0; v = 0; raf = 0; }
+  else raf = requestAnimationFrame(tick);
+  // The bounce back may cross zero: show that as the thumb dipping inside the end.
+  render();
+}
+function release() {
+  if (reduced.matches) { over = 0; v = 0; render(); return; }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+function move(clientX) {
+  const w = slider.clientWidth;
+  const x = clientX - slider.getBoundingClientRect().left - drag.offset;
+  value = Math.max(0, Math.min(1, x / w));
+  const excess = x - value * w;
+  over = reduced.matches ? 0 : Math.sign(excess) * band(Math.abs(excess));
+  render();
+}
+
+slider.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  slider.setPointerCapture(e.pointerId);
+  halt();
+  v = 0;
+  const px = e.clientX - slider.getBoundingClientRect().left;
+  const at = value * slider.clientWidth + over;
+  let offset = 0;                                   // press on the track: jump there
+  if (Math.abs(px - at) <= GRAB_RADIUS_PX) {        // press on the thumb: keep it where it is
+    // Only an outward stretch had resistance; a dip inside the end is a plain position.
+    const outward = (value >= 1 && over > 0) || (value <= 0 && over < 0);
+    offset = px - (outward ? value * slider.clientWidth + Math.sign(over) * unband(Math.abs(over)) : at);
+  }
+  drag = { id: e.pointerId, offset: offset };
+  slider.style.cursor = 'grabbing';
+  move(e.clientX);
+});
+slider.addEventListener('pointermove', function (e) {
+  if (drag && e.pointerId === drag.id) move(e.clientX);
+});
+function end(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag = null;
+  slider.style.cursor = '';
+  release();
+}
+slider.addEventListener('pointerup', end);
+slider.addEventListener('pointercancel', end);
+slider.addEventListener('lostpointercapture', end);
+
+slider.addEventListener('keydown', function (e) {
+  const steps = { ArrowRight: KEY_STEP, ArrowUp: KEY_STEP, ArrowLeft: -KEY_STEP, ArrowDown: -KEY_STEP };
+  const jump = { Home: 0, End: 100 }[e.key];
+  if (!(e.key in steps) && jump === undefined) return;
+  e.preventDefault();
+  if (drag) return;
+  const next = jump === undefined ? value * 100 + steps[e.key] : jump;
+  value = Math.max(0, Math.min(100, Math.round(next))) / 100;
+  if ((next > 100 || next < 0) && !reduced.matches) {   // pushing past an end: a small bump
+    v = Math.sign(steps[e.key]) * KEY_BUMP_PX_PER_S;
+    release();
+  }
+  render();
+});
+addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!-- ponytail: the upload is faked with a timer; a real one reports bytes sent and needs an error and cancel state -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progress button</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.upload {
+  position: relative; overflow: hidden; width: 220px; height: 52px; padding: 0;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--track); color: var(--text);
+  font: inherit; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 140ms ease-out;
+}
+.upload:hover { border-color: var(--accent); }
+.upload[aria-busy="true"] { cursor: progress; }
+.upload:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.upload .fill {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: var(--on-accent); clip-path: inset(0 100% 0 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <button class="upload" id="upload" type="button">
+      <span id="label">Upload file</span>
+      <span class="fill" id="fill" aria-hidden="true">Upload file</span>
+    </button>
+  </div>
+  <p class="hint">Click or tap the button. Space or Enter also works.</p>
+</main>
+<script>
+const LOAD_MS = 2400;
+const DONE_MS = 1400;
+const EASE_POWER = 1.8;
+
+const btn = document.getElementById('upload');
+const fill = document.getElementById('fill');
+const label = document.getElementById('label');
+
+let busy = false;      // true while loading and while "Uploaded" shows
+let start = 0;
+
+function render(text, progress) {
+  label.textContent = text;
+  fill.textContent = text;
+  fill.style.clipPath = 'inset(0 ' + (1 - progress) * 100 + '% 0 0)';
+}
+
+function loading(progress) {
+  // figure space keeps the width steady from 0% to 100%
+  render('Uploading… ' + String(Math.floor(progress * 100)).padStart(3, '\u2007') + '%', progress);
+}
+
+function tick(now) {
+  const t = Math.max(0, Math.min(1, (now - start) / LOAD_MS));
+  if (t === 1) return finish();
+  loading(Math.pow(t, EASE_POWER));
+  requestAnimationFrame(tick);
+}
+
+function finish() {
+  btn.setAttribute('aria-busy', 'false');
+  render('Uploaded', 1);
+  setTimeout(function () {
+    busy = false;
+    render('Upload file', 0);
+  }, DONE_MS);
+}
+
+// click covers mouse, touch, pen, Space and Enter
+btn.addEventListener('click', function () {
+  if (busy) return;
+  busy = true;
+  btn.setAttribute('aria-busy', 'true');
+  start = performance.now();
+  loading(0);
+  requestAnimationFrame(tick);
+});
+</script>
+</body>
+</html>

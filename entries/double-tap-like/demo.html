@@ -1,0 +1,176 @@
+<!-- ponytail: the photo is drawn with gradients; there is no haptic tick and no network like -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Double-tap to like</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --sun: #ffffff; }   /* stays light in dark mode */
+.post { width: 240px; max-width: 100%; }
+.photo {
+  position: relative; overflow: hidden; height: 300px; border-radius: 12px; cursor: pointer;
+  background:
+    radial-gradient(circle at 72% 24%, var(--sun) 0 22px, transparent 23px),
+    radial-gradient(120% 60% at 15% 100%, var(--muted) 0 60%, transparent 61%),
+    radial-gradient(100% 50% at 95% 100%, var(--danger) 0 60%, transparent 61%),
+    linear-gradient(var(--accent), var(--track));
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.big { position: absolute; width: 96px; height: 96px; margin: -48px; pointer-events: none; opacity: 0;
+  fill: var(--danger); stroke: var(--surface); stroke-width: 1; }
+.bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.like {
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none;
+  color: var(--text); cursor: pointer;
+}
+.like:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.like svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: middle; }
+.like.on { color: var(--danger); }
+.like.on svg { fill: currentColor; }
+.count { font-size: 14px; }
+/* prefers-reduced-motion is handled in the script: the heart fades in place without scaling. */
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="post">
+      <div class="photo" id="photo" role="img" aria-label="Landscape photo. Use the heart button to like it."></div>
+      <div class="bar">
+        <button class="like" id="like" type="button" aria-pressed="false" aria-label="Like">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C4 15 2.5 11.5 2.5 8.5a5 5 0 0 1 9.5-2.2 5 5 0 0 1 9.5 2.2c0 3-1.5 6.5-9.5 12z"/></svg>
+        </button>
+        <span class="count" id="count" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Double-tap the photo. The heart button likes or unlikes.</p>
+</main>
+<script>
+const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_SLOP_PX = 30;
+const TAP_MOVE_PX = 10;
+const HEART_MS = 1000;
+const FADE_OUT_MS = 300;
+const STIFFNESS = 400;
+const DAMPING = 18;
+const START_SCALE = 0.2;
+const EXIT_GROW = 0.4;
+const EXIT_RISE_PX = 30;
+const MAX_TILT_DEG = 15;
+const REDUCED_FADE_MS = 150;
+const BASE_COUNT = 128;
+
+const photo = document.getElementById('photo');
+const like = document.getElementById('like');
+const count = document.getElementById('count');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const HEART = '<path d="M12 20.5C4 15 2.5 11.5 2.5 8.5a5 5 0 0 1 9.5-2.2 5 5 0 0 1 9.5 2.2c0 3-1.5 6.5-9.5 12z"/>';
+
+let liked = false;
+let down = null;
+let lastTap = null;
+const hearts = [];     // { el, start, s, v, tilt }
+let last = 0;
+let raf = 0;
+
+function setLiked(on) {
+  liked = on;
+  like.setAttribute('aria-pressed', on);
+  like.classList.toggle('on', on);
+  count.textContent = (BASE_COUNT + (on ? 1 : 0)) + ' likes';
+}
+
+function tick() {
+  const now = performance.now();
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.032));
+  last = now;
+  for (let i = hearts.length - 1; i >= 0; i--) {
+    const h = hearts[i];
+    const t = now - h.start;       // lifetime uses real time
+    if (t >= HEART_MS) { h.el.remove(); hearts.splice(i, 1); continue; }
+    const steps = Math.ceil(dt / 0.004) || 1;
+    for (let n = 0; n < steps; n++) {
+      const step = dt / steps;
+      h.v += (-STIFFNESS * (h.s - 1) - DAMPING * h.v) * step;
+      h.s += h.v * step;
+    }
+    const out = Math.max(0, (t - (HEART_MS - FADE_OUT_MS)) / FADE_OUT_MS);
+    if (reduced.matches) {
+      h.el.style.opacity = Math.min(1, t / REDUCED_FADE_MS, (HEART_MS - t) / REDUCED_FADE_MS);
+    } else {
+      h.el.style.opacity = 1 - out;
+      h.el.style.transform = 'translateY(' + (-EXIT_RISE_PX * out * out) + 'px) rotate(' + h.tilt + 'deg) scale(' + (h.s + EXIT_GROW * out) + ')';
+    }
+  }
+  raf = hearts.length ? requestAnimationFrame(tick) : 0;
+}
+
+function drop(x, y) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  el.setAttribute('viewBox', '0 0 24 24');
+  el.setAttribute('class', 'big');
+  el.innerHTML = HEART;
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  photo.appendChild(el);
+  hearts.push({ el: el, start: performance.now(), s: START_SCALE, v: 0,
+    tilt: (Math.random() - 0.5) * 2 * MAX_TILT_DEG });
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+photo.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || !e.isPrimary) return;
+  down = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+photo.addEventListener('pointercancel', function () { down = null; lastTap = null; });
+photo.addEventListener('pointerup', function (e) {
+  if (!down || e.pointerId !== down.id) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  down = null;
+  if (moved > TAP_MOVE_PX) { lastTap = null; return; }
+  const tap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+  if (lastTap && tap.t - lastTap.t <= DOUBLE_TAP_MS &&
+      Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) <= DOUBLE_TAP_SLOP_PX) {
+    const box = photo.getBoundingClientRect();
+    drop(e.clientX - box.left, e.clientY - box.top);
+    setLiked(true);                // a double tap never unlikes
+  }
+  lastTap = tap;                   // every further quick tap drops another heart
+});
+like.addEventListener('click', function () { setLiked(!liked); });
+
+setLiked(false);
+</script>
+</body>
+</html>

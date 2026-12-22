@@ -1,0 +1,225 @@
+<!-- ponytail: the phone frame is drawn and scrolls with the browser scroller; mouse drag and its fling are added in script; the bars settle after scrolling pauses, not on the real lift of the finger, and the content does not move with the settle -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hide-on-scroll bar</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: clip; width: 240px; height: 420px;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+  isolation: isolate;
+}
+.scroller {
+  position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+  touch-action: pan-y; scrollbar-width: none; cursor: grab;
+  user-select: none; -webkit-user-select: none;
+}
+.scroller::-webkit-scrollbar { display: none; }
+.scroller:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 28px; }
+.scroller.dragging { cursor: grabbing; }
+.row { display: flex; gap: 10px; align-items: center; padding: 10px 14px; }
+.pic { flex: none; width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--track)); }
+.row:nth-child(3n) .pic { background: linear-gradient(160deg, var(--danger), var(--track)); }
+.row:nth-child(3n+1) .pic { background: radial-gradient(circle at 30% 30%, var(--track), var(--muted)); }
+.lines { flex: 1; }
+.lines i { display: block; height: 8px; margin: 5px 0; border-radius: 4px; background: var(--track); }
+.lines i + i { width: 60%; }
+.text { padding: 0 16px; margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
+
+.top, .float { position: absolute; z-index: 1; background: var(--surface); }
+.top { top: 0; left: 0; right: 0; height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.float { left: 50%; bottom: 16px; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 30px; transform: translateX(-50%); }
+.phone button { min-width: 44px; height: 44px; padding: 0 10px; border: 0; border-radius: 22px; background: transparent; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+.phone button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.content { padding: 62px 0 80px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="top" id="top"><span>Inbox</span><button type="button">Search</button></div>
+      <div class="scroller" id="scroller" tabindex="0" role="region" aria-label="Message list">
+<div class="content">
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+</div>
+</div>
+      <div class="float" id="float"><button type="button">Reply</button><button type="button">Archive</button><button type="button">New</button></div>
+    </div>
+  </div>
+  <p class="hint">Scroll or drag the list up, then back down.</p>
+</main>
+<script>
+const BAR_PX = 56;
+const FLOAT_TRAVEL_PX = 72;
+const SETTLE_DELAY_MS = 140;
+const STIFFNESS = 400;
+const DAMPING = 40;
+const SUBSTEP_S = 0.004;
+const FLING_TAU_MS = 325;
+const VELOCITY_WINDOW_MS = 80;
+
+const scroller = document.getElementById('scroller');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let drag = null;       // mouse drag in progress
+let flingRaf = 0;
+
+function stopFling() { cancelAnimationFrame(flingRaf); flingRaf = 0; }
+
+function fling(speed) {            // px per ms
+  let pos = scroller.scrollTop;
+  let last = performance.now();
+  function step(now) {
+    const dt = Math.max(0, now - last);
+    last = now;
+    const decay = Math.exp(-dt / FLING_TAU_MS);
+    pos += speed * FLING_TAU_MS * (1 - decay);
+    speed *= decay;
+    scroller.scrollTop = pos;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    flingRaf = Math.abs(speed) > 0.02 && pos > 0 && pos < max ? requestAnimationFrame(step) : 0;
+  }
+  flingRaf = requestAnimationFrame(step);
+}
+
+scroller.addEventListener('pointerdown', function (e) {
+  stopFling();
+  if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button')) return;
+  e.preventDefault();
+  scroller.setPointerCapture(e.pointerId);
+  scroller.classList.add('dragging');
+  drag = { id: e.pointerId, y: e.clientY, top: scroller.scrollTop, samples: [{ t: e.timeStamp, y: e.clientY }] };
+});
+scroller.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  scroller.scrollTop = drag.top - (e.clientY - drag.y);
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const recent = drag.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  drag = null;
+  scroller.classList.remove('dragging');
+  if (e.type === 'pointerup' && !reduced.matches && recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) fling((a.y - b.y) / (b.t - a.t));
+  }
+  scroller.dispatchEvent(new Event('scroll'));
+}
+scroller.addEventListener('pointerup', endDrag);
+scroller.addEventListener('pointercancel', endDrag);
+scroller.addEventListener('wheel', stopFling, { passive: true });
+scroller.addEventListener('keydown', stopFling);
+
+const topBar = document.getElementById('top');
+const float = document.getElementById('float');
+topBar.style.height = BAR_PX + 'px';
+let hidden = 0;        // px of the top bar that is off screen, 0..BAR_PX
+let v = 0;
+let lastTop = 0;
+let timer = 0;
+let springRaf = 0;
+
+function render() {
+  topBar.style.transform = 'translateY(' + -hidden + 'px)';
+  float.style.transform = 'translate(-50%, ' + hidden / BAR_PX * FLOAT_TRAVEL_PX + 'px)';
+}
+function stopSpring() { cancelAnimationFrame(springRaf); springRaf = 0; v = 0; }
+
+function spring(target) {
+  stopSpring();
+  if (reduced.matches) { hidden = target; render(); return; }
+  let last = performance.now();
+  function step(now) {
+    let left = Math.max(0, Math.min((now - last) / 1000, 0.032));
+    last = now;
+    while (left > 0) {
+      const dt = Math.min(left, SUBSTEP_S);
+      v += (-STIFFNESS * (hidden - target) - DAMPING * v) * dt;
+      hidden += v * dt;
+      left -= dt;
+    }
+    if (Math.abs(hidden - target) < 0.01 && Math.abs(v) < 0.01) { hidden = target; springRaf = 0; }
+    else springRaf = requestAnimationFrame(step);
+    render();
+  }
+  springRaf = requestAnimationFrame(step);
+}
+
+function settle() {
+  if (drag || flingRaf) { timer = setTimeout(settle, SETTLE_DELAY_MS); return; }
+  const target = hidden > BAR_PX / 2 && scroller.scrollTop >= BAR_PX ? BAR_PX : 0;
+  if (hidden !== target) spring(target);
+}
+
+scroller.addEventListener('scroll', function () {
+  const max = scroller.scrollHeight - scroller.clientHeight;
+  const now = Math.max(0, Math.min(scroller.scrollTop, max));
+  const delta = now - lastTop;
+  lastTop = now;
+  if (delta !== 0) {
+    stopSpring();                    // a new scroll takes over from where the bar is
+    if (reduced.matches) hidden = delta > 0 && now >= BAR_PX ? BAR_PX : delta < 0 ? 0 : hidden;
+    else hidden = Math.max(0, Math.min(BAR_PX, hidden + delta));
+    render();
+  }
+  clearTimeout(timer);
+  timer = setTimeout(settle, SETTLE_DELAY_MS);
+});
+
+// a keyboard user must be able to see a focused control
+[topBar, float].forEach(function (bar) {
+  bar.addEventListener('focusin', function () { spring(0); });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!-- ponytail: uses Material Web FABs (md-fab) for the button and actions; Material Web has no speed dial, so the scrim, stagger spring, shape change, plus-to-cross turn, status line and keys are hand-written; no haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floating button menu</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+  --md-ref-typeface-plain: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --md-ref-typeface-brand: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --md-sys-color-primary: var(--accent);
+  --md-sys-color-on-primary: var(--on-accent);
+  --md-sys-color-surface: var(--surface);
+  --md-sys-color-on-surface: var(--text);
+  --md-sys-color-on-surface-variant: var(--muted);
+  --md-sys-color-outline: var(--line);
+  --md-sys-color-surface-container-highest: var(--track);
+  --md-focus-ring-color: var(--accent);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+:root { --scrim: rgba(0, 0, 0, 0.42); }
+.phone {
+  position: relative; overflow: hidden; width: min(100%, 272px); height: 460px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 28px;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.bar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; font-weight: 600; }
+.row { display: flex; gap: 12px; align-items: center; padding: 10px 16px; }
+.row i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--track); }
+.row b { display: block; height: 9px; border-radius: 5px; background: var(--track); }
+.row span { flex: 1; display: grid; gap: 7px; }
+
+.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; }
+.menu { position: absolute; right: 16px; bottom: 84px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.menu[inert] { pointer-events: none; }
+.menu md-fab {
+  opacity: 0; visibility: hidden;
+  --md-fab-container-color: var(--surface);
+  --md-fab-label-text-color: var(--text); --md-fab-icon-color: var(--accent);
+  --md-fab-hover-label-text-color: var(--text); --md-fab-focus-label-text-color: var(--text); --md-fab-pressed-label-text-color: var(--text);
+  --md-fab-container-shape: 28px;
+}
+#fab {
+  position: absolute; right: 16px; bottom: 16px;
+  --md-fab-primary-container-color: var(--accent);
+  --md-fab-primary-icon-color: var(--on-accent);
+  --md-fab-primary-hover-icon-color: var(--on-accent);
+  --md-fab-primary-focus-icon-color: var(--on-accent);
+  --md-fab-primary-pressed-icon-color: var(--on-accent);
+  --md-fab-primary-hover-state-layer-color: var(--on-accent);
+  --md-fab-primary-pressed-state-layer-color: var(--on-accent);
+}
+.said { position: absolute; left: 16px; bottom: 32px; margin: 0; font-size: 13px; color: var(--muted); max-width: 150px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="bar">Notes</div>
+      <div class="row" aria-hidden="true"><i></i><span><b style="width:62%"></b><b style="width:90%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:48%"></b><b style="width:76%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:70%"></b><b style="width:84%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:55%"></b><b style="width:66%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:66%"></b><b style="width:92%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:44%"></b><b style="width:72%"></b></span></div>
+      <p class="said" id="said" aria-live="polite"></p>
+      <div class="scrim" id="scrim"></div>
+      <div class="menu" id="menu" role="group" aria-label="Create" inert>
+        <md-fab label="Document"><svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4"/></svg></md-fab>
+        <md-fab label="Photo"><svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v13H4zM4 16l5-5 4 4 3-3 4 4"/></svg></md-fab>
+        <md-fab label="Voice note"><svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v9M8 10a4 4 0 0 0 8 0M12 17v3"/></svg></md-fab>
+        <md-fab label="Reminder"><svg slot="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg></md-fab>
+      </div>
+      <md-fab id="fab" variant="primary" aria-label="Create">
+        <svg slot="icon" id="plus" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </md-fab>
+    </div>
+  </div>
+  <p class="hint">Tap the + button. Tap an action, the X, or outside to close. Arrow keys and Escape work.</p>
+</main>
+<script type="module" src="../../vendor/material-web.js"></script>
+<script type="module">
+const STIFFNESS = 420;
+const DAMPING = 30;
+const STAGGER_MS = 35;
+const RISE_PX = 18;
+const FAB_RADIUS_PX = 16;
+const OPEN_RADIUS_PX = 28;
+const OPEN_TURN_DEG = 45;
+const FADE_MS = 150;
+
+const fab = document.getElementById('fab');
+const menu = document.getElementById('menu');
+const scrim = document.getElementById('scrim');
+const plus = document.getElementById('plus');
+const said = document.getElementById('said');
+const items = Array.from(menu.children);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Semi-implicit Euler in sub-steps of at most 4 ms, so dropped frames stay stable.
+function spring(s, target, dt, stiffness, damping) {
+  const n = Math.max(1, Math.ceil(dt / 0.004));
+  const h = dt / n;
+  for (let i = 0; i < n; i++) {
+    s.v += (-stiffness * (s.x - target) - damping * s.v) * h;
+    s.x += s.v * h;
+  }
+  if (Math.abs(s.x - target) < 0.001 && Math.abs(s.v) < 0.01) { s.x = target; s.v = 0; return true; }
+  return false;
+}
+
+const main = { x: 0, v: 0 };
+const each = items.map(function () { return { x: 0, v: 0 }; });
+let open = false, since = 0, last = 0, raf = 0;
+
+function render() {
+  const p = Math.max(0, Math.min(1, main.x));
+  fab.style.setProperty('--md-fab-container-shape', (FAB_RADIUS_PX + (OPEN_RADIUS_PX - FAB_RADIUS_PX) * p) + 'px');
+  plus.style.transform = 'rotate(' + (OPEN_TURN_DEG * main.x) + 'deg)';
+  scrim.style.opacity = p;
+  items.forEach(function (el, i) {
+    const x = each[i].x;
+    const q = Math.max(0, Math.min(1, x));
+    el.style.visibility = q > 0.01 ? 'visible' : 'hidden';
+    el.style.opacity = Math.min(1, q * 1.6);
+    // Reduced motion only fades, so no widening or rising, also on the way out.
+    if (reduced.matches) { el.style.clipPath = el.style.transform = 'none'; return; }
+    // Each pill widens from its right edge while rising into place.
+    el.style.clipPath = q < 1 ? 'inset(-12px -12px -12px ' + ((1 - q) * 70) + '% round 28px)' : 'none';
+    el.style.transform = 'translateY(' + ((1 - x) * RISE_PX) + 'px)';
+  });
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));   // a frame can be stamped before the event that started it
+  last = now;
+  const goal = open ? 1 : 0;
+  let still = spring(main, goal, dt, STIFFNESS, DAMPING);
+  const count = items.length;
+  each.forEach(function (s, i) {
+    // Opening starts at the pill nearest the button; closing starts at the far one.
+    const order = open ? count - 1 - i : i;
+    // Until its turn, a pill keeps heading where it was going, so a quick reversal does not freeze it.
+    const wait = now - since < order * STAGGER_MS;
+    const rest = spring(s, wait ? 1 - goal : goal, dt, STIFFNESS, DAMPING);
+    still = still && rest && !wait;
+  });
+  render();
+  raf = still ? 0 : requestAnimationFrame(tick);
+}
+
+function set(next, refocus) {
+  if (next === open) return;
+  open = next;
+  // md-fab does not pass aria-expanded to its inner button, so set it there.
+  fab.shadowRoot.querySelector('button').setAttribute('aria-expanded', String(open));
+  fab.setAttribute('aria-label', open ? 'Close' : 'Create');
+  menu.inert = !open;
+  scrim.style.pointerEvents = open ? 'auto' : 'none';
+  if (open) said.textContent = '';
+  if (refocus) fab.focus();
+  if (reduced.matches) {
+    [scrim].concat(items).forEach(function (el) { el.style.transition = 'opacity ' + FADE_MS + 'ms' + (open ? '' : ', visibility ' + FADE_MS + 'ms'); });
+    main.x = open ? 1 : 0;
+    each.forEach(function (s) { s.x = main.x; });
+    render();
+    return;
+  }
+  since = performance.now();
+  if (!raf) { last = since; raf = requestAnimationFrame(tick); }
+}
+
+await fab.updateComplete;
+fab.shadowRoot.querySelector('button').setAttribute('aria-expanded', 'false');
+fab.addEventListener('click', function () { set(!open); });
+scrim.addEventListener('pointerdown', function () { set(false); });
+items.forEach(function (el) {
+  el.addEventListener('click', function () { said.textContent = 'New ' + el.label.toLowerCase(); set(false, true); });
+});
+document.addEventListener('keydown', function (e) {
+  if (!open) return;
+  if (e.key === 'Escape') { set(false, true); return; }
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  const list = items.concat(fab);
+  const at = list.indexOf(document.activeElement);
+  const step = e.key === 'ArrowUp' ? -1 : 1;
+  list[(at + step + list.length) % list.length].focus();
+});
+</script>
+</body>
+</html>

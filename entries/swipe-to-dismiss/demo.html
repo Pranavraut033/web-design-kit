@@ -1,0 +1,250 @@
+<!-- ponytail: no haptics, undo snackbar or list virtualisation; dismissed rows come back with a Reset button -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swipe to dismiss</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.rows { width: 100%; height: 256px; margin: 0; padding: 0; list-style: none; overflow: hidden; }
+.row { position: relative; overflow: hidden; height: 64px; }
+.under {
+  position: absolute; inset: 0 0 8px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 18px; border-radius: 12px; background: var(--track); color: var(--text); visibility: hidden;
+}
+.under span { font-size: 14px; font-weight: 500; }
+.row.right .under { visibility: visible; justify-content: flex-start; }
+.row.left .under { visibility: visible; justify-content: flex-end; }
+.row.right .keep, .row.left .drop { display: inline; }
+.under .keep, .under .drop { display: none; }
+.row.right.armed .under { background: var(--accent); color: var(--on-accent); }
+.row.left.armed .under { background: var(--danger); color: var(--on-accent); }
+.front {
+  position: relative; display: block; width: 100%; height: 56px; padding: 0 16px; text-align: left;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 15px; cursor: grab;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.front:focus-visible, .reset:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.reset {
+  min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--track);
+  color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <ul class="rows" id="rows"></ul>
+    <button type="button" class="reset" id="reset">Reset</button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Swipe a row left or right. A short swipe springs back. Delete key also works.</p>
+</main>
+<script>
+const ROW_TITLES = ['Invoice from the printer', 'Lunch on Friday?', 'Your parcel is on its way', 'Notes from Monday'];
+const SLOP_PX = 8;
+const DISMISS_RATIO = 0.45;
+const FLICK_PX_PER_MS = 0.6;
+const VELOCITY_WINDOW_MS = 80;
+const MIN_EXIT_PX_PER_MS = 1.2;
+const STIFFNESS = 400;
+const DAMPING = 32;
+const COLLAPSE_MS = 220;
+const FADE_MS = 150;
+const STEP_S = 0.004;
+
+const list = document.getElementById('rows');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let drag = null;
+
+function render(r) {
+  r.front.style.transform = 'translateX(' + r.x + 'px)';
+  r.li.classList.toggle('right', r.x > 0.5);
+  r.li.classList.toggle('left', r.x < -0.5);
+  r.li.classList.toggle('armed', Math.abs(r.x) > DISMISS_RATIO * r.front.offsetWidth);
+}
+
+function halt(r) { cancelAnimationFrame(r.raf); r.raf = 0; }
+
+function loop(r, step) {
+  let last = performance.now();
+  halt(r);
+  r.raf = requestAnimationFrame(function frame(now) {
+    const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));
+    last = now;
+    r.raf = step(dt, now) ? requestAnimationFrame(frame) : 0;
+  });
+}
+
+function springBack(r, v) {
+  r.v = v;
+  if (reduced.matches) { r.x = 0; r.v = 0; render(r); return; }
+  loop(r, function (dt) {
+    const steps = Math.ceil(dt / STEP_S), h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      r.v += (-STIFFNESS * r.x - DAMPING * r.v) * h;
+      r.x += r.v * h;
+    }
+    const rest = Math.abs(r.x) < 0.01 && Math.abs(r.v) < 0.01;
+    if (rest) r.x = 0;
+    render(r);
+    return !rest;
+  });
+}
+
+// The row leaves first. Only when it is gone does the gap close.
+function dismiss(r, direction, speed) {
+  if (r.gone) return;
+  r.gone = true;
+  if (drag && drag.row === r) drag = null;  // Delete pressed while the row is held
+  halt(r);
+  const hadFocus = document.activeElement === r.front;
+  r.li.style.pointerEvents = 'none';
+  r.front.disabled = true;
+  status.textContent = (direction < 0 ? 'Deleted: ' : 'Archived: ') + r.front.textContent;
+  if (hadFocus) {
+    const next = list.querySelector('.front:not(:disabled)');
+    (next || document.getElementById('reset')).focus();
+  }
+  if (reduced.matches) {
+    r.li.style.transition = 'opacity ' + FADE_MS + 'ms';
+    r.li.style.opacity = 0;
+    r.timer = setTimeout(function () { r.li.remove(); }, FADE_MS);
+    return;
+  }
+  const width = r.li.offsetWidth;
+  const exit = Math.max(Math.abs(speed), MIN_EXIT_PX_PER_MS) * 1000;
+  loop(r, function (dt) {
+    r.x += direction * exit * dt;
+    const out = Math.abs(r.x) >= width;
+    if (out) r.x = direction * width;
+    render(r);
+    if (out) collapse(r);
+    return !out && r.raf !== 0;
+  });
+}
+
+function collapse(r) {
+  const height = r.li.offsetHeight;
+  const start = performance.now();
+  setTimeout(function () {
+    loop(r, function (dt, now) {
+      const t = Math.max(0, Math.min(1, (now - start) / COLLAPSE_MS));
+      r.li.style.height = height * Math.pow(1 - t, 3) + 'px';
+      if (t === 1) r.li.remove();
+      return t < 1;
+    });
+  }, 0);
+}
+
+// Finger speed over the last few samples, px per ms. Zero if the finger paused.
+function speedOf(samples, now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
+}
+
+function down(r, e) {
+  if (e.button !== 0 || drag || r.gone) return;
+  halt(r);                                  // grab: keep the current position
+  r.front.setPointerCapture(e.pointerId);
+  drag = { row: r, id: e.pointerId, sideways: false, x: e.clientX, y: e.clientY, from: r.x,
+           samples: [{ t: e.timeStamp, x: e.clientX }] };
+}
+
+function move(r, e) {
+  if (!drag || drag.row !== r || e.pointerId !== drag.id) return;
+  if (!drag.sideways) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) < SLOP_PX) return;
+    if (Math.abs(dy) > Math.abs(dx)) { drag = null; springBack(r, 0); return; }
+    drag.sideways = true;
+    drag.x = e.clientX;                     // start from here so the row does not jump
+  }
+  r.x = drag.from + e.clientX - drag.x;
+  drag.samples.push({ t: e.timeStamp, x: e.clientX });
+  if (drag.samples.length > 20) drag.samples.shift();
+  render(r);
+}
+
+function up(r, e) {
+  if (!drag || drag.row !== r || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (e.type === 'pointercancel') { springBack(r, 0); return; }
+  d.samples.push({ t: e.timeStamp, x: e.clientX });
+  const v = speedOf(d.samples, e.timeStamp);
+  // Decided only on release: a flick outwards, or far enough and not flicking back.
+  const side = Math.sign(r.x);
+  const flickOut = side !== 0 && v * side > FLICK_PX_PER_MS;
+  const flickBack = v * side < -FLICK_PX_PER_MS;
+  const far = Math.abs(r.x) > DISMISS_RATIO * r.front.offsetWidth;
+  if (d.sideways && (flickOut || (far && !flickBack))) dismiss(r, side, v);
+  else springBack(r, v * 1000);
+}
+
+function build() {
+  list.querySelectorAll('li').forEach(function (li) { halt(li.row); clearTimeout(li.row.timer); });
+  list.textContent = '';
+  drag = null;
+  status.textContent = '';
+  ROW_TITLES.forEach(function (title) {
+    const li = document.createElement('li');
+    li.className = 'row';
+    li.innerHTML = '<div class="under" aria-hidden="true"><span class="keep">Archive</span><span class="drop">Delete</span></div>';
+    const front = document.createElement('button');
+    front.type = 'button';
+    front.className = 'front';
+    front.textContent = title;
+    li.appendChild(front);
+    list.appendChild(li);
+    const r = { li: li, front: front, x: 0, v: 0, raf: 0, timer: 0, gone: false };
+    li.row = r;
+    front.addEventListener('pointerdown', function (e) { down(r, e); });
+    front.addEventListener('pointermove', function (e) { move(r, e); });
+    front.addEventListener('pointerup', function (e) { up(r, e); });
+    front.addEventListener('pointercancel', function (e) { up(r, e); });
+    front.addEventListener('keydown', function (e) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) { e.preventDefault(); dismiss(r, -1, 0); }
+    });
+  });
+}
+
+document.getElementById('reset').addEventListener('click', build);
+build();
+</script>
+</body>
+</html>

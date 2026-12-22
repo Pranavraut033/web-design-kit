@@ -1,0 +1,226 @@
+<!-- ponytail: drawn inside a small phone frame, so the drag starts anywhere on the top screen and not at the glass edge; no haptics, and the nav bar slides with its screen instead of morphing the back button and titles -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive swipe back</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --shadow: rgb(0 0 0 / 0.22); --dim: #000000; }
+.phone {
+  position: relative; isolation: isolate; overflow: hidden; width: 230px; height: 400px;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+}
+.screen { position: absolute; inset: 0; padding: 14px 12px; background: var(--bg); }
+.detail { box-shadow: -8px 0 20px var(--shadow); touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.dim { position: absolute; inset: 0; background: var(--dim); opacity: 0; pointer-events: none; }
+h2 { margin: 0 0 10px; font-size: 24px; line-height: 44px; }
+h3 { margin: 16px 4px 8px; font-size: 18px; }
+p.text { margin: 0 4px; font-size: 13px; color: var(--muted); }
+.row, .back {
+  border: 0; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.row {
+  display: block; width: 100%; height: 52px; margin-bottom: 8px; padding: 0 12px; text-align: left;
+  border-radius: 12px; background: var(--surface); color: var(--text); font-size: 14px;
+}
+.back { min-width: 72px; height: 44px; padding: 0; background: none; color: var(--accent); text-align: left; }
+.row:focus-visible, .back:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="screen" id="home">
+        <h2>Mail</h2>
+        <button type="button" class="row">Invoice from the printer</button>
+        <button type="button" class="row">Lunch on Friday?</button>
+        <button type="button" class="row">Your parcel is on its way</button>
+        <button type="button" class="row">Notes from Monday</button>
+        <div class="dim" id="dim"></div>
+      </div>
+      <div class="screen detail" id="detail">
+        <button type="button" class="back" id="back">&#8249; Mail</button>
+        <h3 id="subject"></h3>
+        <p class="text">Hello. This screen sits on top of the list. Drag it to the right to peek at what is underneath, then let go or keep going.</p>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Tap a message, then drag the screen to the right. Back button or Escape also works.</p>
+</main>
+<script>
+const PARALLAX_RATIO = 0.3;
+const DIM_MAX = 0.18;
+const SLOP_PX = 8;
+const COMMIT_RATIO = 0.5;
+const FLICK_PX_PER_MS = 0.4;
+const VELOCITY_WINDOW_MS = 80;
+const STIFFNESS = 380;
+const DAMPING = 39;
+const FADE_MS = 150;
+const STEP_S = 0.004;
+
+const phone = document.getElementById('phone');
+const home = document.getElementById('home');
+const detail = document.getElementById('detail');
+const dim = document.getElementById('dim');
+const back = document.getElementById('back');
+const subject = document.getElementById('subject');
+const rows = Array.from(home.querySelectorAll('.row'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let width = 228;
+let x = 0, v = 0;          // detail offset in px, px per s. 0 = on top, width = gone
+let open = false;          // where the detail screen is heading
+let opener = rows[0];
+let drag = null;
+let raf = 0, last = 0;
+
+function render() {
+  const shown = 1 - x / width;
+  detail.style.transform = 'translateX(' + x + 'px)';
+  detail.style.visibility = shown > 0.001 ? 'visible' : 'hidden';
+  home.style.transform = 'translateX(' + (reduced.matches ? 0 : -PARALLAX_RATIO * width * shown) + 'px)';
+  dim.style.opacity = DIM_MAX * shown;
+}
+
+function halt() { cancelAnimationFrame(raf); raf = 0; }
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));
+  last = now;
+  const target = open ? 0 : width;
+  const steps = Math.ceil(dt / STEP_S), h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    v += (-STIFFNESS * (x - target) - DAMPING * v) * h;
+    x = Math.max(0, Math.min(width, x + v * h));
+  }
+  const rest = Math.abs(x - target) < 0.1 && Math.abs(v) < 5;
+  if (rest) { x = target; v = 0; detail.inert = !open; }
+  render();
+  raf = rest ? 0 : requestAnimationFrame(tick);
+}
+
+function go(show, speed) {
+  halt();
+  drag = null;
+  open = show;
+  v = speed || 0;
+  home.inert = show;
+  detail.inert = false;                     // a leaving screen can still be caught
+  if (show) detail.style.visibility = 'visible';   // so Back can take focus at once
+  if (reduced.matches) {
+    detail.inert = !show;
+    x = show ? 0 : width;
+    render();
+    (show ? detail : home).animate([{ opacity: 0.4 }, { opacity: 1 }], FADE_MS);
+    return;
+  }
+  last = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+rows.forEach(function (row) {
+  row.addEventListener('click', function (e) {
+    opener = row;
+    subject.textContent = row.textContent;
+    go(true);
+    if (e.detail === 0) back.focus({ preventScroll: true });
+  });
+});
+
+function pop(byKeyboard) {
+  if (!open) return;
+  go(false);
+  if (byKeyboard) opener.focus({ preventScroll: true });
+}
+back.addEventListener('click', function (e) { pop(e.detail === 0); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') pop(true); });
+
+function speedOf(samples, now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
+}
+
+detail.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  const moving = raf !== 0 && !e.target.closest('.back');   // a quick tap on Back still counts
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: x, active: moving,
+           samples: [{ t: e.timeStamp, x: e.clientX }] };
+  if (moving) { halt(); detail.setPointerCapture(e.pointerId); }   // grab it where it is
+});
+
+detail.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.active) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) < SLOP_PX) return;
+    if (dx <= 0 || Math.abs(dy) > dx) { drag = null; return; }
+    halt();
+    drag.active = true;
+    drag.x = e.clientX;
+    drag.from = x;
+    detail.setPointerCapture(e.pointerId);
+  }
+  // The frame may be scaled by the page, so convert screen px to frame px.
+  const scale = phone.getBoundingClientRect().width / phone.offsetWidth;
+  x = Math.max(0, Math.min(width, drag.from + (e.clientX - drag.x) / scale));
+  drag.samples.push({ t: e.timeStamp, x: e.clientX });
+  if (drag.samples.length > 20) drag.samples.shift();
+  render();
+});
+
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (!d.active) return;
+  if (e.type === 'pointercancel') { go(true); return; }
+  d.samples.push({ t: e.timeStamp, x: e.clientX });
+  const speed = speedOf(d.samples, e.timeStamp);
+  const leave = speed > FLICK_PX_PER_MS || (x > width * COMMIT_RATIO && speed > -FLICK_PX_PER_MS);
+  go(!leave, speed * 1000);
+}
+// On window: a mouse can leave the screen before the drag has started.
+window.addEventListener('pointerup', release);
+window.addEventListener('pointercancel', release);
+
+width = detail.offsetWidth;
+x = width;
+detail.inert = true;
+render();
+</script>
+</body>
+</html>

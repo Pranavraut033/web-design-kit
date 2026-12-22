@@ -1,0 +1,206 @@
+<!-- ponytail: slides are drawn with gradients; the arrows and dots are plain buttons, not the newer CSS scroll-button and scroll-marker features -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snap carousel with page dots</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --art-a: #f2a65a; --art-b: #c8507a; --art-c: #4db6ac; --art-d: #3f5fa8; --art-e: #9ccc65; }
+.carousel { width: 100%; max-width: 280px; }
+.frame { position: relative; }
+.track {
+  display: flex; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px;
+  cursor: grab; user-select: none; -webkit-user-select: none; touch-action: pan-x pan-y;
+}
+.track::-webkit-scrollbar { display: none; }
+.track.drag { scroll-snap-type: none; }
+.track.drag:active { cursor: grabbing; }
+.track:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.slide {
+  flex: 0 0 100%; height: 180px; scroll-snap-align: start; scroll-snap-stop: always;
+  display: flex; align-items: flex-end; padding: 14px; border-radius: 16px;
+  color: var(--on-art); font-weight: 600;
+}
+:root { --on-art: #ffffff; }
+.s1 { background: radial-gradient(circle at 70% 30%, var(--art-a) 0 16%, transparent 17%), linear-gradient(160deg, var(--art-b), var(--art-d)); }
+.s2 { background: linear-gradient(165deg, transparent 55%, var(--art-d) 56%), linear-gradient(20deg, var(--art-c), var(--art-e)); }
+.s3 { background: radial-gradient(circle at 30% 120%, var(--art-d) 0 45%, transparent 46%), linear-gradient(180deg, var(--art-a), var(--art-b)); }
+.s4 { background: repeating-linear-gradient(120deg, var(--art-c) 0 24px, var(--art-d) 24px 48px); }
+.s5 { background: radial-gradient(circle at 80% 80%, var(--art-e) 0 30%, transparent 31%), linear-gradient(200deg, var(--art-d), var(--art-b)); }
+button {
+  width: 44px; height: 44px; padding: 0; border: 0; cursor: pointer; font: inherit;
+  display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.arrow {
+  position: absolute; top: 50%; translate: 0 -50%; border-radius: 50%;
+  background: var(--surface); color: var(--text); font-size: 22px; line-height: 1;
+  transition: opacity 150ms, scale 150ms;
+}
+.arrow:active { scale: 0.96; }
+.arrow:disabled { opacity: 0.35; cursor: default; }
+#prev { left: 6px; } #next { right: 6px; }
+.dots { display: flex; justify-content: center; margin-top: 4px; }
+.dot { background: transparent; border-radius: 50%; }
+.dot::after { content: ''; width: 8px; height: 8px; border-radius: 4px; background: var(--line); transition: width 180ms, background-color 180ms; }
+.dot[aria-current="true"]::after { width: 22px; background: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow, .dot::after { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="carousel" role="group" aria-roledescription="carousel" aria-label="Places">
+      <div class="frame">
+        <div class="track" id="track" tabindex="0" aria-label="Slides">
+          <div class="slide s1">Sunset</div>
+          <div class="slide s2">Hills</div>
+          <div class="slide s3">Harbour</div>
+          <div class="slide s4">Market</div>
+          <div class="slide s5">Night</div>
+        </div>
+        <button type="button" class="arrow" id="prev" aria-label="Previous slide">&#8249;</button>
+        <button type="button" class="arrow" id="next" aria-label="Next slide">&#8250;</button>
+      </div>
+      <div class="dots" id="dots"></div>
+    </div>
+  </div>
+  <p class="hint">Swipe or drag the slides, or use the arrows and dots.</p>
+</main>
+<script>
+const GAP_PX = 12;
+const FLICK_PX_PER_MS = 0.3;
+const VELOCITY_WINDOW_MS = 80;
+const SETTLE_MAX_MS = 700;
+
+const track = document.getElementById('track');
+const prev = document.getElementById('prev');
+const next = document.getElementById('next');
+const dotsBox = document.getElementById('dots');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const slides = Array.from(track.children);
+const dots = slides.map(function (s, i) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'dot';
+  b.setAttribute('aria-label', 'Slide ' + (i + 1) + ', ' + s.textContent);
+  b.addEventListener('click', function () { go(i); });
+  dotsBox.appendChild(b);
+  return b;
+});
+
+let drag = null;
+let index = 0;
+let heading = null;   // slide being scrolled to, so quick presses add up
+let raf = 0;
+
+function step() { return track.clientWidth + GAP_PX; }
+
+function mark() {
+  index = Math.max(0, Math.min(slides.length - 1, Math.round(track.scrollLeft / step())));
+  const at = heading === null ? index : heading;
+  dots.forEach(function (d, i) { d.setAttribute('aria-current', i === at ? 'true' : 'false'); });
+  prev.disabled = at === 0;
+  next.disabled = at === slides.length - 1;
+}
+
+// Scroll to a slide, then give snapping back to the browser once it has arrived.
+function go(i) {
+  cancelAnimationFrame(raf);
+  heading = Math.max(0, Math.min(slides.length - 1, i));
+  const left = heading * step();
+  const began = performance.now();
+  track.scrollTo({ left: left, behavior: reduced.matches ? 'auto' : 'smooth' });
+  mark();
+  (function wait(now) {
+    if (Math.abs(track.scrollLeft - left) < 1 || now - began > SETTLE_MAX_MS) {
+      heading = null;
+      track.classList.remove('drag');
+      mark();
+    } else raf = requestAnimationFrame(wait);
+  })(began);
+}
+
+track.addEventListener('scroll', mark);
+prev.addEventListener('click', function () { go((heading === null ? index : heading) - 1); });
+next.addEventListener('click', function () { go((heading === null ? index : heading) + 1); });
+track.addEventListener('keydown', function (e) {
+  const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (!d) return;
+  e.preventDefault();
+  if (drag) return;
+  go((heading === null ? index : heading) + d);
+});
+
+// Touch and pen swipes are the browser's own scroll. A mouse needs help to drag.
+track.addEventListener('pointerdown', function (e) {
+  if (drag) return;
+  cancelAnimationFrame(raf);
+  heading = null;
+  if (e.pointerType !== 'mouse' || e.button !== 0) { track.classList.remove('drag'); return; }
+  track.setPointerCapture(e.pointerId);
+  track.classList.add('drag');   // snapping off first, or stopping would jump to a slide
+  track.scrollTo({ left: track.scrollLeft, behavior: 'instant' });
+  drag = { id: e.pointerId, x: e.clientX, left: null, samples: [{ t: e.timeStamp, x: e.clientX }] };
+});
+track.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (drag.left === null) drag.left = track.scrollLeft;   // read late: the stopped scroll may still land a few px on
+  track.scrollLeft = drag.left - (e.clientX - drag.x);
+  drag.samples.push({ t: e.timeStamp, x: e.clientX });
+  if (drag.samples.length > 20) drag.samples.shift();
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const recent = drag.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  let v = 0;
+  if (recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) v = (b.x - a.x) / (b.t - a.t);
+  }
+  drag = null;
+  mark();
+  const at = track.scrollLeft / step();   // a flick goes to the next slide edge in its direction
+  go(Math.abs(v) <= FLICK_PX_PER_MS ? index : v < 0 ? Math.ceil(at) : Math.floor(at));
+}
+track.addEventListener('pointerup', release);
+track.addEventListener('pointercancel', release);
+
+mark();
+</script>
+</body>
+</html>

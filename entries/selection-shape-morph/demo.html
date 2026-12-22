@@ -1,0 +1,138 @@
+<!-- ponytail: colours and radii are picked by eye, not Material tokens, and there is no ripple or haptic -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shape change on selection</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.group { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.morph {
+  border: 0; background: var(--track); color: var(--text); cursor: pointer;
+  font: inherit; font-weight: 500; touch-action: manipulation;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--colour-ms) linear, color var(--colour-ms) linear;
+}
+.morph[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.morph:hover { filter: brightness(1.06); }
+.morph:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.big { width: 72px; height: 72px; font-size: 22px; }
+.chip { height: 44px; padding: 0 18px; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .morph { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="group" role="group" aria-label="Text style">
+      <button type="button" class="morph big" data-kind="button" aria-pressed="false" aria-label="Bold"><b>B</b></button>
+      <button type="button" class="morph big" data-kind="button" aria-pressed="true" aria-label="Italic"><i>I</i></button>
+      <button type="button" class="morph big" data-kind="button" aria-pressed="false" aria-label="Underline"><u>U</u></button>
+    </div>
+    <div class="group" role="group" aria-label="Filters">
+      <button type="button" class="morph chip" data-kind="chip" aria-pressed="false">Open now</button>
+      <button type="button" class="morph chip" data-kind="chip" aria-pressed="false">Nearby</button>
+      <button type="button" class="morph chip" data-kind="chip" aria-pressed="false">Free</button>
+    </div>
+  </div>
+  <p class="hint">Tap a button or chip. Hold it to see the pressed shape.</p>
+</main>
+<script>
+const BUTTON_REST_PX = 36;
+const BUTTON_ON_PX = 16;
+const BUTTON_PRESS_PX = 8;
+const CHIP_REST_PX = 8;
+const CHIP_ON_PX = 22;
+const CHIP_PRESS_PX = 4;
+const STIFFNESS = 500;
+const DAMPING = 24;
+const COLOUR_MS = 150;
+
+const SHAPES = {
+  button: { rest: BUTTON_REST_PX, on: BUTTON_ON_PX, press: BUTTON_PRESS_PX },
+  chip: { rest: CHIP_REST_PX, on: CHIP_ON_PX, press: CHIP_PRESS_PX }
+};
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+document.querySelectorAll('.morph').forEach(function (btn) {
+  const shape = SHAPES[btn.dataset.kind];
+  let pressed = false, raf = 0, last = 0, v = 0;
+  let r = target();
+
+  function target() {
+    if (pressed) return shape.press;
+    return btn.getAttribute('aria-pressed') === 'true' ? shape.on : shape.rest;
+  }
+  function render() { btn.style.borderRadius = Math.max(0, r) + 'px'; }
+
+  function tick(now) {
+    let dt = Math.min(Math.max(0, (now - last) / 1000), 0.032);
+    last = now;
+    const goal = target();
+    while (dt > 0) {
+      const h = Math.min(dt, 0.004);
+      dt -= h;
+      v += (-STIFFNESS * (r - goal) - DAMPING * v) * h;
+      r += v * h;
+    }
+    const done = Math.abs(r - goal) < 0.01 && Math.abs(v) < 0.01;
+    if (done) { r = goal; v = 0; }
+    render();
+    raf = done ? 0 : requestAnimationFrame(tick);
+  }
+
+  function update() {
+    if (reduced.matches) { r = target(); v = 0; render(); return; }
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  }
+  function press(on) { pressed = on; update(); }
+
+  btn.style.setProperty('--colour-ms', COLOUR_MS + 'ms');
+  btn.addEventListener('pointerdown', function (e) { if (e.button === 0) press(true); });
+  ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(function (type) {
+    btn.addEventListener(type, function () { press(false); });
+  });
+  btn.addEventListener('keydown', function (e) {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    if (e.repeat && e.key === 'Enter') e.preventDefault();   // a held Enter would toggle again and again
+    press(true);
+  });
+  btn.addEventListener('keyup', function (e) { if (e.key === ' ' || e.key === 'Enter') press(false); });
+  btn.addEventListener('click', function () {
+    btn.setAttribute('aria-pressed', btn.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+    update();
+  });
+  render();
+});
+</script>
+</body>
+</html>

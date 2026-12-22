@@ -1,0 +1,164 @@
+<!-- ponytail: placed by script inside a small scrolling frame; on the web the same result can come from CSS anchor positioning fallbacks -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popover that flips at the edge</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.frame { position: relative; width: 240px; height: 340px; overflow: hidden; border: 1px solid var(--line); border-radius: 24px; background: var(--bg); }
+.scroll { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px; }
+.line { height: 10px; margin: 18px 0; border-radius: 5px; background: var(--track); }
+.line.short { width: 60%; }
+.anchor { display: block; margin: 0 0 0 auto; min-width: 88px; min-height: 44px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 500; cursor: pointer; }
+.anchor:active { transform: scale(0.97); }
+.anchor:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pop { position: absolute; left: 0; top: 0; width: 180px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; line-height: 1.4; box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 18%, transparent); pointer-events: none; }
+.pop[hidden] { display: none; }
+.arrow { position: absolute; width: 10px; height: 10px; margin-left: -6px; background: var(--surface); border: 1px solid var(--line); transform: rotate(45deg); }
+.pop[data-side="bottom"] .arrow { top: -6px; border-right: 0; border-bottom: 0; }
+.pop[data-side="top"] .arrow { bottom: -6px; border-left: 0; border-top: 0; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .anchor:active { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="frame" id="frame">
+      <div class="scroll" id="scroll" tabindex="0" aria-label="Page"></div>
+      <div class="pop" id="pop" role="dialog" aria-label="About this price"><span class="arrow" id="arrow"></span>The price includes tax and delivery. It can change until you order.</div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Scroll the page up and down. The popover changes side near an edge. Tap Info to close or open it.</p>
+</main>
+<script>
+const LINES_ABOVE = 9;
+const LINES_BELOW = 12;
+const START_TOP_PX = 90;
+const GAP_PX = 10;
+const EDGE_PX = 8;
+const ARROW_INSET_PX = 16;
+const ENTER_MS = 180;
+const EXIT_MS = 150;
+const SLIDE_PX = 6;
+
+const frame = document.getElementById('frame');
+const scroller = document.getElementById('scroll');
+const pop = document.getElementById('pop');
+const arrow = document.getElementById('arrow');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+function lines(n) {
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('div');
+    d.className = i % 3 === 2 ? 'line short' : 'line';
+    scroller.appendChild(d);
+  }
+}
+lines(LINES_ABOVE);
+const anchor = document.createElement('button');
+anchor.type = 'button';
+anchor.className = 'anchor';
+anchor.textContent = 'Info';
+anchor.setAttribute('aria-expanded', 'true');
+scroller.appendChild(anchor);
+lines(LINES_BELOW);
+
+let open = true;
+let side = '';
+let visible = true;
+
+function appear() {
+  const from = reduced.matches ? 'none' : 'translateY(' + (side === 'top' ? SLIDE_PX : -SLIDE_PX) + 'px)';
+  pop.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }],
+    { duration: ENTER_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+}
+
+function place() {
+  if (!open) return;
+  const f = frame.getBoundingClientRect();
+  const a = anchor.getBoundingClientRect();
+  const top = a.top - f.top - frame.clientTop;
+  const left = a.left - f.left - frame.clientLeft;
+  // Hide while the trigger is scrolled out of the frame.
+  const inView = top + a.height > 0 && top < frame.clientHeight;
+  pop.style.visibility = inView ? 'visible' : 'hidden';
+  if (!inView) { visible = false; return; }
+  const h = pop.offsetHeight, w = pop.offsetWidth;
+  const below = frame.clientHeight - top - a.height - GAP_PX - EDGE_PX;
+  const above = top - GAP_PX - EDGE_PX;
+  // Prefer below. Flip only when it does not fit and the other side has more room.
+  const next = below >= h || below >= above ? 'bottom' : 'top';
+  const x = Math.max(EDGE_PX, Math.min(frame.clientWidth - w - EDGE_PX, left + a.width / 2 - w / 2));
+  const y = next === 'bottom' ? top + a.height + GAP_PX : top - GAP_PX - h;
+  pop.style.left = x + 'px';
+  pop.style.top = y + 'px';
+  arrow.style.left = Math.max(ARROW_INSET_PX, Math.min(w - ARROW_INSET_PX, left + a.width / 2 - x)) + 'px';
+  if (next !== side || !visible) {
+    side = next;
+    visible = true;
+    pop.dataset.side = side;
+    status.textContent = 'Placed ' + (side === 'bottom' ? 'below' : 'above');
+    appear();
+  }
+}
+
+function setOpen(value) {
+  open = value;
+  anchor.setAttribute('aria-expanded', String(open));
+  if (open) {
+    pop.getAnimations().forEach(function (an) { an.cancel(); });
+    pop.hidden = false;
+    side = '';
+    place();
+  } else {
+    status.textContent = 'Closed';
+    const an = pop.animate([{ opacity: getComputedStyle(pop).opacity }, { opacity: 0 }], { duration: EXIT_MS, fill: 'forwards' });
+    an.onfinish = function () { if (!open) pop.hidden = true; };
+  }
+}
+
+anchor.addEventListener('click', function () { setOpen(!open); });
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && open) { setOpen(false); anchor.focus({ preventScroll: true }); }
+});
+scroller.addEventListener('scroll', place, { passive: true });
+addEventListener('resize', place);
+
+scroller.scrollTop = anchor.offsetTop - scroller.offsetTop - START_TOP_PX;
+place();
+</script>
+</body>
+</html>

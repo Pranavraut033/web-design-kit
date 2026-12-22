@@ -1,0 +1,163 @@
+<!-- ponytail: a drawn phone frame, not an iOS sheet; no pull-down to dismiss, no stacking of a second sheet and no haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card-stack modal</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --behind: var(--text); }
+@media (prefers-color-scheme: dark) { :root { --behind: var(--bg); } }
+.phone { position: relative; width: 232px; height: 440px; overflow: hidden; border: 1px solid var(--line); border-radius: 28px; background: var(--behind); user-select: none; -webkit-user-select: none; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active { opacity: 0.7; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.under { position: absolute; inset: 0; overflow: hidden; padding: 34px 16px 16px; background: var(--surface); transform-origin: 50% 0; }
+.dim { position: absolute; inset: 0; background: var(--behind); opacity: 0; pointer-events: none; }
+h2 { margin: 0 0 14px; font-size: 20px; }
+.item { height: 54px; margin-bottom: 10px; padding: 15px 12px; border-radius: 12px; background: var(--track); font-size: 14px; }
+.open { position: absolute; left: 16px; right: 16px; bottom: 18px; min-height: 48px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 16px; border-radius: 18px 18px 0 0; background: var(--surface); border-top: 1px solid var(--line); }
+.head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+.head button { min-width: 56px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--accent); }
+.field { height: 44px; margin-bottom: 10px; padding: 11px 12px; border-radius: 10px; background: var(--track); color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="under" id="under">
+        <h2>Today</h2>
+        <div class="item">09:00 Stand-up</div>
+        <div class="item">12:30 Lunch with Sam</div>
+        <div class="item">16:00 Design review</div>
+        <button type="button" class="open" id="openBtn" aria-haspopup="dialog">New event</button>
+        <div class="dim" id="dim"></div>
+      </div>
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="New event">
+        <div class="head">
+          <button type="button" id="cancel">Cancel</button>
+          <span>New event</span>
+          <button type="button" id="done">Done</button>
+        </div>
+        <div class="field">Title</div>
+        <div class="field">Location</div>
+        <div class="field">Starts 17:00</div>
+        <div class="field">Ends 18:00</div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Tap New event. Close with Cancel, Done or Escape.</p>
+</main>
+<script>
+const STIFFNESS = 300;
+const DAMPING = 32;
+const STEP_S = 0.004;
+const MAX_FRAME_S = 0.25;
+const SHEET_TOP_PX = 40;
+const BACK_SCALE = 0.9;
+const BACK_SHIFT_PX = 18;
+const BACK_RADIUS_PX = 14;
+const DIM_OPACITY = 0.25;
+const FADE_MS = 150;
+
+const $ = function (id) { return document.getElementById(id); };
+const under = $('under'), dim = $('dim'), sheet = $('sheet'),
+  openBtn = $('openBtn'), cancel = $('cancel'), done = $('done');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+sheet.style.top = SHEET_TOP_PX + 'px';
+
+let travel = 0;      // px from open to fully below the frame
+let y = 0;           // sheet offset in px, 0 = open
+let v = 0;
+let open = false;
+let last = 0;
+let raf = 0;
+
+function render() {
+  const p = Math.max(0, Math.min(1, 1 - y / travel));
+  sheet.style.transform = 'translateY(' + y + 'px)';
+  sheet.style.visibility = open || y < travel ? 'visible' : 'hidden';
+  under.style.transform = 'translateY(' + BACK_SHIFT_PX * p + 'px) scale(' + (1 - (1 - BACK_SCALE) * p) + ')';
+  under.style.borderRadius = BACK_RADIUS_PX * p + 'px';
+  dim.style.opacity = DIM_OPACITY * p;
+}
+
+function tick(now) {
+  let left = Math.max(0, Math.min((now - last) / 1000, MAX_FRAME_S));
+  last = now;
+  const to = open ? 0 : travel;
+  while (left > 0) {
+    const dt = Math.min(left, STEP_S);
+    left -= dt;
+    v += (-STIFFNESS * (y - to) - DAMPING * v) * dt;
+    y += v * dt;
+  }
+  if (Math.abs(y - to) < 0.1 && Math.abs(v) < 1) { y = to; v = 0; }
+  render();
+  raf = y === to && v === 0 ? 0 : requestAnimationFrame(tick);
+}
+
+function set(next) {
+  if (open === next) return;
+  open = next;
+  under.inert = open;
+  sheet.inert = !open;
+  if (reduced.matches) {
+    y = open ? 0 : travel;
+    render();
+    // Fade the sheet both ways. Fading the screen behind would flash the dark backdrop.
+    const shown = { opacity: 1, transform: 'none', visibility: 'visible' };
+    const gone = { opacity: 0, transform: 'none', visibility: 'visible' };
+    sheet.animate(open ? [gone, shown] : [shown, gone], FADE_MS);
+  } else if (!raf) {
+    last = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+  sheet.style.visibility = open ? 'visible' : sheet.style.visibility;
+  (open ? cancel : openBtn).focus({ preventScroll: true });
+}
+
+openBtn.addEventListener('click', function () { set(true); });
+cancel.addEventListener('click', function () { set(false); });
+done.addEventListener('click', function () { set(false); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
+
+travel = sheet.offsetHeight;
+y = travel;
+sheet.inert = true;
+render();
+</script>
+</body>
+</html>

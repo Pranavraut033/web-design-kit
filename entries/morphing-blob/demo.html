@@ -1,0 +1,117 @@
+<!-- ponytail: none -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morphing blob</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.pause {
+  min-width: 96px; min-height: 44px; border: 0; border-radius: 12px; position: relative;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.pause:active { transform: scale(0.97); }
+.pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.blob { width: 260px; height: 260px; }
+#s0 { stop-color: var(--accent); }
+#s1 { stop-color: var(--danger); }
+@media (prefers-reduced-motion: reduce) { .pause { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <svg class="blob" viewBox="-130 -130 260 260" role="img" aria-label="A soft blob changing shape">
+      <defs>
+        <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="-100" y1="-100" x2="100" y2="100">
+          <stop id="s0" offset="0"/><stop id="s1" offset="1"/>
+        </linearGradient>
+      </defs>
+      <path id="blob" fill="url(#g)"/>
+    </svg>
+    <button class="pause" id="pause" type="button" aria-pressed="false">Pause</button>
+  </div>
+  <p class="hint">It moves by itself. Pause to hold a shape.</p>
+</main>
+<script>
+const POINTS = 8;
+const RADIUS_PX = 96;
+const WOBBLE = 0.13;
+const PERIOD_MS = 5200;
+const TURN_MS = 40000;
+
+const path = document.getElementById('blob');
+const grad = document.getElementById('g');
+const pause = document.getElementById('pause');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let clock = 0, last = performance.now(), paused = false;
+
+function draw() {
+  const a = clock / PERIOD_MS * Math.PI * 2;
+  const pts = [];
+  for (let i = 0; i < POINTS; i++) {
+    const angle = i / POINTS * Math.PI * 2;
+    // Two waves at unrelated speeds, so the shape does not visibly repeat.
+    const wave = 0.6 * Math.sin(a + i * 2.4) + 0.4 * Math.sin(a * 1.618 + i * 4.1);
+    const r = RADIUS_PX * (1 + WOBBLE * wave);
+    pts.push([Math.cos(angle) * r, Math.sin(angle) * r]);
+  }
+  // Closed Catmull-Rom curve written as cubic Beziers.
+  let d = 'M' + pts[0];
+  for (let i = 0; i < POINTS; i++) {
+    const p0 = pts[(i + POINTS - 1) % POINTS], p1 = pts[i], p2 = pts[(i + 1) % POINTS], p3 = pts[(i + 2) % POINTS];
+    d += 'C' + [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6] +
+      ' ' + [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6] + ' ' + p2;
+  }
+  path.setAttribute('d', d + 'Z');
+  grad.setAttribute('gradientTransform', 'rotate(' + clock / TURN_MS * 360 + ')');
+}
+
+function frame(now) {
+  if (!paused && !reduced.matches) clock += Math.max(0, now - last);
+  last = now;
+  draw();
+  requestAnimationFrame(frame);
+}
+
+pause.addEventListener('click', function () {
+  paused = !paused;
+  pause.setAttribute('aria-pressed', paused);
+  pause.textContent = paused ? 'Play' : 'Pause';
+});
+
+draw();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

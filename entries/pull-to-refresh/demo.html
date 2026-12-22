@@ -1,0 +1,321 @@
+<!-- ponytail: scrolling is scripted (drag, inertia, wheel), a simplification of native scrolling; nothing is fetched, the refresh is a timer; only the top edge rubber-bands and pulling starts no haptic -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pull to refresh</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.view {
+  position: relative; width: 100%; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 12px;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.list { margin: 0; padding: 0; list-style: none; }
+.list li { height: 44px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.indicator {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 1; opacity: 0;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  color: var(--muted); font-size: 14px; pointer-events: none;
+}
+.icon { display: flex; }
+.icon svg { width: 24px; height: 24px; color: var(--accent); }
+.icon svg.spin { animation: spin var(--spin-ms) linear infinite; }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.refresh {
+  min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator { background: var(--surface); transition: opacity 150ms; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="view" id="view">
+      <div class="indicator" id="indicator">
+        <span class="icon" id="icon">
+          <svg id="arc" viewBox="0 0 24 24" aria-hidden="true">
+            <circle id="ring" cx="12" cy="12" r="9" fill="none" stroke="currentColor"
+              stroke-width="2.5" transform="rotate(-90 12 12)"/>
+          </svg>
+        </span>
+        <span id="label" aria-live="polite"></span>
+      </div>
+      <ul class="list" id="list"></ul>
+    </div>
+    <button class="refresh" id="button" type="button">Refresh</button>
+  </div>
+  <p class="hint">Drag down past the top, then let go.</p>
+</main>
+<script>
+const RUBBER_C = 0.55;
+const THRESHOLD_PX = 72;
+const HOLD_PX = 56;
+const REFRESH_MS = 1500;
+const STIFFNESS = 200;
+const DAMPING = 26;
+const FRICTION = 0.0025;            // per ms
+const VELOCITY_WINDOW_MS = 80;
+const MIN_SPEED_PX_PER_MS = 0.02;
+const ARC_MAX_DEG = 270;
+const PULL_ROTATE_DEG = 180;
+const SPIN_MS = 800;
+const POP_SCALE = 1.15;
+const POP_MS = 200;
+const WHEEL_LINE_PX = 16;
+const VIEW_HEIGHT_PX = 320;
+const ROW_COUNT = 20;
+
+const view = document.getElementById('view');
+const list = document.getElementById('list');
+const indicator = document.getElementById('indicator');
+const icon = document.getElementById('icon');
+const arc = document.getElementById('arc');
+const ring = document.getElementById('ring');
+const label = document.getElementById('label');
+const button = document.getElementById('button');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const ringLength = 2 * Math.PI * ring.r.baseVal.value;
+
+view.style.height = VIEW_HEIGHT_PX + 'px';
+indicator.style.height = HOLD_PX + 'px';
+arc.style.setProperty('--spin-ms', SPIN_MS + 'ms');
+
+function makeRow(text) {
+  const row = document.createElement('li');
+  row.textContent = text;
+  return row;
+}
+for (let i = 1; i <= ROW_COUNT; i++) list.appendChild(makeRow('Item ' + i));
+
+let pos = 0;           // scroll position in px, 0..max
+let off = 0;           // visible pull below the top in px
+let coord = 0;         // while dragging: scroll position, negative is the raw pull
+let vel = 0;           // px per ms while coasting, px per s while springing
+let target = 0;        // spring rest position for off
+let mode = 'idle';     // idle, drag, coast, spring
+let refreshing = false;
+let armed = false;
+let added = 0;
+let pointer = null;
+let lastY = 0;
+let samples = [];
+let last = 0;
+let raf = 0;
+
+function maxScroll() { return Math.max(0, list.offsetHeight - view.clientHeight); }
+function clamp(p) { return Math.min(maxScroll(), Math.max(0, p)); }
+
+function rubber(pull) {
+  const size = view.clientHeight;
+  return (1 - 1 / (pull * RUBBER_C / size + 1)) * size;
+}
+
+function unrubber(o) {
+  const size = view.clientHeight;
+  return o * size / (RUBBER_C * (size - o));
+}
+
+function render() {
+  const still = reduced.matches;
+  const progress = Math.min(1, off / THRESHOLD_PX);
+  list.style.transform = 'translateY(' + ((still ? 0 : off) - pos) + 'px)';
+  indicator.style.transform = still ? 'none' : 'translateY(' + (off - HOLD_PX) + 'px)';
+  indicator.style.opacity = off > 0 || refreshing ? 1 : 0;
+
+  const deg = ARC_MAX_DEG * (refreshing ? 1 : progress);
+  ring.style.strokeDasharray = ringLength * deg / 360 + ' ' + ringLength;
+  arc.classList.toggle('spin', refreshing && !still);
+  arc.style.transform = still ? '' : 'rotate(' + PULL_ROTATE_DEG * progress + 'deg)';
+  icon.style.display = refreshing && still ? 'none' : '';
+
+  const nowArmed = mode === 'drag' && !refreshing && off >= THRESHOLD_PX;
+  if (nowArmed && !armed && !still) {
+    icon.animate(
+      [{ transform: 'scale(1)' }, { transform: 'scale(' + POP_SCALE + ')' }, { transform: 'scale(1)' }],
+      { duration: POP_MS, easing: 'ease-out' });
+  }
+  armed = nowArmed;
+  const text = refreshing ? (still ? 'Refreshing…' : '') : armed ? 'Release to refresh' : '';
+  if (label.textContent !== text) label.textContent = text;
+}
+
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+
+// Move the pull to a rest position: by spring, or at once with reduced motion.
+function settle(to) {
+  target = to;
+  vel = 0;
+  if (reduced.matches) {
+    off = to;
+    mode = 'idle';
+  } else {
+    mode = 'spring';
+    run();
+  }
+  render();
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.032));
+  last = now;
+  if (mode === 'coast') {
+    const ms = dt * 1000;
+    vel *= Math.exp(-FRICTION * ms);
+    pos += vel * ms;
+    if (pos !== clamp(pos)) {
+      pos = clamp(pos);
+      mode = 'idle';
+      if (pos === 0 && refreshing) settle(HOLD_PX);
+    } else if (Math.abs(vel) < MIN_SPEED_PX_PER_MS) {
+      mode = 'idle';
+    }
+  } else if (mode === 'spring') {
+    vel += (-STIFFNESS * (off - target) - DAMPING * vel) * dt;
+    off = Math.max(0, off + vel * dt);
+    if (Math.abs(off - target) < 0.01 && Math.abs(vel) < 0.01) {
+      off = target;
+      mode = 'idle';
+    }
+  }
+  render();
+  raf = mode === 'coast' || mode === 'spring' ? requestAnimationFrame(tick) : 0;
+}
+
+function startRefresh() {
+  refreshing = true;
+  arc.style.animationDelay = -SPIN_MS * PULL_ROTATE_DEG * Math.min(1, off / THRESHOLD_PX) / 360 + 'ms';
+  settle(HOLD_PX);
+  setTimeout(finishRefresh, REFRESH_MS);
+}
+
+function finishRefresh() {
+  refreshing = false;
+  added++;
+  const row = makeRow('New item ' + added);
+  list.insertBefore(row, list.firstChild);
+  if (pos > 0) {                       // scrolled away: keep the same rows in view
+    pos += row.offsetHeight;
+    if (mode === 'drag') coord += row.offsetHeight;
+  }
+  if (mode !== 'drag' && off > 0) settle(0);
+  else render();
+}
+
+// Content speed over the last few samples, px per ms. Zero if the finger paused.
+function speed(now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (a.y - b.y) / (b.t - a.t) : 0;
+}
+
+view.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || pointer !== null) return;
+  pointer = e.pointerId;
+  view.setPointerCapture(pointer);
+  halt();                                  // grab: keep the current position
+  mode = 'drag';
+  coord = off > 0 && !reduced.matches ? -unrubber(off) : pos;
+  lastY = e.clientY;
+  samples = [{ t: e.timeStamp, y: e.clientY }];
+});
+
+view.addEventListener('pointermove', function (e) {
+  if (e.pointerId !== pointer) return;
+  coord = Math.min(maxScroll(), coord + lastY - e.clientY);
+  lastY = e.clientY;
+  pos = Math.max(0, coord);
+  off = coord < 0 ? rubber(-coord) : 0;
+  samples.push({ t: e.timeStamp, y: e.clientY });
+  if (samples.length > 20) samples.shift();
+  render();
+});
+
+function release(e) {
+  if (e.pointerId !== pointer) return;
+  pointer = null;
+  if (e.type === 'pointerup') samples.push({ t: e.timeStamp, y: e.clientY });
+  mode = 'idle';
+  if (off > 0) {
+    if (!refreshing && off >= THRESHOLD_PX) startRefresh();
+    else settle(refreshing ? HOLD_PX : 0);
+    return;
+  }
+  vel = speed(e.timeStamp);
+  if (Math.abs(vel) >= MIN_SPEED_PX_PER_MS) {
+    mode = 'coast';
+    run();
+    render();
+  } else if (refreshing && pos === 0) {
+    settle(HOLD_PX);
+  } else {
+    render();
+  }
+}
+view.addEventListener('pointerup', release);
+view.addEventListener('pointercancel', release);
+
+view.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  if (mode === 'drag' || off > 0) return;
+  halt();
+  mode = 'idle';
+  const unit = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? view.clientHeight : 1;
+  pos = clamp(pos + e.deltaY * unit);
+  if (refreshing && pos === 0) settle(HOLD_PX);
+  else render();
+}, { passive: false });
+
+button.addEventListener('click', function () {
+  if (refreshing || pointer !== null) return;
+  halt();
+  pos = 0;
+  startRefresh();
+});
+
+render();
+</script>
+</body>
+</html>

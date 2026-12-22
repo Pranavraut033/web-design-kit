@@ -1,0 +1,179 @@
+<!-- ponytail: the goo is two circles and their bridge under an SVG blur and alpha threshold; no haptics, and tabs do not switch any page -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gooey tab bar</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.bar { position: relative; width: 264px; height: 72px; background: var(--track); border-radius: 36px; }
+.goo { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--accent); pointer-events: none; }
+.tabs { position: relative; display: flex; height: 100%; padding: 0 12px; }
+.tab {
+  flex: 1; border: 0; padding: 0; background: none; color: var(--muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; border-radius: 30px;
+  -webkit-tap-highlight-color: transparent; transition: color 180ms ease-out;
+}
+.tab:hover { color: var(--text); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tab[aria-selected="true"] { color: var(--on-accent); }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .tab { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="bar">
+      <svg class="goo" viewBox="0 0 264 72" aria-hidden="true">
+        <defs>
+          <filter id="goo" filterUnits="userSpaceOnUse" x="-20" y="-20" width="304" height="112" color-interpolation-filters="sRGB">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="6"/>
+            <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9"/>
+          </filter>
+        </defs>
+        <g filter="url(#goo)">
+          <circle id="head" cx="42" cy="36" r="26"/>
+          <circle id="tail" cx="42" cy="36" r="26"/>
+          <path id="neck"/>
+        </g>
+      </svg>
+      <div class="tabs" role="tablist" aria-label="Sections">
+        <button type="button" class="tab" role="tab" aria-selected="true" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" aria-label="Saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+        <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg></button>
+      </div>
+    </div>
+    <p class="status" id="status" aria-live="polite">Home</p>
+  </div>
+  <p class="hint">Tap a tab. Arrow keys also work.</p>
+</main>
+<script>
+const HEAD_STIFFNESS = 260;
+const HEAD_DAMPING = 26;
+const TAIL_STIFFNESS = 300;
+const TAIL_DAMPING = 28;
+const TAIL_RELEASE_PX = 10;
+const RADIUS_PX = 26;
+const HEAD_MIN_RADIUS_PX = 22;
+const TAIL_MIN_RADIUS_PX = 12;
+const NECK_BREAK_PX = 46;
+const STEP_S = 0.004;
+
+const head = document.getElementById('head');
+const tail = document.getElementById('tail');
+const neck = document.getElementById('neck');
+const status = document.getElementById('status');
+const tabs = Array.from(document.querySelectorAll('.tab'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const CY = 36;
+function centre(i) { return 12 + 60 * i + 30; }   // tab centres in the 264 px bar
+
+let target = centre(0);
+let tailTarget = target;   // the tail clings to the old tab until the head has almost arrived
+const a = { x: target, v: 0 }, b = { x: target, v: 0 };
+let raf = 0, last = 0;
+
+function step(s, goal, k, c, dt) {
+  s.v += (-k * (s.x - goal) - c * s.v) * dt;
+  s.x += s.v * dt;
+}
+
+function render() {
+  const gap = Math.abs(a.x - b.x);
+  const stretch = Math.min(1, gap / NECK_BREAK_PX);
+  const rHead = RADIUS_PX - (RADIUS_PX - HEAD_MIN_RADIUS_PX) * stretch;
+  const rTail = gap < 0.5 ? RADIUS_PX : RADIUS_PX - (RADIUS_PX - TAIL_MIN_RADIUS_PX) * stretch;
+  head.setAttribute('cx', a.x); head.setAttribute('r', rHead);
+  tail.setAttribute('cx', b.x); tail.setAttribute('r', rTail);
+  // The neck joins the two circles and thins to nothing as they separate.
+  const waist = (1 - stretch) * rTail;
+  const bend = 2 * waist - (rHead + rTail) / 2;   // control point that puts the curve's middle at waist
+  const mid = (a.x + b.x) / 2;
+  neck.setAttribute('d', gap < 0.5 || stretch === 1 ? '' :
+    'M' + b.x + ' ' + (CY - rTail) + 'Q' + mid + ' ' + (CY - bend) + ' ' + a.x + ' ' + (CY - rHead) +
+    'L' + a.x + ' ' + (CY + rHead) + 'Q' + mid + ' ' + (CY + bend) + ' ' + b.x + ' ' + (CY + rTail) + 'Z');
+}
+
+function rest(s) { return Math.abs(s.x - target) < 0.05 && Math.abs(s.v) < 0.5; }
+
+function tick(now) {
+  let left = Math.max(0, Math.min((now - last) / 1000, 0.1));
+  last = now;
+  while (left > 0) {
+    const dt = Math.min(left, STEP_S);
+    if (Math.abs(a.x - target) < TAIL_RELEASE_PX) tailTarget = target;
+    step(a, target, HEAD_STIFFNESS, HEAD_DAMPING, dt);
+    step(b, tailTarget, TAIL_STIFFNESS, TAIL_DAMPING, dt);
+    left -= dt;
+  }
+  if (rest(a) && rest(b)) { a.x = b.x = target; a.v = b.v = 0; raf = 0; }
+  else raf = requestAnimationFrame(tick);
+  render();
+}
+
+function select(i) {
+  tabs.forEach(function (t, j) {
+    t.setAttribute('aria-selected', i === j);
+    t.tabIndex = i === j ? 0 : -1;
+  });
+  status.textContent = tabs[i].getAttribute('aria-label');
+  target = centre(i);
+  if (reduced.matches) {
+    cancelAnimationFrame(raf); raf = 0;
+    a.x = b.x = tailTarget = target; a.v = b.v = 0;
+    render();
+  } else if (!raf) {
+    last = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+}
+
+tabs.forEach(function (t, i) {
+  t.addEventListener('click', function () { select(i); });
+  t.addEventListener('keydown', function (e) {
+    const n = tabs.length;
+    const j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n :
+      e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    if (j < 0) return;
+    e.preventDefault();
+    tabs[j].focus();
+    select(j);
+  });
+});
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+<!-- ponytail: a scripted scroller with the pull formula from the spec, not the iOS scroll view; the picture is drawn with a gradient and SVG -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stretchy header</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; width: 240px; height: 400px; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 24px;
+}
+.view {
+  position: absolute; inset: 0; overflow: hidden; border-radius: 23px;
+  touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.view:active { cursor: grabbing; }
+.view:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.row {
+  display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 12px;
+  border-bottom: 1px solid var(--line); font-size: 14px;
+}
+.thumb {
+  width: 36px; height: 36px; flex: none; border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 65%, transparent),
+    color-mix(in srgb, var(--danger) 35%, transparent));
+}
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+.controls { display: flex; gap: 8px; }
+.controls button {
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.controls button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.controls button:active { opacity: 0.7; }
+.controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.hero { position: relative; height: var(--header); }
+.art {
+  position: absolute; inset: 0; transform-origin: center bottom;
+  background: linear-gradient(var(--accent), color-mix(in srgb, var(--danger) 45%, var(--surface)));
+}
+.art svg { display: block; width: 100%; height: 100%; }
+.hero strong { position: absolute; left: 12px; bottom: 8px; font-size: 20px; color: var(--surface); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="view" id="view" tabindex="0" role="region" aria-label="Trail details">
+        <div class="content" id="content">
+          <div class="hero">
+            <div class="art" id="art">
+              <svg viewBox="0 0 240 180" preserveAspectRatio="none" aria-hidden="true">
+                <circle cx="176" cy="52" r="22" style="fill: var(--on-accent); opacity: 0.8"/>
+                <path d="M0 132 L62 76 L112 126 L158 92 L240 152 V180 H0 Z" style="fill: var(--text); opacity: 0.3"/>
+                <path d="M0 162 L90 118 L160 160 L204 136 L240 156 V180 H0 Z" style="fill: var(--text); opacity: 0.45"/>
+              </svg>
+            </div>
+            <strong>Northern trail</strong>
+          </div>
+          <div class="row"><span class="thumb"></span>Stop 1</div>
+          <div class="row"><span class="thumb"></span>Stop 2</div>
+          <div class="row"><span class="thumb"></span>Stop 3</div>
+          <div class="row"><span class="thumb"></span>Stop 4</div>
+          <div class="row"><span class="thumb"></span>Stop 5</div>
+          <div class="row"><span class="thumb"></span>Stop 6</div>
+          <div class="row"><span class="thumb"></span>Stop 7</div>
+          <div class="row"><span class="thumb"></span>Stop 8</div>
+          <div class="row"><span class="thumb"></span>Stop 9</div>
+          <div class="row"><span class="thumb"></span>Stop 10</div>
+          <div class="row"><span class="thumb"></span>Stop 11</div>
+          <div class="row"><span class="thumb"></span>Stop 12</div>
+          <div class="row"><span class="thumb"></span>Stop 13</div>
+          <div class="row"><span class="thumb"></span>Stop 14</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Drag down past the top and let go.</p>
+</main>
+<script>
+const HEADER_PX = 180;
+const RUBBER_RATIO = 0.55;
+const FRICTION_PER_S = 2;
+const MIN_FLING_PX_PER_S = 80;
+const STOP_PX_PER_S = 8;
+const STIFFNESS = 200;
+const DAMPING = 28;
+const MAX_BOUNCE_PX_PER_S = 1800;
+const MAX_STEP_S = 0.004;
+const VELOCITY_WINDOW_MS = 80;
+const MAX_FLING_PX_PER_S = 4000;
+const KEY_STEP_PX = 56;
+const PAGE_RATIO = 0.9;
+
+const view = document.getElementById('view');
+const content = document.getElementById('content');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let pos = 0;        // scroll offset in px
+let v = 0;          // px per second
+let mode = 'idle';
+let drag = null;
+let last = 0;
+let raf = 0;
+
+function maxPos() { return Math.max(0, content.offsetHeight - view.clientHeight); }
+function clamp(p) { return Math.max(0, Math.min(maxPos(), p)); }
+
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+
+// Real elapsed time, cut into short slices so dropped frames do not change the motion.
+function tick(now) {
+  let left = Math.max(0, (now - last) / 1000);
+  last = now;
+  let moving = true;
+  while (left > 0 && moving) {
+    const h = Math.min(left, MAX_STEP_S);
+    moving = step(h);
+    left -= h;
+  }
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+// Finger speed over the last few samples, px per second. Zero if the finger paused.
+function fingerSpeed(samples, now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (b.y - a.y) / (b.t - a.t) * 1000 : 0;
+}
+
+function keyTarget(key, from) {
+  const pagePx = view.clientHeight * PAGE_RATIO;
+  const moves = {
+    ArrowDown: from + KEY_STEP_PX, ArrowUp: from - KEY_STEP_PX,
+    PageDown: from + pagePx, PageUp: from - pagePx, ' ': from + pagePx,
+    Home: 0, End: maxPos()
+  };
+  return key in moves ? moves[key] : null;
+}
+
+view.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  view.setPointerCapture(e.pointerId);
+  halt();                                  // touching a moving list stops it where it is
+  grab(e);
+  v = 0;
+  mode = 'drag';
+  drag = { id: e.pointerId, y: e.clientY, samples: [{ t: e.timeStamp, y: e.clientY }] };
+  render();
+});
+
+view.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag.y - e.clientY;            // finger up scrolls forward
+  drag.y = e.clientY;
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+  dragBy(d, e);
+  render();
+});
+
+function lift(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  let speed = 0;
+  if (e.type === 'pointerup') {
+    drag.samples.push({ t: e.timeStamp, y: e.clientY });
+    speed = -fingerSpeed(drag.samples, e.timeStamp);
+  }
+  drag = null;
+  release(Math.max(-MAX_FLING_PX_PER_S, Math.min(MAX_FLING_PX_PER_S, speed)));
+  render();
+}
+view.addEventListener('pointerup', lift);
+view.addEventListener('pointercancel', lift);
+
+view.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  if (drag) return;
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.clientHeight : 1;
+  wheelBy(e.deltaY * unit);
+}, { passive: false });
+
+view.addEventListener('keydown', function (e) {
+  if (keyTarget(e.key, 0) === null) return;
+  e.preventDefault();
+  if (!drag) keyTo(e.key);
+});
+
+const art = document.getElementById('art');
+view.style.setProperty('--header', HEADER_PX + 'px');
+
+// pos below zero is the stretch on screen. These two convert to and from raw finger travel.
+function rubber(pull) {
+  const size = view.clientHeight;
+  return (1 - 1 / (pull * RUBBER_RATIO / size + 1)) * size;
+}
+function unrubber(offset) {
+  const size = view.clientHeight;
+  return (1 / (1 - offset / size) - 1) * size / RUBBER_RATIO;
+}
+
+function grab() {}
+function dragBy(d) {
+  const raw = (pos < 0 ? -unrubber(-pos) : pos) + d;
+  pos = raw < 0 ? -rubber(-raw) : Math.min(raw, maxPos());
+}
+
+function release(speed) {
+  if (pos < 0) {
+    if (reduced.matches) { pos = 0; mode = 'idle'; return; }
+    const slope = RUBBER_RATIO / Math.pow(unrubber(-pos) * RUBBER_RATIO / view.clientHeight + 1, 2);
+    v = speed * slope;
+    mode = 'spring';
+  } else {
+    if (reduced.matches || Math.abs(speed) < MIN_FLING_PX_PER_S) { mode = 'idle'; return; }
+    v = speed;
+    mode = 'coast';
+  }
+  run();
+}
+
+function step(h) {
+  if (mode === 'coast') {
+    pos += v * h;
+    v *= Math.exp(-FRICTION_PER_S * h);
+    if (pos >= maxPos()) { pos = maxPos(); v = 0; }
+    if (pos < 0) {          // a fling that reaches the top bounces and stretches the picture
+      v = Math.max(v, -MAX_BOUNCE_PX_PER_S);
+      mode = 'spring';
+    } else if (Math.abs(v) < STOP_PX_PER_S) { v = 0; mode = 'idle'; return false; }
+    return true;
+  }
+  v += (-STIFFNESS * pos - DAMPING * v) * h;
+  pos += v * h;
+  if (pos > 0 && v > MIN_FLING_PX_PER_S) { mode = 'coast'; return true; }
+  if (Math.abs(pos) < 0.01 && Math.abs(v) < 0.01) { pos = 0; v = 0; mode = 'idle'; return false; }
+  return true;
+}
+
+function render() {
+  content.style.transform = 'translateY(' + -pos + 'px)';
+  art.style.transform = 'scale(' + (1 + Math.max(0, -pos) / HEADER_PX) + ')';
+}
+
+function jump(to) { halt(); v = 0; mode = 'idle'; pos = clamp(to); render(); }
+function wheelBy(d) { jump(pos + d); }
+function keyTo(key) { jump(keyTarget(key, pos)); }
+
+render();
+</script>
+</body>
+</html>

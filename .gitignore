@@ -1,0 +1,11 @@
+# ponytail: working material that is not part of the collection
+watch/
+gdpr-audit-reports/
+DECISIONS.md
+research/NOTES.md
+research/channels.md
+research/tartarotti.md
+.DS_Store
+__pycache__/
+node_modules/
+.claude/

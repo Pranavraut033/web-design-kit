@@ -1,0 +1,107 @@
+<!-- ponytail: icons are drawn inline and bounce as one piece; a platform symbol effect can also move layers on their own -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icon bounce</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.row { display: flex; gap: 16px; }
+.ib {
+  width: 72px; height: 72px; padding: 0; border: 0; border-radius: 18px; background: var(--track); color: var(--text);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ib:hover { background: var(--line); }
+.ib:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ib svg { width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transform-origin: 50% 80%; }
+.ib[aria-pressed="true"] { color: var(--accent); }
+.ib[aria-pressed="true"] svg .body { fill: currentColor; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+/* prefers-reduced-motion is handled in the script: the icon changes state without moving. */
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="row">
+      <button type="button" class="ib" aria-pressed="false" aria-label="Favourite"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
+      <button type="button" class="ib" aria-pressed="false" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></button>
+      <button type="button" class="ib" aria-pressed="false" aria-label="Bookmark"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Tap an icon. Tap again while it moves.</p>
+</main>
+<script>
+const KICK_PER_S = 7;
+const STIFFNESS = 300;
+const DAMPING = 12;
+const STEP_S = 0.004;
+
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+document.querySelectorAll('.ib').forEach(function (btn) {
+  const icon = btn.querySelector('svg');
+  let x = 1, v = 0, raf = 0, last = 0;
+
+  function tick(now) {
+    let left = Math.max(0, Math.min((now - last) / 1000, 0.1));
+    last = now;
+    while (left > 0) {
+      const dt = Math.min(left, STEP_S);
+      v += (-STIFFNESS * (x - 1) - DAMPING * v) * dt;
+      x += v * dt;
+      left -= dt;
+    }
+    if (Math.abs(x - 1) < 0.001 && Math.abs(v) < 0.01) {
+      x = 1; v = 0; raf = 0;
+      icon.style.transform = '';
+      return;
+    }
+    icon.style.transform = 'scale(' + x + ')';
+    raf = requestAnimationFrame(tick);
+  }
+
+  btn.addEventListener('click', function () {
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', on);
+    status.textContent = btn.getAttribute('aria-label') + (on ? ' on' : ' off');
+    if (reduced.matches) return;
+    v = KICK_PER_S;   // a re-tap keeps the current size and only kicks the speed
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,301 @@
+<!-- ponytail: a system gesture faked inside a drawn phone; no haptics, no sideways swipe along the indicator, no scrolling to older cards or swiping cards away in the switcher -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swipe up to home or app switcher</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; width: 250px; height: 440px; flex: none; overflow: hidden;
+  background: var(--bg); border: 2px solid var(--line); border-radius: 32px;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+
+.home { position: absolute; inset: 0; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 45%, var(--bg)), color-mix(in srgb, var(--danger) 30%, var(--bg))); }
+.switching .grid { visibility: hidden; }
+.grid { display: grid; grid-template-columns: repeat(3, 56px); gap: 18px; justify-content: center; padding-top: 56px; }
+.icon { width: 56px; height: 56px; border: 0; border-radius: 14px; color: var(--on-accent); font: 600 20px system-ui, sans-serif; cursor: pointer; }
+.icon:active { transform: scale(0.96); }
+.a0 { --c: var(--accent); } .a1 { --c: var(--danger); } .a2 { --c: var(--muted); }
+.icon { background: var(--c); }
+.card {
+  position: absolute; inset: 0; border-radius: 30px; background: var(--surface); overflow: hidden;
+  border: 0; padding: 0; color: var(--text); font: inherit; text-align: left; will-change: transform;
+  display: flex; flex-direction: column; align-items: stretch;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 18%, transparent);
+}
+.card i { display: block; flex: none; height: 96px; background: linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 30%, var(--surface))); }
+.card b { display: block; margin: 16px; font-size: 22px; }
+.card u { display: block; flex: none; height: 14px; margin: 0 16px 14px; border-radius: 7px; background: var(--track); }
+.icon:focus-visible, .card:focus-visible { outline: 3px solid var(--text); outline-offset: -3px; }
+.bar {
+  position: absolute; left: 40px; right: 40px; bottom: 0; height: 44px; z-index: 5; border: 0; padding: 0;
+  background: transparent; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.bar::after { content: ""; position: absolute; left: 30px; right: 30px; bottom: 8px; height: 5px; border-radius: 3px; background: var(--text); }
+.bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 12px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="home" id="home"><div class="grid">
+        <button type="button" class="icon a0" data-app="0" aria-label="Open Notes">N</button>
+        <button type="button" class="icon a1" data-app="1" aria-label="Open Music">M</button>
+        <button type="button" class="icon a2" data-app="2" aria-label="Open Maps">P</button>
+      </div></div>
+      <button type="button" class="card a0" data-app="0"><i></i><b>Notes</b><u></u><u></u><u></u></button>
+      <button type="button" class="card a1" data-app="1"><i></i><b>Music</b><u></u><u></u><u></u></button>
+      <button type="button" class="card a2" data-app="2"><i></i><b>Maps</b><u></u><u></u><u></u></button>
+      <button type="button" class="bar" id="bar" aria-label="Home indicator. Enter goes home, Up arrow opens the app switcher."></button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Drag the bar at the bottom up and let go. Pause on the way for the switcher.</p>
+</main>
+<script>
+const SHRINK_PER_SCREEN = 0.9;
+const MIN_SCALE = 0.35;
+const HOME_PX = 110;
+const SWITCHER_MIN_PX = 60;
+const FLICK_PX_PER_MS = 0.45;
+const FLICK_MIN_PX = 16;
+const PAUSE_MS = 220;
+const PAUSE_PX_PER_MS = 0.12;
+const SWITCHER_SCALE = 0.66;
+const SWITCHER_GAP_PX = 12;
+const SWITCHER_X_RATIO = 0.14;
+const SWITCHER_Y_RATIO = -0.02;
+const SIDE_HIDE_RATIO = 0.4;
+const SQUARE_SCALE = 0.6;
+const FADE_SCALE = 0.5;
+const ICON_PX = 56;
+const STALE_MS = 80;
+const STIFFNESS = 320;
+const DAMPING = 32;
+const EPS = 0.001;
+
+// Semi-implicit Euler in sub-steps of 4 ms or less, so dropped frames do not destabilise it.
+function spring(s, target, dt) {
+  for (let left = dt; left > 0; left -= 0.004) {
+    const h = Math.min(left, 0.004);
+    s.v += (-STIFFNESS * (s.x - target) - DAMPING * s.v) * h;
+    s.x += s.v * h;
+  }
+  if (Math.abs(s.x - target) < EPS && Math.abs(s.v) < EPS) { s.x = target; s.v = 0; return true; }
+  return false;
+}
+
+const phone = document.getElementById('phone');
+const home = document.getElementById('home');
+const bar = document.getElementById('bar');
+const status = document.getElementById('status');
+const cards = Array.from(document.querySelectorAll('.card'));
+const icons = Array.from(document.querySelectorAll('.icon'));
+const NAMES = ['Notes', 'Music', 'Maps'];
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let mode = 'app';          // app, home, switcher
+let current = 0;
+let order = [0, 1, 2];     // most recent first; fixed while the switcher is on screen
+let iconic = false;        // the card is turning into its icon, or growing out of it
+let morphFrom = 1;         // scale at which that began, so nothing jumps on release
+let drag = null, raf = 0, last = 0;
+// Position of the current card: scale, and offset from screen centre in screen units.
+const s = { x: 1, v: 0 }, tx = { x: 0, v: 0 }, ty = { x: 0, v: 0 };
+const side = { x: 0, v: 0 };   // 0 = neighbours hidden, 1 = switcher spread
+
+function W() { return phone.clientWidth; }
+function H() { return phone.clientHeight; }
+
+function target() {
+  if (mode === 'app') return { s: 1, tx: 0, ty: 0, side: 0 };
+  if (mode === 'switcher') return { s: SWITCHER_SCALE, tx: SWITCHER_X_RATIO, ty: SWITCHER_Y_RATIO, side: 1 };
+  const icon = icons[current];
+  const cx = icon.offsetLeft + ICON_PX / 2, cy = icon.offsetTop + ICON_PX / 2;
+  return { s: ICON_PX / W(), tx: cx / W() - 0.5, ty: cy / H() - 0.5, side: 0 };
+}
+
+// How many places card i sits to the left of the current one.
+function placesLeft(i) { return order.indexOf(i) - order.indexOf(current); }
+function sortRecent() {
+  if (side.x < 0.05) order = [current].concat(order.filter(function (i) { return i !== current; }));
+}
+function ramp(from) {      // 0 at the start of the morph, 1 at icon size
+  const end = ICON_PX / W(), start = Math.max(end + 0.01, Math.min(from, morphFrom));
+  return iconic ? Math.max(0, Math.min(1, (start - s.x) / (start - end))) : 0;
+}
+
+function render() {
+  const w = W(), h = H();
+  cards.forEach(function (card, i) {
+    const back = placesLeft(i);
+    const scale = back === 0 ? s.x : SWITCHER_SCALE;
+    let x = tx.x * w, y = ty.x * h, alpha = 1;
+    if (back === 0) {
+      // Near the icon size the card turns into the icon.
+      alpha = 1 - ramp(FADE_SCALE);
+    } else {
+      x -= back * (SWITCHER_SCALE * w + SWITCHER_GAP_PX) + Math.sign(back) * (1 - side.x) * w * SIDE_HIDE_RATIO;
+      y = SWITCHER_Y_RATIO * h;
+      alpha = Math.max(0, Math.min(1, side.x));
+    }
+    // As the card approaches icon size, trim its height until it is square.
+    const k = back === 0 ? ramp(SQUARE_SCALE) : 0;
+    card.style.clipPath = 'inset(' + k * (h - w) / 2 + 'px 0 round 30px)';
+    card.style.transform = 'translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')';
+    card.style.opacity = alpha;
+    card.style.zIndex = back === 0 ? 3 : 2;
+    const usable = (mode === 'app' && back === 0) || mode === 'switcher';
+    card.style.visibility = alpha > 0.01 ? 'visible' : 'hidden';
+    card.style.pointerEvents = usable ? 'auto' : 'none';
+    card.tabIndex = mode === 'switcher' && Math.abs(back) < 2 ? 0 : -1;
+  });
+  home.inert = mode === 'app';
+  icons.forEach(function (b) { b.disabled = mode !== 'home'; });
+  home.classList.toggle('switching', mode === 'switcher' || Boolean(drag && drag.armed));
+}
+
+function tick(now) {
+  const dt = Math.min((now - last) / 1000, 0.032);
+  last = now;
+  let still = true;
+  if (drag) {
+    // A finger that has nearly stopped, high enough up, asks for the switcher.
+    const armed = drag.dy > SWITCHER_MIN_PX && now - drag.moving >= PAUSE_MS;
+    if (armed !== drag.armed) {
+      drag.armed = armed;
+      status.textContent = armed ? 'Release for the app switcher' : '';
+    }
+    if (reduced.matches) side.x = drag.armed ? 1 : 0;
+    else spring(side, drag.armed ? 1 : 0, dt);
+    still = false;
+  } else {
+    const t = target();
+    still = [spring(s, t.s, dt), spring(tx, t.tx, dt), spring(ty, t.ty, dt), spring(side, t.side, dt)].every(Boolean);
+    if (still && mode === 'app') iconic = false;
+  }
+  render();
+  raf = still ? 0 : requestAnimationFrame(tick);
+}
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+function go(next) {
+  if (next === 'home' && !iconic) { iconic = true; morphFrom = s.x; }
+  if (next === 'switcher') { iconic = false; sortRecent(); }
+  mode = next;
+  status.textContent = next === 'home' ? 'Home screen' : next === 'switcher' ? 'App switcher' : NAMES[current];
+  if (reduced.matches) {
+    const t = target();
+    s.x = t.s; tx.x = t.tx; ty.x = t.ty; side.x = t.side;
+    s.v = tx.v = ty.v = side.v = 0;
+    if (next === 'app') iconic = false;
+    render();
+    return;
+  }
+  render();
+  run();
+}
+
+bar.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag || mode !== 'app') return;
+  bar.setPointerCapture(e.pointerId);
+  sortRecent();
+  iconic = false;
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dy: 0, lx: e.clientX, ly: e.clientY,
+           t: e.timeStamp, vy: 0, moving: performance.now(), armed: false,
+           from: { s: s.x, tx: tx.x, bottom: ty.x + s.x / 2 } };   // carry on from mid-animation
+  s.v = tx.v = ty.v = 0;
+  run();
+});
+bar.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dt = e.timeStamp - drag.t;
+  if (dt > 0) {
+    drag.vy = (drag.ly - e.clientY) / dt;          // upward is positive
+    if (Math.hypot(e.clientX - drag.lx, e.clientY - drag.ly) / dt > PAUSE_PX_PER_MS) drag.moving = performance.now();
+  }
+  drag.lx = e.clientX; drag.ly = e.clientY; drag.t = e.timeStamp;
+  drag.dy = Math.max(0, drag.y0 - e.clientY);
+  // The bottom edge of the card follows the finger 1:1.
+  s.x = Math.max(Math.min(MIN_SCALE, drag.from.s), drag.from.s - drag.dy / H() * SHRINK_PER_SCREEN);
+  tx.x = drag.from.tx + (e.clientX - drag.x0) / W();
+  ty.x = drag.from.bottom - drag.dy / H() - s.x / 2;
+  render();
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  const speed = e.timeStamp - d.t < STALE_MS ? d.vy : 0;
+  if (e.type !== 'pointerup') go('app');
+  else if (d.armed) go('switcher');
+  else if ((speed > FLICK_PX_PER_MS && d.dy > FLICK_MIN_PX) || (d.dy > HOME_PX && speed > -FLICK_PX_PER_MS)) go('home');
+  else go('app');
+}
+bar.addEventListener('pointerup', release);
+bar.addEventListener('pointercancel', release);
+bar.addEventListener('keydown', function (e) {
+  if (e.key === 'ArrowUp') { e.preventDefault(); go('switcher'); }
+});
+bar.addEventListener('click', function (e) { if (e.detail === 0) go('home'); });
+
+function open(i) {
+  if (mode === 'home') {                     // grow out of the tapped icon
+    if (i !== current) {                     // same app: carry on from where it is
+      current = i;
+      const t = target();
+      s.x = t.s; tx.x = t.tx; ty.x = t.ty; side.x = 0;
+      morphFrom = 1;
+    }
+    iconic = true;
+    sortRecent();
+  } else if (i !== current) {                // start where that card sits in the switcher
+    tx.x -= placesLeft(i) * (SWITCHER_SCALE * W() + SWITCHER_GAP_PX) / W();
+    s.x = SWITCHER_SCALE;
+    current = i;
+  }
+  s.v = tx.v = ty.v = 0;
+  go('app');
+}
+icons.forEach(function (icon, i) { icon.addEventListener('click', function () { open(i); }); });
+cards.forEach(function (card, i) { card.addEventListener('click', function () { if (mode === 'switcher') open(i); }); });
+home.addEventListener('click', function (e) { if (mode === 'switcher' && e.target === home) go('home'); });
+window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && mode === 'switcher') go('home'); });
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!-- ponytail: lines are broken by hand in the markup; a real SplitText measures where the browser wraps and splits there, and re-splits on resize -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Split-text reveal</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.btn {
+  min-height: 44px; padding: 0 20px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.btn:active { transform: scale(0.97); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+  .btn:active { transform: none; }
+}
+
+h2 { margin: 0; font-size: 34px; line-height: 1.2; text-align: center; letter-spacing: -0.02em; }
+.mask { display: block; overflow: hidden; padding-bottom: 0.08em; }
+.line { display: block; }
+.play .line { animation: rise var(--rise-ms) cubic-bezier(0.2, 0, 0, 1) both; animation-delay: calc(var(--i) * var(--stagger-ms)); }
+@keyframes rise { from { transform: translateY(110%); } to { transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .play .line { animation: fade var(--fade-ms) linear both; animation-delay: 0ms; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <h2 id="title">
+      <span class="mask"><span class="line" style="--i: 0">Good things</span></span>
+      <span class="mask"><span class="line" style="--i: 1">arrive one</span></span>
+      <span class="mask"><span class="line" style="--i: 2">line at a time.</span></span>
+    </h2>
+    <button class="btn" id="replay" type="button">Replay</button>
+  </div>
+  <p class="hint">The lines rise from behind a mask. Press Replay to see it again.</p>
+</main>
+<script>
+const RISE_MS = 800;
+const STAGGER_MS = 110;
+const FADE_MS = 150;
+
+const title = document.getElementById('title');
+title.style.setProperty('--rise-ms', RISE_MS + 'ms');
+title.style.setProperty('--stagger-ms', STAGGER_MS + 'ms');
+title.style.setProperty('--fade-ms', FADE_MS + 'ms');
+
+function play() {
+  title.classList.remove('play');
+  void title.offsetWidth;  // restart the CSS animation
+  title.classList.add('play');
+}
+
+document.getElementById('replay').addEventListener('click', play);
+play();
+</script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!-- ponytail: covers are gradients with a faded copy as the reflection; the position is driven by script, not by CSS scroll-driven animations, and each cover has its own vanishing point -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D rotating carousel</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --art-a: #f2a65a; --art-b: #c8507a; --art-c: #4db6ac; --art-d: #3f5fa8; --art-e: #9ccc65; --art-f: #7b57c2; }
+.flow {
+  position: relative; z-index: 0; width: 100%; height: 230px; overflow: hidden; cursor: grab;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  border-radius: 12px;
+}
+.flow:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cover { position: absolute; top: 20px; left: 50%; width: 130px; height: 130px; margin-left: -65px; }
+.cover::before, .cover::after { content: ''; position: absolute; inset: 0; border-radius: 8px; background: var(--art); }
+.cover::after {
+  top: calc(100% + 4px); bottom: auto; height: 100%; transform: scaleY(-1); opacity: 0.35;
+  -webkit-mask-image: linear-gradient(to top, var(--text), transparent 55%);
+  mask-image: linear-gradient(to top, var(--text), transparent 55%);
+}
+.title { margin: 0; min-height: 1.5em; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="flow" id="flow" tabindex="0" role="group" aria-roledescription="carousel" aria-label="Albums"></div>
+    <p class="title" id="title" aria-live="polite"></p>
+  </div>
+  <p class="hint">Drag or scroll sideways, click a side cover, or use the arrow keys.</p>
+</main>
+<script>
+const STEP_PX = 90;          // finger travel for one cover
+const CENTER_GAP_PX = 92;
+const SIDE_SPACING_PX = 34;
+const ROTATE_DEG = 62;
+const SIDE_SCALE = 0.82;
+const PERSPECTIVE_PX = 600;
+const PROJECT_S = 0.18;
+const STIFFNESS = 220;
+const DAMPING = 28;
+const TAP_SLOP_PX = 6;
+const VELOCITY_WINDOW_MS = 80;
+const STEP_S = 0.004;
+const WHEEL_IDLE_MS = 120;
+const EDGE_DIVISOR = 3;
+
+const flow = document.getElementById('flow');
+const title = document.getElementById('title');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const ALBUMS = [
+  ['Low Tide', 'radial-gradient(circle at 50% 65%, var(--art-a) 0 28%, transparent 29%), linear-gradient(var(--art-d), var(--art-c))'],
+  ['Paper Sun', 'radial-gradient(circle, var(--art-a) 0 30%, var(--art-b) 31%)'],
+  ['Green Room', 'linear-gradient(135deg, var(--art-e) 50%, var(--art-c) 50%)'],
+  ['Night Bus', 'repeating-linear-gradient(90deg, var(--art-d) 0 14px, var(--art-f) 14px 28px)'],
+  ['Rosewater', 'linear-gradient(200deg, var(--art-b), var(--art-a))'],
+  ['Orbit', 'repeating-radial-gradient(circle at 30% 30%, var(--art-f) 0 10px, var(--art-c) 10px 20px)'],
+  ['Field Notes', 'linear-gradient(160deg, var(--art-a) 40%, var(--art-e) 40% 70%, var(--art-d) 70%)'],
+  ['Static', 'conic-gradient(from 45deg, var(--art-f), var(--art-b), var(--art-d), var(--art-f))'],
+  ['Harbour', 'linear-gradient(var(--art-c) 55%, var(--art-d) 55%)']
+];
+const covers = ALBUMS.map(function (a) {
+  const el = document.createElement('div');
+  el.className = 'cover';
+  el.style.setProperty('--art', a[1]);
+  flow.appendChild(el);
+  return el;
+});
+const END = covers.length - 1;
+
+let pos = 3, vel = 0, target = 3;   // position in covers
+let drag = null;
+let raf = 0, last = 0, wheelTimer = 0;
+
+function limit(i) { return Math.max(0, Math.min(END, i)); }
+
+function render() {
+  covers.forEach(function (el, i) {
+    const d = i - (reduced.matches ? Math.round(pos) : pos);
+    const side = Math.max(-1, Math.min(1, d));
+    const x = side * CENTER_GAP_PX + (d - side) * SIDE_SPACING_PX;
+    const turn = reduced.matches ? 0 : -side * ROTATE_DEG;
+    const scale = 1 - Math.abs(side) * (1 - SIDE_SCALE);
+    el.style.zIndex = 100 - Math.round(Math.abs(d) * 10);
+    el.style.transform = 'translateX(' + x + 'px) perspective(' + PERSPECTIVE_PX + 'px) rotateY(' + turn + 'deg) scale(' + scale + ')';
+  });
+  const name = ALBUMS[limit(Math.round(pos))][0];
+  if (title.textContent !== name) title.textContent = name;
+}
+
+function halt() { cancelAnimationFrame(raf); raf = 0; }
+
+function settle(to) {
+  clearTimeout(wheelTimer);
+  target = limit(to);
+  if (reduced.matches) { halt(); pos = target; vel = 0; render(); return; }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));
+  last = now;
+  const steps = Math.ceil(dt / STEP_S);
+  for (let i = 0; i < steps; i++) {
+    const h = dt / steps;
+    vel += (-STIFFNESS * (pos - target) - DAMPING * vel) * h;
+    pos += vel * h;
+  }
+  const done = Math.abs(pos - target) < 0.002 && Math.abs(vel) < 0.01;
+  if (done) { pos = target; vel = 0; }
+  render();
+  raf = done ? 0 : requestAnimationFrame(tick);
+}
+
+flow.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  flow.setPointerCapture(e.pointerId);
+  halt();                               // grab: keep the current position
+  clearTimeout(wheelTimer);
+  // undo the edge resistance, so grabbing past an end does not jump
+  const from = pos < 0 ? pos * EDGE_DIVISOR : pos > END ? END + (pos - END) * EDGE_DIVISOR : pos;
+  drag = { id: e.pointerId, x: e.clientX, from: from, moved: false, samples: [{ t: e.timeStamp, x: e.clientX }] };
+});
+flow.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x;
+  if (Math.abs(dx) > TAP_SLOP_PX) drag.moved = true;
+  let p = drag.from - dx / STEP_PX;
+  if (p < 0) p /= EDGE_DIVISOR; else if (p > END) p = END + (p - END) / EDGE_DIVISOR;
+  pos = p;
+  drag.samples.push({ t: e.timeStamp, x: e.clientX });
+  if (drag.samples.length > 20) drag.samples.shift();
+  render();
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  vel = 0;
+  if (e.type === 'pointerup' && !d.moved) {   // a click: bring that cover to the centre
+    const hit = covers.indexOf(document.elementFromPoint(e.clientX, e.clientY));
+    settle(hit < 0 ? Math.round(pos) : hit);
+    return;
+  }
+  const recent = d.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) vel = -(b.x - a.x) / (b.t - a.t) * 1000 / STEP_PX;
+  }
+  settle(Math.round(pos + vel * PROJECT_S));
+}
+flow.addEventListener('pointerup', release);
+flow.addEventListener('pointercancel', release);
+
+flow.addEventListener('wheel', function (e) {
+  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) && !e.shiftKey) return;   // leave page scrolling alone
+  e.preventDefault();
+  if (drag) return;
+  halt();
+  vel = 0;
+  pos = limit(pos + (e.deltaX || e.deltaY) / STEP_PX);
+  render();
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(function () { settle(Math.round(pos)); }, WHEEL_IDLE_MS);
+}, { passive: false });
+
+flow.addEventListener('keydown', function (e) {
+  const from = raf ? target : Math.round(pos);
+  const to = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: END }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  if (drag) return;
+  settle(to);
+});
+
+render();
+</script>
+</body>
+</html>

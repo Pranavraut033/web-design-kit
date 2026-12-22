@@ -1,0 +1,109 @@
+<!-- ponytail: a timer stands in for the other person; no real messaging, sound or haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typing indicator</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.chat { width: 100%; height: 232px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+.bubble {
+  align-self: flex-start; max-width: 85%; padding: 8px 14px; border-radius: 18px;
+  background: var(--track); font-size: 15px;
+}
+.bubble.mine { align-self: flex-end; background: var(--accent); color: var(--on-accent); }
+.typing { display: flex; align-items: center; gap: 5px; height: 38.5px; }
+.typing[hidden] { display: none; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pop { animation: pop var(--pop-ms) cubic-bezier(0.2, 0, 0, 1); transform-origin: left bottom; }
+@keyframes pop { from { opacity: 0; transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) {
+  .pop { animation: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="chat">
+      <div class="bubble mine">Are we still on for tonight?</div>
+      <div class="bubble" id="reply" hidden>Yes! See you at seven.</div>
+      <div class="bubble typing" id="typing" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </div>
+  <p class="hint">Watch: the dots bounce, then the message takes their place. It repeats.</p>
+</main>
+<script>
+const CYCLE_MS = 1200;
+const STAGGER_MS = 160;
+const BOUNCE_MS = 500;
+const BOUNCE_PX = 5;
+const REST_OPACITY = 0.45;
+const TYPING_MS = 3600;
+const READ_MS = 2400;
+const POP_MS = 200;
+
+const typing = document.getElementById('typing');
+const reply = document.getElementById('reply');
+const status = document.getElementById('status');
+const dots = Array.from(typing.children);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+document.documentElement.style.setProperty('--pop-ms', POP_MS + 'ms');
+
+let announced = false;  // the loop is spoken once, not every few seconds
+
+function phase(next) {
+  typing.hidden = !next;
+  reply.hidden = next;
+  (next ? typing : reply).classList.add('pop');
+  if (!announced) status.textContent = next ? 'Sam is typing' : 'Sam replied';
+  if (!next) announced = true;
+  setTimeout(function () { phase(!next); }, next ? TYPING_MS : READ_MS);
+}
+
+function frame(now) {
+  dots.forEach(function (dot, i) {
+    const t = ((now - i * STAGGER_MS) % CYCLE_MS + CYCLE_MS) % CYCLE_MS;
+    const lift = reduced.matches || t > BOUNCE_MS ? 0 : Math.sin(Math.PI * t / BOUNCE_MS);
+    dot.style.transform = 'translateY(' + (-lift * BOUNCE_PX) + 'px)';
+    dot.style.opacity = reduced.matches ? 1 : REST_OPACITY + (1 - REST_OPACITY) * lift;
+  });
+  requestAnimationFrame(frame);
+}
+
+phase(true);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

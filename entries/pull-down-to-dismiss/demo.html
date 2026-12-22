@@ -1,0 +1,252 @@
+<!-- ponytail: the frame stands in for a phone screen; no hand-off from a scrolling list to the drag, no system gestures and no haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pull down to dismiss</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 260px; height: 440px; padding: 0;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+  user-select: none; -webkit-user-select: none;
+}
+button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.under { position: absolute; inset: 0; padding: 44px 16px 16px; background: var(--surface); }
+.under h2 { margin: 0 0 12px; font-size: 20px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.thumb { height: 110px; padding: 0; border: 0; border-radius: 12px; }
+.pic {
+  background:
+    radial-gradient(circle at 72% 28%, var(--art-light) 0 9%, transparent 10%),
+    linear-gradient(155deg, transparent 58%, color-mix(in srgb, var(--accent) 55%, var(--text)) 59%),
+    linear-gradient(25deg, color-mix(in srgb, var(--accent) 80%, var(--danger)) 40%, transparent 41%),
+    linear-gradient(180deg, var(--accent), var(--danger));
+}
+.scrim { position: absolute; inset: 0; background: var(--text); opacity: 0; pointer-events: none; }
+@media (prefers-color-scheme: dark) { .scrim { background: var(--bg); } }
+.sheet {
+  position: absolute; left: 0; right: 0; top: 28px; bottom: 0; padding: 0 16px;
+  background: var(--surface); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line);
+  touch-action: none; cursor: grab; visibility: hidden;
+}
+/* Covers the gap that opens at the bottom when the sheet is pulled up. */
+.sheet::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 100%; background: var(--surface); }
+.bar { display: flex; align-items: center; justify-content: space-between; height: 52px; }
+.close { min-width: 44px; height: 44px; border: 0; background: transparent; color: var(--accent); }
+.sheet .pic { height: 220px; border-radius: 12px; }
+.sheet p { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+.under, .sheet { transform-origin: center top; }
+:root { --art-light: var(--on-accent); }
+@media (prefers-color-scheme: dark) { :root { --art-light: var(--text); } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage phone" id="frame">
+    <div class="under" id="under">
+      <h2>Photos</h2>
+      <div class="grid">
+        <button type="button" class="thumb pic" aria-label="Open photo 1"></button>
+        <button type="button" class="thumb pic" aria-label="Open photo 2"></button>
+        <button type="button" class="thumb pic" aria-label="Open photo 3"></button>
+        <button type="button" class="thumb pic" aria-label="Open photo 4"></button>
+      </div>
+    </div>
+    <div class="scrim" id="scrim"></div>
+    <div class="sheet" id="sheet" role="dialog" aria-labelledby="title">
+      <div class="bar"><strong id="title">Evening hills</strong><button type="button" class="close" id="close">Close</button></div>
+      <div class="pic" aria-hidden="true"></div>
+      <p>Pull this card down to put it away.</p>
+    </div>
+  </div>
+  <p class="hint">Open a photo, then drag it down. Let go early and it returns. Escape also closes.</p>
+</main>
+<script>
+const DISMISS_FRACTION = 0.35;
+const FLICK_PX_PER_MS = 0.5;
+const VELOCITY_WINDOW_MS = 80;
+const RUBBER_FACTOR = 0.55;
+const SCRIM_MAX_RATIO = 0.4;
+const UNDER_SCALE_RATIO = 0.93;
+const STIFFNESS = 300;
+const DAMPING = 32;
+const SUBSTEP_MS = 4;
+const MAX_FRAME_MS = 64;
+const SLOP_PX = 4;
+const FADE_MS = 150;
+
+const under = document.getElementById('under');
+const scrim = document.getElementById('scrim');
+const sheet = document.getElementById('sheet');
+const closeBtn = document.getElementById('close');
+const thumbs = Array.from(under.querySelectorAll('button'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let y = 0;          // how far the sheet is pulled down, px
+let v = 0;          // px/s
+let target = 0;
+let open = false;
+let opener = null;
+let drag = null;
+let raf = 0;
+let timer = 0;
+let last = 0;
+
+const travel = function () { return sheet.offsetHeight; };
+
+function render() {
+  const shown = Math.max(0, Math.min(1, 1 - y / travel()));
+  sheet.style.transform = 'translateY(' + y + 'px)';
+  scrim.style.opacity = shown * SCRIM_MAX_RATIO;
+  under.style.transform = reduced.matches ? '' : 'scale(' + (1 - shown * (1 - UNDER_SCALE_RATIO)) + ')';
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+
+function tick(now) {
+  let left = Math.max(0, Math.min(now - last, MAX_FRAME_MS)) / 1000;
+  last = now;
+  while (left > 0) {
+    const dt = Math.min(left, SUBSTEP_MS / 1000);
+    v += (-STIFFNESS * (y - target) - DAMPING * v) * dt;
+    y += v * dt;
+    left -= dt;
+  }
+  const rest = (Math.abs(y - target) < 0.01 && Math.abs(v) < 0.01) || (!open && y >= target);
+  if (rest) { y = target; v = 0; if (!open) sheet.style.visibility = 'hidden'; }
+  render();
+  raf = rest ? 0 : requestAnimationFrame(tick);
+}
+
+function settle(show) {
+  halt();
+  clearTimeout(timer);
+  open = show;
+  target = show ? 0 : travel();
+  under.inert = show;
+  scrim.style.pointerEvents = show ? 'auto' : 'none';
+  sheet.inert = !show;
+  if (show) closeBtn.focus({ preventScroll: true });
+  else if (opener) opener.focus({ preventScroll: true });
+  if (reduced.matches) {
+    // No travel: the sheet fades in or out where it stands.
+    sheet.style.transition = scrim.style.transition = 'opacity ' + FADE_MS + 'ms';
+    v = 0;
+    if (show) {
+      y = 0;
+      sheet.style.visibility = 'visible';
+      render();
+      sheet.style.opacity = 1;
+    } else {
+      sheet.style.opacity = 0;
+      scrim.style.opacity = 0;
+      timer = setTimeout(function () { y = target; sheet.style.visibility = 'hidden'; render(); }, FADE_MS);
+    }
+    return;
+  }
+  sheet.style.opacity = 1;
+  last = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+function show(from) {
+  if (open) return;
+  opener = from;
+  if (sheet.style.visibility !== 'visible') {
+    y = reduced.matches ? 0 : travel();
+    if (reduced.matches) { sheet.style.opacity = 0; }
+    sheet.style.visibility = 'visible';
+    render();
+    void sheet.offsetWidth;
+  }
+  settle(true);
+}
+
+thumbs.forEach(function (b) { b.addEventListener('click', function () { show(b); }); });
+closeBtn.addEventListener('click', function () { v = 0; settle(false); });
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && open) { drag = null; v = 0; settle(false); }
+});
+
+// Inverse of the rubber band, so a grab while pulled up does not jump.
+function raw(offset) {
+  if (offset >= 0) return offset;
+  const size = travel();
+  return -(1 / (1 - Math.min(-offset / size, 0.99)) - 1) * size / RUBBER_FACTOR;
+}
+
+sheet.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag || e.target === closeBtn) return;
+  sheet.setPointerCapture(e.pointerId);
+  halt();                                  // grab: keep the current position
+  v = 0;
+  drag = { id: e.pointerId, startY: e.clientY, from: raw(y), moved: false, samples: [{ t: e.timeStamp, y: e.clientY }] };
+});
+sheet.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+  if (!drag.moved && Math.abs(e.clientY - drag.startY) <= SLOP_PX) return;
+  drag.moved = true;
+  let next = drag.from + e.clientY - drag.startY;
+  if (next < 0) next = -(1 - 1 / (-next * RUBBER_FACTOR / travel() + 1)) * travel();
+  y = next;
+  render();
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const recent = drag.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  let speed = 0;                           // px/ms, positive is downward
+  if (recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) speed = (b.y - a.y) / (b.t - a.t);
+  }
+  const moved = drag.moved;                // a plain tap on the sheet never closes it
+  drag = null;
+  v = moved && y > 0 ? speed * 1000 : 0;
+  const flick = Math.abs(speed) > FLICK_PX_PER_MS;
+  const away = e.type === 'pointerup' && moved && y > 0 && (flick ? speed > 0 : y > travel() * DISMISS_FRACTION);
+  settle(!away);
+}
+sheet.addEventListener('pointerup', release);
+sheet.addEventListener('pointercancel', release);
+sheet.addEventListener('lostpointercapture', release);
+
+sheet.inert = true;
+</script>
+</body>
+</html>

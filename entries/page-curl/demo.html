@@ -1,0 +1,237 @@
+<!-- ponytail: a flat fold with gradient shading, not a true cylinder bend, and the back of the page is plain instead of showing the print through; a drawn map in a phone frame -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page curl</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 252px; height: 422px; isolation: isolate;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--track);
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.under { position: absolute; right: 12px; bottom: 12px; width: 140px; display: flex; flex-direction: column; gap: 6px; }
+.under button {
+  height: 36px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 14px; cursor: pointer;
+}
+.under button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.page {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(28deg, transparent 0 47%, var(--line) 47.5% 50%, transparent 50.5%),
+    linear-gradient(105deg, transparent 0 62%, var(--line) 62.5% 66%, transparent 66.5%),
+    radial-gradient(ellipse 90px 60px at 75% 30%, color-mix(in srgb, var(--accent) 22%, var(--surface)) 98%, transparent),
+    radial-gradient(ellipse 150px 50px at 10% 72%, color-mix(in srgb, var(--accent) 45%, var(--surface)) 98%, transparent),
+    repeating-linear-gradient(0deg, transparent 0 38px, var(--track) 38px 41px),
+    repeating-linear-gradient(90deg, transparent 0 46px, var(--track) 46px 49px),
+    var(--surface);
+}
+.page.satellite {
+  background:
+    radial-gradient(ellipse 90px 60px at 75% 30%, color-mix(in srgb, var(--text) 35%, var(--muted)) 98%, transparent),
+    radial-gradient(ellipse 150px 50px at 10% 72%, color-mix(in srgb, var(--accent) 60%, var(--text)) 98%, transparent),
+    repeating-conic-gradient(var(--muted) 0 25%, var(--track) 0 50%) 0 0 / 28px 22px;
+}
+.page.transit {
+  background:
+    linear-gradient(40deg, transparent 0 44%, var(--danger) 44% 46%, transparent 46%),
+    linear-gradient(130deg, transparent 0 55%, var(--accent) 55% 57%, transparent 57%),
+    linear-gradient(0deg, transparent 0 70%, var(--muted) 70% 71.5%, transparent 71.5%),
+    var(--surface);
+}
+.bar {
+  position: absolute; top: 14px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center;
+  padding-left: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 14px;
+}
+.bar button { min-width: 76px; height: 44px; border: 0; border-radius: 14px; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.curl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.corner { position: absolute; right: 0; bottom: 0; width: 52px; height: 52px; border: 0; background: none; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.bar button:active, .under button:active { opacity: 0.6; }
+.s0 { stop-color: color-mix(in srgb, var(--track) 70%, var(--muted)); }
+.s1 { stop-color: var(--surface); }
+.s2 { stop-color: color-mix(in srgb, var(--track) 85%, var(--line)); }
+.d0 { stop-color: color-mix(in srgb, var(--text) 35%, transparent); }
+.d1 { stop-color: transparent; }
+.phone.fade .page, .phone.fade .curl, .phone.fade .under { animation: fade var(--fade-ms, 150ms) ease-out; }
+@keyframes fade { from { opacity: 0.3; } }@media (prefers-color-scheme: dark) {
+  .d0 { stop-color: color-mix(in srgb, var(--bg) 80%, transparent); }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+      <div class="phone" id="phone">
+        <div class="under" id="under" role="group" aria-label="Map style">
+          <button type="button" aria-pressed="true" data-style="">Standard</button>
+          <button type="button" aria-pressed="false" data-style="satellite">Satellite</button>
+          <button type="button" aria-pressed="false" data-style="transit">Transit</button>
+        </div>
+        <div class="page" id="page">
+          <div class="bar"><span>Old Town</span><button type="button" id="toggle" aria-expanded="false">Options</button></div>
+        </div>
+        <svg class="curl" viewBox="0 0 250 420" aria-hidden="true">
+          <defs>
+            <linearGradient id="paper" gradientUnits="userSpaceOnUse">
+              <stop class="s0" offset="0"/><stop class="s1" offset="0.25"/><stop class="s2" offset="1"/>
+            </linearGradient>
+            <linearGradient id="shadow" gradientUnits="userSpaceOnUse">
+              <stop class="d0" offset="0"/><stop class="d1" offset="1"/>
+            </linearGradient>
+          </defs>
+          <polygon id="cast" fill="url(#shadow)"/>
+          <polygon id="flap" fill="url(#paper)"/>
+        </svg>
+        <button type="button" class="corner" id="corner" aria-label="Curl the page up for map options"></button>
+      </div>
+  </div>
+  <p class="hint">Tap the folded corner or Options to curl the page. Tap the page or Done to lay it back.</p>
+</main>
+<script>
+const CURL_MS = 550;
+const FADE_MS = 150;
+const REST_FOLD_PX = 30;
+const OPEN_X_RATIO = 0.1;
+const OPEN_Y_RATIO = 0.2;
+const ARC_EXPONENT = 1.35;
+const SHADOW_PX = 34;
+
+const phone = document.getElementById('phone');
+const page = document.getElementById('page');
+const under = document.getElementById('under');
+const toggle = document.getElementById('toggle');
+const corner = document.getElementById('corner');
+const flap = document.getElementById('flap');
+const cast = document.getElementById('cast');
+const paper = document.getElementById('paper');
+const shadow = document.getElementById('shadow');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const W = 250, H = 420;       // page size in px, matches the CSS
+let progress = 0;             // 0 = flat with a folded corner, 1 = curled
+let open = false;
+let raf = 0;
+
+phone.style.setProperty('--fade-ms', FADE_MS + 'ms');
+
+// The part of a polygon where side(point) >= 0.
+function clip(points, side) {
+  const out = [];
+  points.forEach(function (a, i) {
+    const b = points[(i + 1) % points.length];
+    const da = side(a), db = side(b);
+    if (da >= 0) out.push(a);
+    if (da * db < 0) {
+      const t = da / (da - db);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  });
+  return out;
+}
+const list = function (points) { return points.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '); };
+
+function set(el, values) { for (const k in values) el.setAttribute(k, values[k]); }
+
+// The page corner has moved to (px, py). The fold is the line halfway between the two.
+function render() {
+  const px = (W - REST_FOLD_PX) + (W * OPEN_X_RATIO - (W - REST_FOLD_PX)) * progress;
+  const py = (H - REST_FOLD_PX) + (H * OPEN_Y_RATIO - (H - REST_FOLD_PX)) * Math.pow(progress, ARC_EXPONENT);
+  const mx = (W + px) / 2, my = (H + py) / 2;
+  const len = Math.hypot(W - px, H - py);
+  const nx = (W - px) / len, ny = (H - py) / len;       // points from the fold to the old corner
+  const side = function (p) { return (p[0] - mx) * nx + (p[1] - my) * ny; };
+  const rect = [[0, 0], [W, 0], [W, H], [0, H]];
+  const gone = clip(rect, side);
+  const kept = clip(rect, function (p) { return -side(p); });
+  const folded = gone.map(function (p) {
+    const d = side(p);
+    return [p[0] - 2 * d * nx, p[1] - 2 * d * ny];
+  });
+  page.style.clipPath = 'polygon(' + kept.map(function (p) { return p[0].toFixed(1) + 'px ' + p[1].toFixed(1) + 'px'; }).join(', ') + ')';
+  flap.setAttribute('points', list(folded));
+  cast.setAttribute('points', list(gone));
+  set(paper, { x1: mx, y1: my, x2: px, y2: py });
+  set(shadow, { x1: mx, y1: my, x2: mx + nx * SHADOW_PX, y2: my + ny * SHADOW_PX });
+}
+
+// Timed from wherever the page is now, so a tap mid-curl turns it round.
+function setOpen(on) {
+  open = on;
+  toggle.textContent = on ? 'Done' : 'Options';
+  toggle.setAttribute('aria-expanded', String(on));
+  under.inert = !on;
+  corner.hidden = on;
+  cancelAnimationFrame(raf);
+  if (reduced.matches) {
+    progress = on ? 1 : 0;
+    render();
+    phone.classList.remove('fade');
+    void phone.offsetWidth;
+    phone.classList.add('fade');
+    return;
+  }
+  const from = progress, to = on ? 1 : 0;
+  const began = performance.now();
+  raf = requestAnimationFrame(function step(now) {
+    const t = Math.max(0, Math.min(1, (now - began) / CURL_MS));
+    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    progress = from + (to - from) * eased;
+    render();
+    if (t < 1) raf = requestAnimationFrame(step);
+  });
+}
+
+corner.addEventListener('click', function () { setOpen(true); toggle.focus({ preventScroll: true }); });
+page.addEventListener('click', function (e) {
+  if (e.target.closest('#toggle')) setOpen(!open);
+  else if (open) setOpen(false);
+});
+under.addEventListener('click', function (e) {
+  const b = e.target.closest('button');
+  if (!b) return;
+  under.querySelectorAll('button').forEach(function (other) {
+    other.setAttribute('aria-pressed', String(other === b));
+  });
+  page.className = 'page ' + b.dataset.style;
+});
+phone.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && open) { setOpen(false); toggle.focus({ preventScroll: true }); }
+});
+
+under.inert = true;
+render();
+</script>
+</body>
+</html>

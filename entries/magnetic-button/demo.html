@@ -1,0 +1,136 @@
+<!-- ponytail: one button and no custom cursor; award sites often morph the cursor and share one loop across many targets -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnetic button</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage.roomy { min-height: 320px; touch-action: manipulation; }
+.magnet {
+  width: 160px; height: 56px; border: 0; border-radius: 28px;
+  background: var(--accent); color: var(--on-accent);
+  font: inherit; font-weight: 500; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.magnet:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.magnet .label { display: inline-block; pointer-events: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage roomy" id="stage">
+    <button class="magnet" id="magnet" type="button"><span class="label" id="label">Get started</span></button>
+  </div>
+  <p class="hint">Move a mouse or pen near the button, then away.</p>
+</main>
+<script>
+const RADIUS_PX = 90;
+const STRENGTH = 0.35;
+const LABEL_STRENGTH = 0.5;
+const STIFFNESS = 150;
+const DAMPING = 15;
+
+const stage = document.getElementById('stage');
+const btn = document.getElementById('magnet');
+const label = document.getElementById('label');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const x = { pos: 0, v: 0, target: 0 };   // pull of the pointer offset, before strength
+const y = { pos: 0, v: 0, target: 0 };
+let raf = 0;
+let last = 0;
+
+// The spring runs on the raw pointer offset, so button and label stay proportional.
+function render() {
+  btn.style.transform = 'translate(' + x.pos * STRENGTH + 'px, ' + y.pos * STRENGTH + 'px)';
+  // The label already rides on the button, so it only adds the difference.
+  const extra = LABEL_STRENGTH - STRENGTH;
+  label.style.transform = 'translate(' + x.pos * extra + 'px, ' + y.pos * extra + 'px)';
+}
+
+function step(axis, dt) {
+  axis.v += (-STIFFNESS * (axis.pos - axis.target) - DAMPING * axis.v) * dt;
+  axis.pos += axis.v * dt;
+  if (Math.abs(axis.pos - axis.target) < 0.01 && Math.abs(axis.v) < 0.01) {
+    axis.pos = axis.target;
+    axis.v = 0;
+    return false;
+  }
+  return true;
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.032));
+  last = now;
+  const movingX = step(x, dt);
+  const movingY = step(y, dt);
+  render();
+  raf = movingX || movingY ? requestAnimationFrame(tick) : 0;
+}
+
+function aim(tx, ty) {
+  x.target = tx;
+  y.target = ty;
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+stage.addEventListener('pointermove', function (e) {
+  if (e.pointerType === 'touch' || reduced.matches) return;
+  // Measure from the rest position, so the movement does not feed back into itself.
+  const rect = btn.getBoundingClientRect();
+  const dx = e.clientX - (rect.left + rect.width / 2 - x.pos * STRENGTH);
+  const dy = e.clientY - (rect.top + rect.height / 2 - y.pos * STRENGTH);
+  if (Math.hypot(dx, dy) <= RADIUS_PX) aim(dx, dy);
+  else aim(0, 0);
+});
+
+function rest() { aim(0, 0); }
+stage.addEventListener('pointerleave', rest);
+stage.addEventListener('pointercancel', rest);
+
+// Keyboard focus means no magnetism.
+btn.addEventListener('focus', function () {
+  if (btn.matches(':focus-visible')) rest();
+});
+
+reduced.addEventListener('change', function () {
+  if (!reduced.matches) return;
+  cancelAnimationFrame(raf);
+  raf = 0;
+  x.pos = x.v = x.target = 0;
+  y.pos = y.v = y.target = 0;
+  render();
+});
+</script>
+</body>
+</html>

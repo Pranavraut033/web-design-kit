@@ -1,0 +1,263 @@
+<!-- ponytail: a browser demo cannot feel a shake, so drag the drawn phone quickly side to side or press Shake; the alert is drawn to look like a system one and there are no haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shake to undo</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { overflow: hidden; }
+.phone {
+  position: relative; overflow: hidden; width: 250px; height: 360px;
+  border: 1px solid var(--line); border-radius: 30px; background: var(--bg);
+  touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+}
+.phone h2 { margin: 28px 18px 8px; font-size: 22px; }
+.list { list-style: none; margin: 0; padding: 0 10px; }
+.item { overflow: hidden; height: 56px; transition: height var(--row-ms, 220ms) ease-out, opacity var(--row-ms, 220ms) ease-out; }
+.item.gone { height: 0; opacity: 0; visibility: hidden; transition: height var(--row-ms, 220ms) ease-out, opacity var(--row-ms, 220ms) ease-out, visibility 0s var(--row-ms, 220ms); }
+.inner {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 50px; padding: 0 4px 0 12px;
+  border-radius: 12px; background: var(--surface); font-size: 14px;
+}
+.del { min-width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--danger); font: inherit; font-size: 13px; cursor: pointer; }
+.shade {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+  opacity: 0; visibility: hidden; transition: opacity var(--out-ms, 150ms), visibility 0s var(--out-ms, 150ms);
+}
+.alert {
+  width: 200px; border-radius: 16px; background: var(--surface); text-align: center; overflow: hidden;
+  transform: scale(var(--from, 1.12)); transition: transform var(--out-ms, 150ms);
+}
+.shade.open { opacity: 1; visibility: visible; transition: opacity var(--in-ms, 220ms), visibility 0s; }
+.shade.open .alert { transform: none; transition: transform var(--in-ms, 220ms) cubic-bezier(0.2, 0, 0, 1); }
+.alert p { margin: 0; padding: 18px 12px; font-weight: 600; }
+.choices { display: flex; border-top: 1px solid var(--line); }
+.choices button { flex: 1; height: 44px; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.choices button + button { border-left: 1px solid var(--line); font-weight: 600; }
+button:active { background: var(--track); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.shake { min-height: 44px; min-width: 120px; border: 0; border-radius: 12px; background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  .shade { background: color-mix(in srgb, var(--bg) 65%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item, .item.gone { transition: none; }
+  .shade.open { transition: opacity var(--out-ms, 150ms), visibility 0s; }
+  .alert { transform: none; transition: none; }
+  .shade.open .alert { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <h2>Inbox</h2>
+      <ul class="list" id="list">
+        <li class="item"><div class="inner"><span>Lena: photos from Sunday</span><button class="del" type="button">Delete</button></div></li>
+        <li class="item"><div class="inner"><span>Library: book is due</span><button class="del" type="button">Delete</button></div></li>
+        <li class="item"><div class="inner"><span>Omar: lunch on Friday?</span><button class="del" type="button">Delete</button></div></li>
+        <li class="item gone"><div class="inner"><span>Gym: new class times</span><button class="del" type="button">Delete</button></div></li>
+      </ul>
+      <div class="shade" id="shade">
+        <div class="alert" role="alertdialog" aria-labelledby="title">
+          <p id="title">Undo Delete</p>
+          <div class="choices">
+            <button type="button" id="cancel">Cancel</button>
+            <button type="button" id="undo">Undo</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button class="shake" id="shake" type="button">Shake</button>
+    <p class="status" id="status" aria-live="polite">1 message deleted</p>
+  </div>
+  <p class="hint">Drag the phone quickly left and right, or press Shake. Delete more to undo them one by one.</p>
+</main>
+<script>
+const SWING_PX = 18;
+const REVERSALS = 3;
+const SHAKE_WINDOW_MS = 800;
+const MAX_DRAG_PX = 26;
+const WOBBLE_MS = 500;
+const WOBBLE_PX = 14;
+const WOBBLE_CYCLES = 3;
+const STIFFNESS = 400;
+const DAMPING = 22;
+const SUBSTEP_MS = 4;
+const ALERT_IN_MS = 220;
+const ALERT_OUT_MS = 150;
+const ALERT_FROM_SCALE = 1.12;
+const ROW_MS = 220;
+
+const phone = document.getElementById('phone');
+const list = document.getElementById('list');
+const shade = document.getElementById('shade');
+const cancel = document.getElementById('cancel');
+const undo = document.getElementById('undo');
+const shake = document.getElementById('shake');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const deleted = [list.querySelector('.gone')];   // deleted rows, newest last
+let drag = null;
+let x = 0, v = 0;
+let raf = 0;
+let wobbling = false;
+let last = 0;
+let open = false;
+
+phone.style.setProperty('--in-ms', ALERT_IN_MS + 'ms');
+phone.style.setProperty('--out-ms', ALERT_OUT_MS + 'ms');
+phone.style.setProperty('--from', ALERT_FROM_SCALE);
+list.style.setProperty('--row-ms', ROW_MS + 'ms');
+
+function render() { phone.style.transform = 'translateX(' + x + 'px)'; }
+function halt() { cancelAnimationFrame(raf); raf = 0; wobbling = false; }
+
+function setOpen(on) {
+  open = on;
+  shade.classList.toggle('open', on);
+  list.inert = on;
+  shake.disabled = on;
+  if (on) undo.focus({ preventScroll: true });
+}
+
+function offer() {
+  if (open) return;
+  if (!deleted.length) { status.textContent = 'Nothing to undo'; return; }
+  setOpen(true);
+}
+
+function settle(now) {
+  let left = Math.min(now - last, 64);
+  last = now;
+  while (left > 0) {
+    const dt = Math.min(left, SUBSTEP_MS) / 1000;
+    v += (-STIFFNESS * x - DAMPING * v) * dt;
+    x += v * dt;
+    left -= SUBSTEP_MS;
+  }
+  const rest = Math.abs(x) < 0.01 && Math.abs(v) < 0.01;
+  if (rest) { x = 0; v = 0; }
+  render();
+  raf = rest ? 0 : requestAnimationFrame(settle);
+}
+
+// The button's stand-in for a shake: a short, decaying side to side wobble.
+function wobble() {
+  if (open || drag || wobbling) return;
+  if (reduced.matches) { offer(); return; }
+  halt();                 // the phone may still be settling after a drag
+  wobbling = true;
+  const from = x;
+  const began = performance.now();
+  raf = requestAnimationFrame(function step(now) {
+    const t = Math.min(1, Math.max(0, (now - began) / WOBBLE_MS));
+    x = (from + Math.sin(t * WOBBLE_CYCLES * 2 * Math.PI) * WOBBLE_PX) * (1 - t);
+    render();
+    if (t < 1) raf = requestAnimationFrame(step);
+    else { halt(); offer(); }
+  });
+}
+
+phone.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag || open || e.target.closest('button')) return;
+  phone.setPointerCapture(e.pointerId);
+  halt();
+  drag = { id: e.pointerId, from: e.clientX - x, turn: e.clientX, dir: 0, turns: [] };
+});
+
+phone.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  x = Math.max(-MAX_DRAG_PX, Math.min(MAX_DRAG_PX, e.clientX - drag.from));
+  render();
+  // turn is the furthest point reached in the current direction; coming back SWING_PX from it is a reversal.
+  const step = e.clientX - drag.turn;
+  if (!drag.dir) {
+    if (Math.abs(step) >= SWING_PX) { drag.dir = Math.sign(step); drag.turn = e.clientX; }
+  } else if (step * drag.dir > 0) {
+    drag.turn = e.clientX;
+  } else if (Math.abs(step) >= SWING_PX) {
+    drag.dir = -drag.dir;
+    drag.turn = e.clientX;
+    drag.turns = drag.turns.filter(function (t) { return e.timeStamp - t <= SHAKE_WINDOW_MS; });
+    drag.turns.push(e.timeStamp);
+    if (drag.turns.length >= REVERSALS) { drag.turns = []; offer(); }
+  }
+});
+
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag = null;
+  if (reduced.matches) { x = 0; render(); return; }
+  v = 0;
+  last = performance.now();
+  raf = requestAnimationFrame(settle);
+}
+phone.addEventListener('pointerup', release);
+phone.addEventListener('pointercancel', release);
+
+list.addEventListener('click', function (e) {
+  const b = e.target.closest('.del');
+  if (!b) return;
+  const item = b.closest('.item');
+  if (item.classList.contains('gone')) return;   // second click while the row closes
+  item.classList.add('gone');
+  deleted.push(item);
+  status.textContent = deleted.length + (deleted.length === 1 ? ' message deleted' : ' messages deleted');
+  shake.focus({ preventScroll: true });
+});
+
+shake.addEventListener('click', wobble);
+cancel.addEventListener('click', function () {
+  setOpen(false);
+  status.textContent = 'Cancelled';
+  shake.focus({ preventScroll: true });
+});
+undo.addEventListener('click', function () {
+  deleted.pop().classList.remove('gone');
+  setOpen(false);
+  status.textContent = 'Delete undone';
+  shake.focus({ preventScroll: true });
+});
+shade.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') { e.preventDefault(); cancel.click(); }
+  else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === undo ? cancel : undo).focus(); }
+});
+</script>
+</body>
+</html>

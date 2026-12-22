@@ -1,0 +1,156 @@
+<!-- ponytail: the goo is an SVG blur and alpha threshold, not a true metaball field -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gooey merge</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.goo { width: 100%; max-width: 290px; height: 320px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.drop { fill: var(--accent); }
+.handle { fill: transparent; cursor: grab; outline: none; }
+.handle:focus-visible { stroke: var(--text); stroke-width: 2; }
+.handle:active { cursor: grabbing; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <svg class="goo" id="svg" viewBox="0 0 290 320">
+      <defs>
+        <filter id="goo" filterUnits="userSpaceOnUse" x="0" y="0" width="290" height="320" color-interpolation-filters="sRGB">
+          <feGaussianBlur id="blur" in="SourceGraphic"/>
+          <feColorMatrix id="matrix" type="matrix"/>
+        </filter>
+      </defs>
+      <g filter="url(#goo)">
+        <circle class="drop" id="d0" r="44"/><circle class="drop" id="d1" r="34"/>
+        <circle class="drop" id="d2" r="27"/><circle class="drop" id="d3" r="38"/>
+      </g>
+      <circle class="handle" id="handle" r="38" tabindex="0" role="button" aria-label="Drop. Move with the arrow keys."/>
+    </svg>
+  </div>
+  <p class="hint">Drag the round drop into the others, or focus it and use the arrow keys.</p>
+</main>
+<script>
+const BLUR_PX = 10;
+const ALPHA_GAIN = 22;
+const ALPHA_CUT = 10;
+const DRIFT_PERIOD_MS = 7000;
+const STIFFNESS = 120;
+const DAMPING = 12;
+const KEY_STEP_PX = 10;
+
+const $ = function (id) { return document.getElementById(id); };
+const svg = $('svg'), handle = $('handle');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+$('blur').setAttribute('stdDeviation', BLUR_PX);
+$('matrix').setAttribute('values', '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ' + ALPHA_GAIN + ' ' + -ALPHA_CUT);
+
+// Drifting drops: centre, reach, speed multiple, phase.
+const paths = [[100, 120, 45, 35, 1, 0], [185, 165, 55, 60, 2, 2], [140, 190, 90, 40, 1, 4]];
+const home = { x: 190, y: 255 };
+const drop = { x: home.x, y: home.y, vx: 0, vy: 0 };
+let drag = null, spring = false, clock = 0, last = performance.now();
+
+function place(el, x, y) { el.setAttribute('cx', x); el.setAttribute('cy', y); }
+
+function render() {
+  paths.forEach(function (p, i) {
+    const a = clock / DRIFT_PERIOD_MS * Math.PI * 2 * p[4] + p[5];
+    place($('d' + i), p[0] + Math.cos(a) * p[2], p[1] + Math.sin(a) * p[3]);
+  });
+  place($('d3'), drop.x, drop.y);
+  place(handle, drop.x, drop.y);
+}
+
+function frame(now) {
+  const real = Math.max(0, now - last);
+  last = now;
+  if (!reduced.matches) clock += real;
+  if (spring && !drag) {
+    for (let left = Math.min(real / 1000, 0.032); left > 0; left -= 0.004) {
+      const h = Math.min(left, 0.004);
+      drop.vx += (-STIFFNESS * (drop.x - home.x) - DAMPING * drop.vx) * h;
+      drop.vy += (-STIFFNESS * (drop.y - home.y) - DAMPING * drop.vy) * h;
+      drop.x += drop.vx * h;
+      drop.y += drop.vy * h;
+    }
+    if (Math.hypot(drop.x - home.x, drop.y - home.y) < 0.01 && Math.hypot(drop.vx, drop.vy) < 0.01) spring = false;
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+
+function local(e) {
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  return { x: p.x, y: p.y };
+}
+function move(x, y) {
+  drop.x = Math.max(40, Math.min(250, x));
+  drop.y = Math.max(40, Math.min(280, y));
+}
+
+handle.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  e.preventDefault();
+  handle.setPointerCapture(e.pointerId);
+  const p = local(e);
+  drag = { id: e.pointerId, dx: p.x - drop.x, dy: p.y - drop.y };
+  spring = false; drop.vx = drop.vy = 0;
+});
+handle.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const p = local(e);
+  move(p.x - drag.dx, p.y - drag.dy);
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag = null;
+  spring = !reduced.matches;
+}
+handle.addEventListener('pointerup', release);
+handle.addEventListener('pointercancel', release);
+
+handle.addEventListener('keydown', function (e) {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!d) return;
+  e.preventDefault();
+  spring = false; drop.vx = drop.vy = 0;
+  move(drop.x + d[0] * KEY_STEP_PX, drop.y + d[1] * KEY_STEP_PX);
+});
+
+render();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

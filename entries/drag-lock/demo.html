@@ -1,0 +1,219 @@
+<!-- ponytail: a browser cannot read the system trackpad gestures; the drag starts with a double tap and hold on a drawn trackpad, and the pointer and desktop are drawn -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag lock</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.desk { position: relative; width: 240px; height: 160px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.thing { position: absolute; left: 0; top: 0; width: 56px; height: 56px; display: flex; align-items: flex-end; justify-content: center; font-size: 11px; border-radius: 10px; border: 2px solid transparent; }
+.thing::before { content: ""; position: absolute; left: 16px; top: 6px; width: 20px; height: 26px; border-radius: 4px; background: var(--surface); border: 2px solid var(--muted); }
+.thing[hidden] { display: none; }
+.thing.held { border-color: var(--accent); background: var(--track); opacity: 0.85; }
+.folder::before { left: 10px; top: 12px; width: 32px; height: 22px; background: var(--accent); border: 0; }
+.folder.over { border-color: var(--accent); background: var(--track); }
+.cursor { position: absolute; left: 0; top: 0; width: 16px; height: 20px; fill: var(--text); stroke: var(--surface); stroke-width: 1.5; pointer-events: none; }
+.pad {
+  position: relative; width: 240px; height: 120px; border: 1px solid var(--line); border-radius: 16px; background: var(--track); cursor: crosshair;
+  display: flex; align-items: flex-end; justify-content: center; padding: 8px; font-size: 12px; color: var(--muted); text-align: center;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.pad.locked { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.pad:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.opt { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.opt input { width: 20px; height: 20px; accent-color: var(--accent); }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="desk" id="desk">
+      <div class="thing folder" id="folder">Folder</div>
+      <div class="thing" id="file">Notes</div>
+      <svg class="cursor" id="cursor" viewBox="0 0 16 20" aria-hidden="true"><path d="M1 1v15l4-3.5 2.5 6 3-1.3-2.5-5.7H14z"/></svg>
+    </div>
+    <div class="pad" id="pad" role="application" tabindex="0" aria-label="Trackpad. Arrow keys move the pointer. Space picks up and drops."><span id="padText">Trackpad</span></div>
+    <label class="opt"><input type="checkbox" id="lock" checked> Drag lock</label>
+    <p class="status" id="status" aria-live="polite">Double tap and hold, then slide</p>
+  </div>
+  <p class="hint">Tap, then press and slide. Lift, slide on, tap to drop. Or use arrow keys and Space.</p>
+</main>
+<script>
+const GAIN = 1.2;
+const TAP_MS = 220;
+const TAP_SLOP_PX = 6;
+const DOUBLE_TAP_MS = 400;
+const KEY_STEP_PX = 12;
+const SINK_MS = 180;
+
+const desk = document.getElementById('desk');
+const pad = document.getElementById('pad');
+const padText = document.getElementById('padText');
+const fileEl = document.getElementById('file');
+const folderEl = document.getElementById('folder');
+const cursorEl = document.getElementById('cursor');
+const lockBox = document.getElementById('lock');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const size = fileEl.offsetWidth;
+const folderPos = { x: desk.clientWidth - size - 10, y: 10 };
+const home = { x: 14, y: desk.clientHeight - size - 10 };
+let file = { x: home.x, y: home.y };
+let cursor = { x: home.x + size / 2, y: home.y + size / 2 };
+let grab = null;          // offset from cursor to the file while it is held
+let touch = null;         // the finger on the trackpad
+let lastTap = -1e9;
+let raf = 0;
+
+function overFolder() {
+  const cx = file.x + size / 2, cy = file.y + size / 2;
+  return cx >= folderPos.x && cx <= folderPos.x + size && cy >= folderPos.y && cy <= folderPos.y + size;
+}
+
+function render() {
+  raf = 0;
+  folderEl.style.transform = 'translate(' + folderPos.x + 'px, ' + folderPos.y + 'px)';
+  folderEl.classList.toggle('over', !!grab && overFolder());
+  fileEl.style.transform = 'translate(' + file.x + 'px, ' + file.y + 'px)';
+  fileEl.classList.toggle('held', !!grab);
+  cursorEl.style.transform = 'translate(' + cursor.x + 'px, ' + cursor.y + 'px)';
+  const locked = !!grab && !touch;
+  pad.classList.toggle('locked', locked);
+  padText.textContent = locked ? 'Still dragging. Tap to drop.' : grab ? 'Dragging' : 'Trackpad';
+}
+
+function draw() {
+  if (!raf) raf = requestAnimationFrame(render);
+}
+
+function move(dx, dy) {
+  cursor.x = Math.max(0, Math.min(desk.clientWidth - 2, cursor.x + dx));
+  cursor.y = Math.max(0, Math.min(desk.clientHeight - 2, cursor.y + dy));
+  if (grab) {
+    file.x = Math.max(0, Math.min(desk.clientWidth - size, cursor.x + grab.x));
+    file.y = Math.max(0, Math.min(desk.clientHeight - size, cursor.y + grab.y));
+  }
+  draw();
+}
+
+function pickUp() {
+  if (fileEl.hidden || fileEl.getAnimations().length) return false;
+  if (cursor.x < file.x || cursor.x > file.x + size || cursor.y < file.y || cursor.y > file.y + size) return false;
+  grab = { x: file.x - cursor.x, y: file.y - cursor.y };
+  status.textContent = 'Picked up';
+  return true;
+}
+
+function drop() {
+  const into = overFolder();
+  grab = null;
+  if (into) {
+    if (reduced.matches) fileEl.hidden = true;
+    else {
+      const at = 'translate(' + file.x + 'px, ' + file.y + 'px)';
+      fileEl.animate([{ transform: at, opacity: 1 }, { transform: 'translate(' + folderPos.x + 'px, ' + folderPos.y + 'px) scale(0.3)', opacity: 0 }], SINK_MS)
+        .onfinish = function () { fileEl.hidden = true; };
+    }
+    status.textContent = 'Dropped into the folder. Tap to reset.';
+  } else {
+    status.textContent = 'Dropped';
+  }
+  draw();
+}
+
+function reset() {
+  fileEl.hidden = false;
+  file = { x: home.x, y: home.y };
+  cursor = { x: home.x + size / 2, y: home.y + size / 2 };
+  status.textContent = 'Double tap and hold, then slide';
+  draw();
+}
+
+pad.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || touch) return;
+  pad.setPointerCapture(e.pointerId);
+  touch = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, at: e.timeStamp, moved: false, fresh: false };
+  // A press that follows a tap closely starts a drag.
+  if (!grab && e.timeStamp - lastTap < DOUBLE_TAP_MS) touch.fresh = pickUp();
+  draw();
+});
+pad.addEventListener('pointermove', function (e) {
+  if (!touch || e.pointerId !== touch.id) return;
+  if (Math.hypot(e.clientX - touch.sx, e.clientY - touch.sy) > TAP_SLOP_PX) touch.moved = true;
+  move((e.clientX - touch.x) * GAIN, (e.clientY - touch.y) * GAIN);
+  touch.x = e.clientX;
+  touch.y = e.clientY;
+});
+
+function release(e) {
+  if (!touch || e.pointerId !== touch.id) return;
+  const t = touch;
+  touch = null;
+  const tap = e.type === 'pointerup' && !t.moved && e.timeStamp - t.at < TAP_MS;
+  if (grab) {
+    if (t.fresh) {
+      // Lifting after the first swipe: with drag lock the file stays held.
+      if (!t.moved || !lockBox.checked) drop();
+      else status.textContent = 'Lifted. The drag carries on.';
+    } else if (tap) {
+      drop();
+    }
+  } else if (tap) {
+    if (fileEl.hidden) reset();
+    else lastTap = e.timeStamp;
+  }
+  draw();
+}
+pad.addEventListener('pointerup', release);
+pad.addEventListener('pointercancel', release);
+
+lockBox.addEventListener('change', function () { if (grab && !lockBox.checked) drop(); });
+
+pad.addEventListener('keydown', function (e) {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (step) { e.preventDefault(); move(step[0] * KEY_STEP_PX, step[1] * KEY_STEP_PX); return; }
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (grab) drop();
+  else if (fileEl.hidden) reset();
+  else pickUp();
+  draw();
+});
+
+render();
+</script>
+</body>
+</html>

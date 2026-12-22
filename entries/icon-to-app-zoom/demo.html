@@ -1,0 +1,224 @@
+<!-- ponytail: the home screen and apps are drawn in the page; the system gesture is faked by tapping or swiping up on the bottom bar, with no app switcher and no live wallpaper blur -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icon-to-app zoom</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 260px; height: 440px;
+  border: 1px solid var(--line); border-radius: 32px; background: var(--bg);
+}
+button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.home { position: absolute; inset: 0; padding: 24px 16px; display: grid; grid-template-columns: repeat(4, 48px); grid-auto-rows: 48px; justify-content: space-between; align-content: start; row-gap: 22px; }
+.icon { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px; color: var(--on-accent); font-weight: 600; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 70%, var(--surface)), var(--c)); }
+.icon:active { filter: brightness(0.8); }
+.icon:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.app { position: absolute; overflow: hidden; background: var(--surface); }
+.app[hidden] { display: none; }
+.face { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-accent); font-weight: 600; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 70%, var(--surface)), var(--c)); }
+.page { position: absolute; top: 0; left: 0; width: 258px; height: 438px; padding: 24px 16px; transform-origin: 0 0; display: flex; flex-direction: column; gap: 12px; }
+.page h2 { margin: 0; font-size: 22px; }
+.page div { flex: none; height: 56px; border-radius: 12px; background: var(--track); }
+.pill { position: absolute; left: 50%; bottom: 0; width: 140px; height: 44px; margin-left: -70px; border: 0; background: none; touch-action: none; }
+.pill::after { content: ""; position: absolute; left: 20px; right: 20px; bottom: 10px; height: 5px; border-radius: 3px; background: var(--text); }
+.pill:active::after { opacity: 0.5; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="home" id="home"></div>
+      <div class="app" id="app" hidden>
+        <div class="page" id="page">
+          <h2 id="title"></h2>
+          <div></div><div></div><div></div>
+        </div>
+        <div class="face" id="face"></div>
+        <button type="button" class="pill" id="pill" aria-label="Go home"></button>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Tap an icon. Tap or swipe up the bottom bar to go back. Escape also works.</p>
+</main>
+<script>
+const STIFFNESS = 320;
+const DAMPING = 32;
+const ICON_RADIUS_PX = 12;
+const SCREEN_RADIUS_PX = 31;
+const FACE_FADE_END = 0.5;
+const HOME_SCALE = 0.94;
+const SWIPE_PX = 24;
+const TAP_SLOP_PX = 10;
+const FADE_MS = 150;
+
+const APPS = [['Mail', 'accent'], ['Music', 'danger'], ['Notes', 'muted'], ['Maps', 'accent'],
+  ['Photos', 'danger'], ['Clock', 'text'], ['Files', 'accent'], ['Health', 'danger']];
+
+const phone = document.getElementById('phone');
+const home = document.getElementById('home');
+const app = document.getElementById('app');
+const page = document.getElementById('page');
+const face = document.getElementById('face');
+const title = document.getElementById('title');
+const pill = document.getElementById('pill');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let source = null;            // the icon the open app came from
+let p = 0, v = 0, target = 0; // 0 is the icon, 1 is full screen
+let raf = 0, last = 0, swipe = null, fade = null, refocus = false;
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function render() {
+  const w = phone.clientWidth, h = phone.clientHeight;
+  const width = lerp(source.offsetWidth, w, p);
+  const height = lerp(source.offsetHeight, h, p);
+  app.style.left = lerp(source.offsetLeft, 0, p) + 'px';
+  app.style.top = lerp(source.offsetTop, 0, p) + 'px';
+  app.style.width = width + 'px';
+  app.style.height = height + 'px';
+  app.style.borderRadius = lerp(ICON_RADIUS_PX, SCREEN_RADIUS_PX, Math.min(1, Math.max(0, p))) + 'px';
+  page.style.transform = 'scale(' + width / w + ', ' + height / h + ')';
+  face.style.opacity = Math.max(0, 1 - p / FACE_FADE_END);
+  // The bar belongs to the full screen; it must not sit across the icon.
+  pill.style.opacity = Math.min(1, Math.max(0, (p - FACE_FADE_END) / (1 - FACE_FADE_END)));
+  home.style.transform = 'scale(' + lerp(1, HOME_SCALE, Math.min(1, Math.max(0, p))) + ')';
+}
+
+function finish() {
+  if (target === 0) {
+    app.hidden = true;
+    source.style.visibility = '';
+    home.style.transform = '';
+    // The icon is hidden while the window flies back, so it takes focus only now.
+    if (refocus) source.focus({ preventScroll: true });
+  }
+}
+
+function tick(now) {
+  let left = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  while (left > 0) {                // sub-steps of 4 ms or less
+    const dt = Math.min(left, 0.004);
+    left -= dt;
+    v += (-STIFFNESS * (p - target) - DAMPING * v) * dt;
+    p += v * dt;
+  }
+  if (Math.abs(p - target) < 0.002 && Math.abs(v) < 0.02) {
+    p = target; v = 0; raf = 0;
+    render();
+    finish();
+    return;
+  }
+  render();
+  raf = requestAnimationFrame(tick);
+}
+
+function go(to) {
+  target = to;
+  home.inert = to === 1;
+  pill.style.pointerEvents = to === 1 ? '' : 'none';   // a tap on the shrinking window catches it
+  if (reduced.matches) {
+    cancelAnimationFrame(raf);
+    raf = 0; v = 0; p = 1;       // stay full size and only fade
+    render();
+    home.style.transform = '';
+    source.style.visibility = '';
+    if (fade) fade.cancel();
+    fade = app.animate([{ opacity: 1 - to }, { opacity: to }], { duration: FADE_MS, fill: 'forwards' });
+    fade.onfinish = function () { if (to === 0) { p = 0; app.hidden = true; finish(); } };
+    return;
+  }
+  if (fade) { fade.cancel(); fade = null; }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function launch(button, name, colour) {
+  if (source && source !== button) { source.style.visibility = ''; p = 0; v = 0; }
+  source = button;
+  app.hidden = false;
+  app.style.setProperty('--c', 'var(--' + colour + ')');
+  face.textContent = name[0];
+  title.textContent = name;
+  if (!reduced.matches) source.style.visibility = 'hidden';
+  render();
+  go(1);
+  pill.focus({ preventScroll: true });
+}
+
+function close() {
+  if (app.hidden || target === 0) return;
+  refocus = [pill, document.body].includes(document.activeElement);   // body: catching the window dropped focus
+  if (!reduced.matches) source.style.visibility = 'hidden';
+  go(0);
+}
+
+APPS.forEach(function (entry) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'icon';
+  b.style.setProperty('--c', 'var(--' + entry[1] + ')');
+  b.textContent = entry[0][0];
+  b.setAttribute('aria-label', entry[0]);
+  b.addEventListener('click', function () { launch(b, entry[0], entry[1]); });
+  home.appendChild(b);
+});
+
+pill.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || swipe) return;
+  swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  pill.setPointerCapture(e.pointerId);
+});
+pill.addEventListener('pointerup', function (e) {
+  if (!swipe || e.pointerId !== swipe.id) return;
+  const up = swipe.y - e.clientY;
+  const moved = Math.hypot(e.clientX - swipe.x, up);
+  swipe = null;
+  if (up > SWIPE_PX || moved <= TAP_SLOP_PX) close();
+});
+pill.addEventListener('pointercancel', function (e) { if (swipe && e.pointerId === swipe.id) swipe = null; });
+// A click with no pointer (detail 0) comes from Enter or Space. Pointers are handled above.
+pill.addEventListener('click', function (e) { if (e.detail === 0) close(); });
+// Tapping the window while it shrinks catches it and opens it again.
+app.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || target !== 0) return;
+  if (!reduced.matches) source.style.visibility = 'hidden';
+  go(1);
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+</script>
+</body>
+</html>

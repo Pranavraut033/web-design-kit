@@ -1,0 +1,158 @@
+<!-- ponytail: no haptics or sound; a native version would add a tick at start and a thud on confirm -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold to confirm</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.hold {
+  position: relative; overflow: hidden; width: 220px; height: 52px;
+  border: 0; border-radius: 12px; background: var(--track); color: var(--text);
+  font: inherit; font-weight: 500; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.hold:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.hold.holding { transform: scale(var(--press-scale, 0.97)); }
+.hold .fill {
+  position: absolute; inset: 0; background: var(--danger);
+  transform-origin: left center; transform: scaleX(0);
+}
+.hold .label { position: relative; }
+.hold.over .label { color: var(--on-accent); }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hold { transition: none; }
+  .hold.holding { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <button class="hold" id="hold" type="button" aria-describedby="status">
+      <span class="fill" id="fill"></span>
+      <span class="label" id="label">Hold to delete</span>
+    </button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Press and hold the button. Let go early to cancel. Space or Enter also works.</p>
+</main>
+<script>
+const HOLD_MS = 1200;
+const DRAIN_MS = 250;
+const DONE_MS = 1400;
+const PRESS_SCALE = 0.97;
+
+const btn = document.getElementById('hold');
+const fill = document.getElementById('fill');
+const label = document.getElementById('label');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+btn.style.setProperty('--press-scale', PRESS_SCALE);
+
+let progress = 0;      // 0..1
+let holding = false;
+let done = false;
+let last = 0;
+let raf = 0;
+
+function render() {
+  fill.style.transform = 'scaleX(' + progress + ')';
+  btn.classList.toggle('over', progress > 0.5);
+  btn.classList.toggle('holding', holding);
+}
+
+function tick(now) {
+  const dt = now - last;  // real time, unclamped: a hold lasts HOLD_MS even when frames drop
+  last = now;
+  if (holding) {
+    progress = Math.min(1, progress + dt / HOLD_MS);
+    if (progress === 1) return confirm();
+  } else {
+    progress = reduced.matches ? 0 : Math.max(0, progress - dt / DRAIN_MS);
+  }
+  render();
+  raf = (holding || progress > 0) ? requestAnimationFrame(tick) : 0;
+}
+
+function start() {
+  if (done || holding) return;
+  holding = true;
+  status.textContent = 'Keep holding…';
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  render();
+}
+
+function stop() {
+  if (!holding) return;
+  holding = false;
+  if (!done) status.textContent = 'Cancelled';
+  render();
+}
+
+function confirm() {
+  holding = false; done = true; raf = 0;
+  label.textContent = 'Deleted';
+  status.textContent = 'Done';
+  render();
+  setTimeout(function () {
+    done = false; progress = 0;
+    label.textContent = 'Hold to delete';
+    status.textContent = '';
+    render();
+  }, DONE_MS);
+}
+
+btn.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0) return;
+  start();
+});
+btn.addEventListener('pointerup', stop);
+btn.addEventListener('pointerleave', stop);
+btn.addEventListener('pointercancel', stop);
+btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+btn.addEventListener('keydown', function (e) {
+  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(); }
+});
+btn.addEventListener('keyup', function (e) {
+  if (e.key === ' ' || e.key === 'Enter') stop();
+});
+btn.addEventListener('blur', stop);
+</script>
+</body>
+</html>

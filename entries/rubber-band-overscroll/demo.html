@@ -1,0 +1,210 @@
+<!-- ponytail: scrolling is scripted (drag, inertia, wheel), a simplification of native scrolling; iOS tunes its bounce differently and the wheel here does not overscroll -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rubber-band overscroll</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.view {
+  width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 12px;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.list { margin: 0; padding: 0; list-style: none; }
+.list li { height: 44px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+
+/* prefers-reduced-motion is handled in the script: a hard stop at both ends. */
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="view" id="view">
+      <ul class="list" id="list"></ul>
+    </div>
+  </div>
+  <p class="hint">Drag down past the top, or fling into either end.</p>
+</main>
+<script>
+const RUBBER_C = 0.55;
+const STIFFNESS = 200;
+const DAMPING = 26;
+const FRICTION = 0.0025;            // per ms
+const VELOCITY_WINDOW_MS = 80;
+const MIN_SPEED_PX_PER_MS = 0.02;
+const MAX_OFFSET_RATIO = 0.9;
+const WHEEL_LINE_PX = 16;
+const VIEW_HEIGHT_PX = 320;
+const ROW_COUNT = 20;
+
+const view = document.getElementById('view');
+const list = document.getElementById('list');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+view.style.height = VIEW_HEIGHT_PX + 'px';
+for (let i = 1; i <= ROW_COUNT; i++) {
+  const row = document.createElement('li');
+  row.textContent = 'Item ' + i;
+  list.appendChild(row);
+}
+
+let pos = 0;           // scroll position in px; outside 0..max it is the raw pull
+let vel = 0;           // px per ms while coasting, px per s while springing
+let offset = 0;        // visible overscroll in px while springing
+let side = 0;          // -1 top edge, 1 bottom edge
+let mode = 'idle';     // idle, drag, coast, spring
+let pointer = null;
+let lastY = 0;
+let samples = [];
+let last = 0;
+let raf = 0;
+
+function maxScroll() { return Math.max(0, list.offsetHeight - view.clientHeight); }
+function clamp(p) { return Math.min(maxScroll(), Math.max(0, p)); }
+
+function rubber(pull) {
+  const size = view.clientHeight;
+  return (1 - 1 / (pull * RUBBER_C / size + 1)) * size;
+}
+
+function unrubber(off) {
+  const size = view.clientHeight;
+  return off * size / (RUBBER_C * (size - off));
+}
+
+function render() {
+  const over = pos - clamp(pos);
+  const shift = -clamp(pos) - Math.sign(over) * rubber(Math.abs(over));
+  list.style.transform = 'translateY(' + shift + 'px)';
+}
+
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.032));
+  last = now;
+  if (mode === 'coast') {
+    const ms = dt * 1000;
+    vel *= Math.exp(-FRICTION * ms);
+    pos += vel * ms;
+    if (pos !== clamp(pos)) {
+      side = Math.sign(pos - clamp(pos));
+      pos = clamp(pos);
+      if (reduced.matches) {
+        mode = 'idle';
+      } else {
+        mode = 'spring';             // the momentum carries past the edge
+        offset = 0;
+        vel = Math.abs(vel) * 1000;
+      }
+    } else if (Math.abs(vel) < MIN_SPEED_PX_PER_MS) {
+      mode = 'idle';
+    }
+  } else if (mode === 'spring') {
+    vel += (-STIFFNESS * offset - DAMPING * vel) * dt;
+    offset = Math.min(offset + vel * dt, view.clientHeight * MAX_OFFSET_RATIO);
+    if (offset < 0 || (offset < 0.01 && Math.abs(vel) < 0.01)) {
+      offset = 0;
+      mode = 'idle';
+    }
+    pos = (side < 0 ? 0 : maxScroll()) + side * unrubber(offset);
+  }
+  render();
+  raf = mode === 'coast' || mode === 'spring' ? requestAnimationFrame(tick) : 0;
+}
+
+// Content speed over the last few samples, px per ms. Zero if the finger paused.
+function speed(now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (a.y - b.y) / (b.t - a.t) : 0;
+}
+
+view.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || pointer !== null) return;
+  pointer = e.pointerId;
+  view.setPointerCapture(pointer);
+  halt();                                  // grab: keep the current offset
+  mode = 'drag';
+  lastY = e.clientY;
+  samples = [{ t: e.timeStamp, y: e.clientY }];
+});
+
+view.addEventListener('pointermove', function (e) {
+  if (e.pointerId !== pointer) return;
+  pos += lastY - e.clientY;
+  lastY = e.clientY;
+  if (reduced.matches) pos = clamp(pos);
+  samples.push({ t: e.timeStamp, y: e.clientY });
+  if (samples.length > 20) samples.shift();
+  render();
+});
+
+function release(e) {
+  if (e.pointerId !== pointer) return;
+  pointer = null;
+  if (e.type === 'pointerup') samples.push({ t: e.timeStamp, y: e.clientY });
+  const over = pos - clamp(pos);
+  if (over !== 0) {
+    side = Math.sign(over);
+    offset = rubber(Math.abs(over));
+    vel = 0;
+    mode = 'spring';
+  } else {
+    vel = speed(e.timeStamp);
+    mode = Math.abs(vel) < MIN_SPEED_PX_PER_MS ? 'idle' : 'coast';
+  }
+  if (mode !== 'idle') run();
+}
+view.addEventListener('pointerup', release);
+view.addEventListener('pointercancel', release);
+
+view.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  if (mode === 'drag' || pos !== clamp(pos)) return;
+  halt();
+  mode = 'idle';
+  const unit = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? view.clientHeight : 1;
+  pos = clamp(pos + e.deltaY * unit);
+  render();
+}, { passive: false });
+</script>
+</body>
+</html>

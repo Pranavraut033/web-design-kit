@@ -1,0 +1,190 @@
+<!-- ponytail: tilt follows a mouse, pen or dragging finger only; no device gyroscope, and the picture is drawn with gradients -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D tilt card</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.wrap {
+  width: 220px; height: 290px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.card {
+  position: relative; width: 100%; height: 100%; border-radius: 16px;
+  border: 1px solid var(--line); transform-style: preserve-3d;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 45%, var(--surface)), var(--track) 70%);
+  --glare-color: color-mix(in srgb, var(--on-accent) 55%, transparent);
+}
+.art {
+  position: absolute; left: 20px; right: 20px; top: 24px; height: 150px; border-radius: 12px;
+  background:
+    radial-gradient(circle at 68% 34%, var(--surface) 0 18px, transparent 19px),
+    linear-gradient(155deg, transparent 56%, color-mix(in srgb, var(--accent) 80%, var(--text)) 57%),
+    linear-gradient(205deg, transparent 62%, var(--accent) 63%),
+    color-mix(in srgb, var(--accent) 25%, var(--surface));
+}
+.title { position: absolute; left: 20px; bottom: 44px; font-size: 20px; font-weight: 600; }
+.sub { position: absolute; left: 20px; bottom: 20px; font-size: 14px; color: var(--muted); }
+/* The card and the raised picture each carry the glare on their own surface, so it never hangs over an edge. */
+.glare, .art::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  opacity: var(--glare, 0);
+  background: radial-gradient(circle var(--glare-r, 200px) at calc(var(--gx, 110px) - var(--ox, 0px)) calc(var(--gy, 145px) - var(--oy, 0px)),
+    var(--glare-color), transparent);
+}
+.art { --ox: 20px; --oy: 24px; }
+@media (prefers-color-scheme: dark) {
+  .card { --glare-color: color-mix(in srgb, var(--text) 25%, transparent); }
+}
+.art { transform: translateZ(var(--depth, 0px)); }
+.title, .sub { transform: translateZ(var(--depth, 0px)); }
+@media (prefers-reduced-motion: reduce) {
+  .glare, .art::after { transition: opacity 150ms; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="wrap" id="wrap">
+      <div class="card" id="card">
+        <div class="glare"></div>
+        <div class="art"></div>
+        <span class="title">North ridge</span>
+        <span class="sub">12 km, 640 m climb</span>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Move the pointer over the card, or drag a finger on it.</p>
+</main>
+<script>
+const MAX_TILT_DEG = 14;
+const HOVER_SCALE = 1.04;
+const DEPTH_PX = 28;
+const PERSPECTIVE_PX = 700;
+const GLARE_OPACITY = 1;
+const GLARE_RADIUS_PX = 200;
+const STIFFNESS = 400;      // 1/s^2
+const DAMPING = 30;         // 1/s
+const STEP_S = 0.004;
+
+const wrap = document.getElementById('wrap');
+const card = document.getElementById('card');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// x and y are the pointer position from -1 to 1; on is 0 (away) to 1 (over).
+const s = { x: 0, y: 0, on: 0 };
+const v = { x: 0, y: 0, on: 0 };
+const target = { x: 0, y: 0, on: 0 };
+let last = 0;
+let raf = 0;
+
+wrap.style.perspective = PERSPECTIVE_PX + 'px';
+card.style.setProperty('--glare-r', GLARE_RADIUS_PX + 'px');
+
+function render() {
+  if (reduced.matches) {
+    card.style.transform = 'none';
+    card.style.setProperty('--depth', '0px');
+  } else {
+    // The side under the pointer sinks away from the viewer.
+    card.style.transform = 'rotateX(' + (-s.y * MAX_TILT_DEG) + 'deg) rotateY(' + (s.x * MAX_TILT_DEG) +
+      'deg) scale(' + (1 + (HOVER_SCALE - 1) * s.on) + ')';
+    card.style.setProperty('--depth', (DEPTH_PX * Math.max(0, s.on)) + 'px');   // below 0 the content would go behind the card
+  }
+  card.style.setProperty('--glare', GLARE_OPACITY * Math.max(0, Math.min(1, s.on)));
+}
+
+function tick(now) {
+  let left = Math.max(0, (now - last) / 1000);
+  last = now;
+  left = Math.min(left, 0.25);       // after a long stall, do not loop for ever
+  while (left > 0) {
+    const dt = Math.min(left, STEP_S);
+    for (const k in s) {
+      v[k] += (-STIFFNESS * (s[k] - target[k]) - DAMPING * v[k]) * dt;
+      s[k] += v[k] * dt;
+    }
+    left -= dt;
+  }
+  let moving = false;
+  for (const k in s) {
+    if (Math.abs(s[k] - target[k]) < 0.001 && Math.abs(v[k]) < 0.01) { s[k] = target[k]; v[k] = 0; }
+    else moving = true;
+  }
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+function run() {
+  if (reduced.matches) {
+    for (const k in s) { s[k] = target[k]; v[k] = 0; }
+    render();
+  } else if (!raf) {
+    last = performance.now();
+    raf = requestAnimationFrame(tick);
+  }
+}
+
+function clamp(n) { return Math.max(-1, Math.min(1, n)); }
+
+// Measured on the wrapper, which never turns, so the hit area stays put.
+function point(e) {
+  if (!e.isPrimary) return;      // a second finger does not take over
+  const r = wrap.getBoundingClientRect();
+  const px = (e.clientX - r.left) / r.width;
+  const py = (e.clientY - r.top) / r.height;
+  target.x = clamp(px * 2 - 1);
+  target.y = clamp(py * 2 - 1);
+  target.on = 1;
+  card.style.setProperty('--gx', (target.x + 1) / 2 * r.width + 'px');
+  card.style.setProperty('--gy', (target.y + 1) / 2 * r.height + 'px');
+  run();
+}
+
+function leave(e) {
+  if (!e.isPrimary) return;
+  target.x = 0; target.y = 0; target.on = 0;
+  run();
+}
+
+wrap.addEventListener('pointerenter', point);
+wrap.addEventListener('pointerdown', point);
+wrap.addEventListener('pointermove', point);
+wrap.addEventListener('pointerleave', leave);
+wrap.addEventListener('pointercancel', leave);
+wrap.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') leave(e); });
+</script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!-- ponytail: two morphs drawn by interpolating SVG points; the system symbol effect also handles slashes, badges and variable layers -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icon morph</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+
+.row { display: flex; gap: 32px; }
+.item { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.icon {
+  width: 80px; height: 80px; padding: 16px; border: 0; border-radius: 20px; background: var(--track); color: var(--text);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.icon:active { transform: scale(var(--press-scale, 0.96)); }
+.icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.icon svg { width: 48px; height: 48px; display: block; }
+@media (prefers-reduced-motion: reduce) { .icon:active { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="row">
+      <div class="item">
+        <button class="icon" id="menu" type="button" aria-label="Menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path/></svg>
+        </button>
+        <span>Menu / close</span>
+      </div>
+      <div class="item">
+        <button class="icon" id="play" type="button" aria-label="Play">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path/></svg>
+        </button>
+        <span>Play / pause</span>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Tap an icon. Tap again to turn it back.</p>
+</main>
+<script>
+const MORPH_MS = 320;
+const FADE_MS = 150;
+const PRESS_SCALE = 0.96;
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Each shape pair has the same number of points, so they can be blended one to one.
+// Menu: three bars (two points each). The middle bar shrinks to nothing as the others cross.
+const MENU = [[4,7, 20,7], [4,12, 20,12], [4,17, 20,17]];
+const CLOSE = [[6,6, 18,18], [12,12, 12,12], [6,18, 18,6]];
+// Play: the triangle cut into a left and right half (four corners each). Pause: two bars.
+const PLAY = [[7,5, 13,8.5, 13,15.5, 7,19], [13,8.5, 19,12, 19,12, 13,15.5]];
+const PAUSE = [[7,5, 10,5, 10,19, 7,19], [14,5, 17,5, 17,19, 14,19]];
+
+function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+function setup(button, from, to, closed, onToggle) {
+  const path = button.querySelector('path');
+  const svg = button.querySelector('svg');
+  button.style.setProperty('--press-scale', PRESS_SCALE);
+  let on = false, p = 0, raf = 0;
+  function render() {
+    path.setAttribute('d', from.map(function (shape, i) {
+      let d = '';
+      for (let k = 0; k < shape.length; k += 2) {
+        const x = shape[k] + (to[i][k] - shape[k]) * p;
+        const y = shape[k + 1] + (to[i][k + 1] - shape[k + 1]) * p;
+        d += (k ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2);
+      }
+      // The collapsed middle bar would leave a dot under the round cap, so drop it.
+      if (from === MENU && i === 1 && p > 0.98) return '';
+      return d + (closed ? 'Z' : '');
+    }).join(''));
+  }
+  button.addEventListener('click', function () {
+    on = !on;
+    onToggle(button, on);
+    cancelAnimationFrame(raf);
+    const start = performance.now(), begin = p, end = on ? 1 : 0;
+    if (reduced.matches) {
+      p = end; render();
+      svg.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS);
+      return;
+    }
+    (function frame() {
+      const t = Math.min(1, (performance.now() - start) / MORPH_MS);
+      p = begin + (end - begin) * ease(t);
+      render();
+      if (t < 1) raf = requestAnimationFrame(frame);
+    })();
+  });
+  render();
+}
+
+setup(document.getElementById('menu'), MENU, CLOSE, false, function (b, on) {
+  b.setAttribute('aria-label', on ? 'Close' : 'Menu');
+});
+setup(document.getElementById('play'), PLAY, PAUSE, true, function (b, on) {
+  b.setAttribute('aria-label', on ? 'Pause' : 'Play');
+});
+</script>
+</body>
+</html>

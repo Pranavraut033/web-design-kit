@@ -1,0 +1,186 @@
+<!-- ponytail: the avatars are drawn faces with made-up names; touch has no hover, so a tap shows and hides the tag -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Name tag on avatar hover</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.group { display: flex; justify-content: center; padding-top: 80px; }
+.person { position: relative; margin-left: -10px; }
+.person:first-child { margin-left: 0; }
+.avatar {
+  display: block; width: 52px; height: 52px; padding: 0; overflow: hidden; cursor: pointer;
+  border: 3px solid var(--surface); border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 45%, var(--surface));
+  -webkit-tap-highlight-color: transparent;
+}
+.avatar svg { display: block; width: 100%; height: 100%; fill: var(--c); }
+.avatar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tag {
+  position: absolute; left: 50%; bottom: calc(100% + 10px); padding: 6px 12px; border-radius: 10px;
+  background: var(--text); color: var(--surface); white-space: nowrap; text-align: center;
+  font-size: 14px; font-weight: 500; line-height: 1.3; pointer-events: none;
+  transform-origin: 50% 100%; opacity: 0; visibility: hidden;
+}
+.tag small { display: block; font-size: 12px; font-weight: 400; opacity: 0.75; }
+.tag::after {
+  content: ""; position: absolute; left: 50%; top: 100%; margin-left: -5px;
+  border: 5px solid transparent; border-top-color: var(--text);
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="group" id="group"></div>
+  </div>
+  <p class="hint">Point at an avatar, or tap it. Tab to it also works.</p>
+</main>
+<script>
+const STIFFNESS = 300;
+const DAMPING = 15;
+const RISE_PX = 18;
+const FROM_SCALE = 0.5;
+const MAX_TILT_DEG = 14;
+const FADE_OUT_MS = 140;
+
+const PEOPLE = [
+  ['Mira Okafor', 'Design', 'var(--accent)'],
+  ['Theo Lindqvist', 'Engineering', 'var(--danger)'],
+  ['Ana Ruiz', 'Research', 'var(--muted)'],
+  ['Sam Ito', 'Product', 'color-mix(in srgb, var(--accent) 50%, var(--danger))']
+];
+
+const group = document.getElementById('group');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let raf = 0;
+let last = 0;
+
+const items = PEOPLE.map(function (p, i) {
+  const box = document.createElement('div');
+  box.className = 'person';
+  box.style.setProperty('--c', p[2]);
+  box.innerHTML =
+    '<span class="tag" role="tooltip" id="tag' + i + '">' + p[0] + '<small>' + p[1] + '</small></span>' +
+    '<button type="button" class="avatar" aria-label="' + p[0] + '" aria-describedby="tag' + i + '">' +
+    '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="19" r="9"/>' +
+    '<path d="M6 48c1-13 9-18 18-18s17 5 18 18z"/></svg></button>';
+  group.appendChild(box);
+  // s: spring position, 0 hidden and 1 shown. o: opacity.
+  return { box: box, tag: box.querySelector('.tag'), btn: box.querySelector('.avatar'),
+    s: 0, v: 0, o: 0, on: false, tilt: 0 };
+});
+
+function render(it) {
+  const scale = FROM_SCALE + (1 - FROM_SCALE) * it.s;
+  const move = reduced.matches ? '' :
+    ' translateY(' + (1 - it.s) * RISE_PX + 'px) rotate(' + it.tilt * it.s + 'deg) scale(' + scale + ')';
+  it.tag.style.transform = 'translateX(-50%)' + move;
+  it.tag.style.opacity = it.o;
+  it.tag.style.visibility = it.o > 0 ? 'visible' : 'hidden';
+}
+
+function tick(now) {
+  const real = Math.max(0, now - last);   // ms
+  last = now;
+  let busy = false;
+  items.forEach(function (it) {
+    if (it.on) {
+      let dt = Math.min(0.032, real / 1000);
+      while (dt > 0) {
+        const h = Math.min(dt, 0.004);
+        dt -= h;
+        it.v += (-STIFFNESS * (it.s - 1) - DAMPING * it.v) * h;
+        it.s += it.v * h;
+      }
+      it.o = 1;
+      if (Math.abs(it.s - 1) < 0.001 && Math.abs(it.v) < 0.01) { it.s = 1; it.v = 0; }
+      else busy = true;
+    } else {
+      it.o = Math.max(0, it.o - real / FADE_OUT_MS);
+      if (it.o === 0) { it.s = 0; it.v = 0; }
+      else busy = true;
+    }
+    render(it);
+  });
+  raf = busy ? requestAnimationFrame(tick) : 0;
+}
+
+function show(it, on) {
+  if (on) items.forEach(function (other) { if (other !== it) other.on = false; });
+  it.on = on;
+  if (reduced.matches) {
+    items.forEach(function (i) { i.s = i.on ? 1 : 0; i.v = 0; i.o = i.s; render(i); });
+    return;
+  }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+items.forEach(function (it) {
+  let pointer = '';
+  it.btn.addEventListener('pointerenter', function (e) {
+    lean(e);
+    if (e.pointerType !== 'touch') show(it, true);
+  });
+  // Tilt follows where the pointer is across the avatar. A held finger can leave it, so clamp.
+  function lean(e) {
+    const r = it.btn.getBoundingClientRect();
+    const side = ((e.clientX - r.left) / r.width - 0.5) * 2;
+    it.tilt = Math.max(-1, Math.min(1, side)) * MAX_TILT_DEG;
+  }
+  it.btn.addEventListener('pointermove', function (e) {
+    lean(e);
+    if (!raf) render(it);
+  });
+  it.btn.addEventListener('pointerleave', function (e) {
+    if (e.pointerType !== 'touch') show(it, false);
+  });
+  it.btn.addEventListener('pointerdown', function (e) { pointer = e.pointerType; });
+  it.btn.addEventListener('click', function () {
+    if (pointer !== 'mouse') show(it, !it.on);
+    pointer = '';
+  });
+  it.btn.addEventListener('focus', function () {
+    if (it.btn.matches(':focus-visible')) { it.tilt = 0; show(it, true); }
+  });
+  it.btn.addEventListener('blur', function () { show(it, false); });
+});
+addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') items.forEach(function (it) { show(it, false); });
+});
+addEventListener('pointerdown', function (e) {
+  items.forEach(function (it) { if (!it.box.contains(e.target)) show(it, false); });
+});
+</script>
+</body>
+</html>

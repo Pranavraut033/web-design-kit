@@ -1,0 +1,277 @@
+<!-- ponytail: the glass is a magnified copy of the track with a rim and highlight; real Liquid Glass bends and reflects light live, there are no haptics and no segmented control -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass thumb while dragging</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { --thumb: var(--surface); --shade: var(--text); }
+@media (prefers-color-scheme: dark) { .stage { --thumb: var(--text); --shade: var(--on-accent); } }
+.ctl {
+  position: relative; height: 44px; cursor: pointer; touch-action: none;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; outline: 0;
+}
+.slider { width: 260px; max-width: 100%; }
+.switch { width: 96px; }
+.track, .lens { position: absolute; border-radius: 999px; overflow: hidden; background: var(--track); }
+.slider .track { left: 0; right: 0; top: 17px; height: 10px; }
+.switch .track { left: 0; right: 0; top: 2px; height: 40px; }
+.fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+.thumb {
+  position: absolute; left: 0; border-radius: 999px; overflow: hidden;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--shade) 30%, transparent);
+}
+.slider .thumb { top: 8px; width: 44px; height: 28px; }
+.switch .thumb { top: 5px; width: 54px; height: 34px; }
+.ctl:focus-visible .thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
+.through, .solid, .rim { position: absolute; inset: 0; border-radius: inherit; }
+.through { background: var(--surface); overflow: hidden; }
+.solid { background: var(--thumb); }
+.rim {
+  border: 1px solid color-mix(in srgb, var(--shade) 25%, transparent);
+  box-shadow: inset 0 2px 3px var(--thumb), inset 0 -3px 6px color-mix(in srgb, var(--thumb) 70%, transparent);
+  background: linear-gradient(color-mix(in srgb, var(--thumb) 40%, transparent), transparent 45%);
+}
+.caption { margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .through, .solid, .rim { transition: opacity var(--fade-ms) linear; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <p class="caption" id="volText">Volume 40%</p>
+    <div class="ctl slider" id="slider" role="slider" tabindex="0" aria-label="Volume"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="40">
+      <span class="track"><span class="fill"></span></span>
+    </div>
+    <p class="caption">Wi-Fi</p>
+    <div class="ctl switch" id="switch" role="switch" tabindex="0" aria-label="Wi-Fi" aria-checked="false">
+      <span class="track"><span class="fill"></span></span>
+    </div>
+  </div>
+  <p class="hint">Drag a thumb slowly, or tap the switch. Arrow keys and Space work too.</p>
+</main>
+<script>
+const LIFT_SCALE = 1.35;
+const LENS_ZOOM = 1.5;
+const SWITCH_LENS_ZOOM = 1.15;
+const FADE_MS = 150;
+const STIFFNESS = 400;
+const DAMPING = 30;
+const GLASS_STIFFNESS = 500;
+const GLASS_DAMPING = 32;
+const STRETCH_PER_PX_S = 0.00012;
+const MAX_STRETCH = 0.18;
+const TAP_SLOP_PX = 4;
+const STRETCH_FOLLOW_PER_S = 25;
+const STILL_MS = 60;
+const SETTLE_PX = 2;
+const STEP_PERCENT = 5;
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+function make(el, isSwitch, start, onValue) {
+  const track = el.querySelector('.track');
+  const thumb = document.createElement('span');
+  thumb.className = 'thumb';
+  thumb.innerHTML = '<span class="through"><span class="lens"><span class="fill"></span></span></span>' +
+    '<span class="solid"></span><span class="rim"></span>';
+  el.appendChild(thumb);
+  el.style.setProperty('--fade-ms', FADE_MS + 'ms');
+  const through = thumb.children[0], solid = thumb.children[1], rim = thumb.children[2];
+  const lens = through.firstChild;
+  const inset = isSwitch ? 3 : 0;            // gap between thumb and control edge at the ends
+
+  function measure() { return Math.max(1, el.offsetWidth - thumb.offsetWidth - inset * 2); }
+  let travel = measure();
+  let value = start;                         // 0..1, where the thumb is heading
+  let x = value * travel, v = 0;             // thumb offset in px and px per s
+  let speed = 0;                             // smoothed |v|, so the stretch never pops
+  let glass = 0, glassV = 0;                 // 0 solid, 1 clear
+  let drag = null, raf = 0, last = 0;
+
+  function render() {
+    const f = Math.max(0, Math.min(1, x / travel));
+    const still = reduced.matches;
+    const lift = still ? 1 : 1 + glass * (LIFT_SCALE - 1);
+    const stretch = still ? 0 : Math.min(MAX_STRETCH, speed * STRETCH_PER_PX_S) * Math.max(0, glass);
+    const left = inset + x;
+    thumb.style.transform = 'translateX(' + left + 'px) scale(' + lift * (1 + stretch) + ',' + lift * (1 - stretch / 2) + ')';
+    const clear = Math.max(0, Math.min(1, glass));
+    solid.style.opacity = 1 - clear;
+    through.style.opacity = clear;
+    rim.style.opacity = clear;
+
+    // Fill: up to the thumb centre on the slider, the whole track fading in on the switch.
+    const width = isSwitch ? track.offsetWidth + 'px' : (left + thumb.offsetWidth / 2) + 'px';
+    [track.firstElementChild, lens.firstElementChild].forEach(function (fill) {
+      fill.style.width = width;
+      fill.style.opacity = isSwitch ? f : 1;
+    });
+    // The copy of the track inside the thumb, lined up with the real one and magnified about the thumb centre.
+    const cx = left + thumb.offsetWidth / 2 - track.offsetLeft;
+    lens.style.width = track.offsetWidth + 'px';
+    lens.style.height = track.offsetHeight + 'px';
+    lens.style.left = (thumb.offsetWidth / 2 - cx) + 'px';
+    lens.style.top = (thumb.offsetHeight - track.offsetHeight) / 2 + 'px';
+    lens.style.transformOrigin = cx + 'px 50%';
+    lens.style.transform = 'scale(' + (still ? 1 : isSwitch ? SWITCH_LENS_ZOOM : LENS_ZOOM) + ')';
+  }
+
+  function tick(now) {
+    let dt = Math.min(Math.max(0, (now - last) / 1000), 0.032);
+    last = now;
+    const target = value * travel;
+    const wantGlass = drag || Math.abs(x - target) > SETTLE_PX ? 1 : 0;
+    if (reduced.matches) {                     // CSS does the short fade
+      glass = wantGlass; glassV = 0; dt = 0;
+      if (!drag) { x = target; v = 0; }
+    }
+    while (dt > 0) {
+      const h = Math.min(dt, 0.004);
+      dt -= h;
+      if (!drag) {
+        v += (-STIFFNESS * (x - target) - DAMPING * v) * h;
+        x += v * h;
+        if (x < 0 || x > travel) { x = Math.max(0, Math.min(travel, x)); v = 0; }   // a flick stops at the end
+      }
+      speed += (Math.abs(v) - speed) * STRETCH_FOLLOW_PER_S * h;
+      glassV += (-GLASS_STIFFNESS * (glass - wantGlass) - GLASS_DAMPING * glassV) * h;
+      glass += glassV * h;
+    }
+    if (drag && now - drag.t > STILL_MS) v = 0;
+    const atRest = !drag && Math.abs(x - target) < 0.01 && Math.abs(v) < 0.01;
+    if (atRest) { x = target; v = 0; }
+    const done = atRest && Math.abs(glass) < 0.001 && Math.abs(glassV) < 0.01;
+    if (done) { glass = 0; glassV = 0; speed = 0; }
+    render();
+    raf = done ? 0 : requestAnimationFrame(tick);
+  }
+
+  function run() {
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  }
+
+  function set(next, jump) {
+    value = Math.max(0, Math.min(1, next));
+    if (jump || reduced.matches) { x = value * travel; v = 0; }
+    onValue(value);
+    run();
+  }
+
+  function fromPointer(e) {
+    return e.clientX - el.getBoundingClientRect().left - inset - thumb.offsetWidth / 2;
+  }
+
+  el.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 || drag) return;
+    el.setPointerCapture(e.pointerId);
+    const onThumb = Math.abs(fromPointer(e) - x) <= thumb.offsetWidth / 2;
+    // Grabbing the thumb takes over from where it is. A press on the slider track moves it there.
+    if (!isSwitch && !onThumb) { x = Math.max(0, Math.min(travel, fromPointer(e))); value = x / travel; onValue(value); }
+    drag = { id: e.pointerId, startX: e.clientX, offset: fromPointer(e) - x, moved: false, t: performance.now() };
+    v = 0;
+    if (reduced.matches) glass = 1;
+    run();
+  });
+  el.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (Math.abs(e.clientX - drag.startX) > TAP_SLOP_PX && !drag.moved) {
+      drag.moved = true;
+      if (isSwitch) drag.offset += Math.sign(e.clientX - drag.startX) * TAP_SLOP_PX;   // no jump by the slop
+    }
+    if (isSwitch && !drag.moved) return;
+    const now = performance.now();
+    const next = Math.max(0, Math.min(travel, fromPointer(e) - drag.offset));
+    v = (next - x) / Math.max(0.008, (now - drag.t) / 1000);
+    drag.t = now;
+    x = next;
+    if (!isSwitch) { value = x / travel; onValue(value); }
+    render();
+  });
+  function release(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const moved = drag.moved;
+    drag = null;
+    if (isSwitch) {
+      if (e.type === 'pointercancel') set(value);
+      else set(moved ? (x > travel / 2 ? 1 : 0) : 1 - value);
+    } else {
+      v = 0;
+      run();
+    }
+  }
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+
+  el.addEventListener('keydown', function (e) {
+    if (isSwitch) {
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) set(1 - value); }
+      return;
+    }
+    const step = STEP_PERCENT / 100;
+    const next = { ArrowRight: value + step, ArrowUp: value + step, ArrowLeft: value - step,
+      ArrowDown: value - step, Home: 0, End: 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    set(next);
+  });
+
+  new ResizeObserver(function () {
+    const next = measure();
+    if (next === travel) return;
+    x *= next / travel;
+    travel = next;
+    render();
+  }).observe(el);
+
+  onValue(value);
+  render();
+}
+
+const slider = document.getElementById('slider');
+const volText = document.getElementById('volText');
+make(slider, false, 0.4, function (value) {
+  const percent = Math.round(value * 100);
+  slider.setAttribute('aria-valuenow', percent);
+  volText.textContent = 'Volume ' + percent + '%';
+});
+const toggle = document.getElementById('switch');
+make(toggle, true, 0, function (value) {
+  toggle.setAttribute('aria-checked', value === 1 ? 'true' : 'false');
+});
+</script>
+</body>
+</html>

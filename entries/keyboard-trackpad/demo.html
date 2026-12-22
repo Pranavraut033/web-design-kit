@@ -1,0 +1,266 @@
+<!-- ponytail: a drawn keyboard and note in a phone frame, not the system keyboard; lowercase letters only, no haptics, and no second-finger tap to start selecting -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space bar trackpad</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  overflow: hidden; width: 272px; border: 1px solid var(--line); border-radius: 30px;
+  background: var(--bg); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.field { position: relative; height: 170px; margin: 18px 6px 6px; touch-action: manipulation; cursor: text; border-radius: 10px; }
+.field:focus-visible { outline: 2px solid var(--accent); }
+.text { position: absolute; left: 12px; top: 10px; width: 236px; font-size: 16px; line-height: 24px; }
+.word { overflow-wrap: anywhere; }
+.space { white-space: pre-wrap; }
+.caret, .float { position: absolute; width: 2px; margin-left: -1px; height: 20px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.float { width: 3px; display: none; box-shadow: 0 4px 8px color-mix(in srgb, var(--text) 35%, transparent); }
+.tracking .caret { background: var(--muted); }
+.tracking .float { display: block; }
+.board { padding: 8px 3px 22px; background: var(--track); touch-action: none; -webkit-tap-highlight-color: transparent; }
+.row { display: flex; justify-content: center; gap: 4px; margin-top: 8px; }
+.row:first-child { margin-top: 0; }
+.key {
+  width: 22px; height: 38px; padding: 0; border: 0; border-radius: 5px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 17px; touch-action: none; cursor: pointer;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 30%, transparent);
+}
+.key span { display: block; pointer-events: none; transition: opacity var(--fade-ms, 150ms); }
+.key.wide { width: 40px; font-size: 13px; }
+.key.spacebar { width: 160px; font-size: 14px; }
+.key.pressed { background: var(--line); }
+.tracking .key span { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .key span { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="field" id="field" tabindex="0" role="textbox" aria-multiline="true" aria-label="Note. Type, or move the caret with arrow keys.">
+        <div class="text" id="text"></div>
+      </div>
+      <div class="board" id="board"></div>
+    </div>
+  </div>
+  <p class="hint">Press and hold the space bar, then drag to move the caret. Release to drop it.</p>
+</main>
+<script>
+const HOLD_MS = 350;
+const DRAG_START_PX = 12;
+const GAIN = 1.4;
+const FADE_MS = 150;
+const LINE_PX = 24;
+const MAX_CHARS = 130;
+
+const phone = document.getElementById('phone');
+const field = document.getElementById('field');
+const text = document.getElementById('text');
+const board = document.getElementById('board');
+
+let value = 'Running ten minutes late. Please start without me and save a seat near the door.';
+let index = 24;
+let chars = [];
+let caret = null, ghost = null;
+let press = null;
+let timer = 0;
+let raf = 0;
+
+phone.style.setProperty('--fade-ms', FADE_MS + 'ms');
+
+function el(tag, cls, content) {
+  const e = document.createElement(tag);
+  e.className = cls;
+  if (content !== undefined) e.textContent = content;
+  return e;
+}
+
+['qwertyuiop', 'asdfghjkl', 'zxcvbnm', ''].forEach(function (letters) {
+  const row = el('div', 'row');
+  function key(label, name, cls) {
+    const b = el('button', 'key ' + cls);
+    b.type = 'button';
+    b.tabIndex = -1;          // like the real keyboard, these are touch targets; type in the note instead
+    b.dataset.key = name;
+    b.setAttribute('aria-label', name === ' ' ? 'space' : name);
+    b.appendChild(el('span', '', label));
+    row.appendChild(b);
+  }
+  Array.from(letters).forEach(function (c) { key(c, c, ''); });
+  if (letters === 'zxcvbnm') key('\u232b', 'Backspace', 'wide');
+  if (!letters) { key(',', ',', 'wide'); key('space', ' ', 'spacebar'); key('.', '.', 'wide'); }
+  board.appendChild(row);
+});
+
+// One span per character, so every caret position can be measured.
+function draw() {
+  text.textContent = '';
+  chars = [];
+  value.split(/( )/).forEach(function (part) {
+    if (part === ' ') { const s = el('span', 'space', ' '); chars.push(s); text.appendChild(s); return; }
+    const word = el('span', 'word');
+    Array.from(part).forEach(function (c) { const s = el('span', '', c); chars.push(s); word.appendChild(s); });
+    text.appendChild(word);
+  });
+  const end = el('span', '', '\u200b');
+  chars.push(end);
+  text.appendChild(end);
+  caret = el('span', 'caret');
+  ghost = el('span', 'float');
+  text.appendChild(caret);
+  text.appendChild(ghost);
+  render();
+}
+
+function stop(i) {
+  const c = chars[i];
+  return { x: c.offsetLeft, y: c.offsetTop + c.offsetHeight / 2 };
+}
+function nearest(x, y) {
+  let best = 0, bestLine = Infinity, bestX = Infinity;
+  chars.forEach(function (c, i) {
+    const p = stop(i);
+    const line = Math.abs(p.y - y), dx = Math.abs(p.x - x);
+    if (line < bestLine - 4 || (line <= bestLine + 4 && dx < bestX)) {
+      best = i; bestLine = Math.min(line, bestLine); bestX = dx;
+    }
+  });
+  return best;
+}
+
+function render() {
+  raf = 0;
+  if (press && press.tracking) {
+    ghost.style.left = press.x + 'px';
+    ghost.style.top = (press.y - 10) + 'px';
+    index = nearest(press.x, press.y);
+  }
+  const p = stop(index);
+  caret.style.left = p.x + 'px';
+  caret.style.top = (p.y - 10) + 'px';
+}
+function schedule() { if (!raf) raf = requestAnimationFrame(render); }
+
+function type(key) {
+  if (key === 'Backspace') {
+    if (!index) return;
+    value = value.slice(0, index - 1) + value.slice(index);
+    index -= 1;
+  } else {
+    if (value.length >= MAX_CHARS) return;
+    value = value.slice(0, index) + key + value.slice(index);
+    index += 1;
+  }
+  draw();
+}
+
+function startTracking() {
+  clearTimeout(timer);
+  const p = stop(index);
+  press.tracking = true;
+  press.x = p.x;
+  press.y = p.y;
+  phone.classList.add('tracking');
+  schedule();
+}
+
+board.addEventListener('pointerdown', function (e) {
+  const key = e.target.closest('.key');
+  if (!key || e.button !== 0 || press) return;
+  e.preventDefault();
+  key.setPointerCapture(e.pointerId);
+  key.classList.add('pressed');
+  press = { id: e.pointerId, key: key, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, tracking: false };
+  if (key.dataset.key === ' ') timer = setTimeout(startTracking, HOLD_MS);
+});
+
+board.addEventListener('pointermove', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (!press.tracking && press.key.dataset.key === ' ' &&
+      Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > DRAG_START_PX) {
+    startTracking();
+    press.key.classList.remove('pressed');
+  }
+  if (press.tracking) {
+    const last = stop(chars.length - 1);
+    press.x = Math.max(0, Math.min(text.clientWidth, press.x + (e.clientX - press.lx) * GAIN));
+    press.y = Math.max(LINE_PX / 2, Math.min(last.y, press.y + (e.clientY - press.ly) * GAIN));
+    schedule();
+  }
+  press.lx = e.clientX;
+  press.ly = e.clientY;
+});
+
+function release(e) {
+  if (!press || e.pointerId !== press.id) return;
+  clearTimeout(timer);
+  const done = press;
+  done.key.classList.remove('pressed');
+  if (done.tracking) index = nearest(done.x, done.y);
+  press = null;
+  phone.classList.remove('tracking');
+  if (!done.tracking && e.type === 'pointerup') type(done.key.dataset.key);
+  else render();
+}
+board.addEventListener('pointerup', release);
+board.addEventListener('pointercancel', release);
+board.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+field.addEventListener('pointerup', function (e) {
+  if (press) return;
+  const r = text.getBoundingClientRect();
+  index = nearest(e.clientX - r.left, e.clientY - r.top);
+  render();
+});
+
+field.addEventListener('keydown', function (e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const p = stop(index);
+  if (e.key === 'ArrowLeft') index = Math.max(0, index - 1);
+  else if (e.key === 'ArrowRight') index = Math.min(chars.length - 1, index + 1);
+  else if (e.key === 'ArrowUp') index = nearest(p.x, p.y - LINE_PX);
+  else if (e.key === 'ArrowDown') index = nearest(p.x, p.y + LINE_PX);
+  else if (e.key === 'Backspace' || e.key.length === 1) type(e.key);
+  else return;
+  e.preventDefault();
+  render();
+});
+
+draw();
+</script>
+</body>
+</html>

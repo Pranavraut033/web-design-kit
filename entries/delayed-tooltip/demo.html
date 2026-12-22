@@ -1,0 +1,169 @@
+<!-- ponytail: tooltips always sit above their button and have no arrow or touch long-press; a platform tooltip also flips and can be hovered itself -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delayed tooltip</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --enter-ms: 150ms; --exit-ms: 100ms; --enter-scale: 0.96; }
+.stage.anchor { position: relative; }
+.toolbar { display: flex; gap: 8px; }
+.tool {
+  display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px;
+  background: var(--track); color: var(--text); cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tool svg {
+  width: 20px; height: 20px; fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.tip {
+  position: absolute; left: 0; top: 0; padding: 4px 10px; border-radius: 8px;
+  background: var(--text); color: var(--bg); font-size: 13px; white-space: nowrap;
+  pointer-events: none; opacity: 0; visibility: hidden; transform: scale(var(--enter-scale));
+  transition: opacity var(--exit-ms) ease-out, transform var(--exit-ms) ease-out,
+    visibility 0s var(--exit-ms);
+}
+.tip.open {
+  opacity: 1; visibility: visible; transform: scale(1);
+  transition: opacity var(--enter-ms) cubic-bezier(0.2, 0, 0, 1),
+    transform var(--enter-ms) cubic-bezier(0.2, 0, 0, 1);
+}
+.tip.instant { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tip, .tip.open { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage anchor" id="stage">
+    <div class="toolbar" id="toolbar" role="group" aria-label="Formatting">
+      <button class="tool" type="button" aria-label="Bold">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/></svg>
+      </button>
+      <button class="tool" type="button" aria-label="Italic">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h7M6 19h7M14 5l-4 14"/></svg>
+      </button>
+      <button class="tool" type="button" aria-label="Underline">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v7a5 5 0 0 0 10 0V4M6 20h12"/></svg>
+      </button>
+      <button class="tool" type="button" aria-label="Insert link">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7H8a5 5 0 0 0 0 10h2M14 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg>
+      </button>
+      <button class="tool" type="button" aria-label="Bulleted list">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
+      </button>
+    </div>
+    <div class="tip" id="tip" role="tooltip"></div>
+  </div>
+  <p class="hint">Rest on an icon, then slide to the next one. Tab also works; Escape hides.</p>
+</main>
+<script>
+const OPEN_DELAY_MS = 500;  // NN/g: wait 0.3 to 0.5 s before revealing
+const SKIP_WINDOW_MS = 400;
+const GAP_PX = 8;
+const EDGE_PX = 8;
+
+const stage = document.getElementById('stage');
+const toolbar = document.getElementById('toolbar');
+const tip = document.getElementById('tip');
+
+let current = null;            // button whose tooltip is open
+let openTimer = 0;
+let closedAt = -Infinity;
+
+function warm() {
+  return current !== null || performance.now() - closedAt < SKIP_WINDOW_MS;
+}
+
+function show(btn) {
+  clearTimeout(openTimer);
+  const instant = warm();
+  if (current) current.removeAttribute('aria-describedby');
+  current = btn;
+  tip.textContent = btn.getAttribute('aria-label');
+
+  // offsetWidth ignores the scale transform, unlike getBoundingClientRect.
+  const centre = btn.offsetLeft + btn.offsetWidth / 2;
+  const max = stage.clientWidth - tip.offsetWidth - EDGE_PX;
+  const left = Math.max(EDGE_PX, Math.min(max, centre - tip.offsetWidth / 2));
+  tip.style.left = left + 'px';
+  tip.style.top = (btn.offsetTop - tip.offsetHeight - GAP_PX) + 'px';
+  tip.style.transformOrigin = (centre - left) + 'px bottom';
+
+  tip.classList.toggle('instant', instant);
+  tip.classList.add('open');
+  btn.setAttribute('aria-describedby', 'tip');
+}
+
+function hide() {
+  clearTimeout(openTimer);
+  if (!current) return;
+  current.removeAttribute('aria-describedby');
+  current = null;
+  closedAt = performance.now();
+  tip.classList.remove('open', 'instant');
+}
+
+toolbar.querySelectorAll('.tool').forEach(function (btn) {
+  btn.addEventListener('pointerenter', function (e) {
+    if (e.pointerType === 'touch') return;
+    clearTimeout(openTimer);
+    if (warm()) show(btn);
+    else openTimer = setTimeout(function () { show(btn); }, OPEN_DELAY_MS);
+  });
+  btn.addEventListener('pointerleave', function (e) {
+    if (e.pointerType === 'touch') return;
+    hide();
+  });
+  // A mouse click also focuses the button, but not visibly.
+  btn.addEventListener('focus', function () {
+    if (btn.matches(':focus-visible')) show(btn);
+  });
+  btn.addEventListener('blur', hide);
+});
+
+toolbar.addEventListener('pointerleave', hide);
+toolbar.addEventListener('pointerdown', hide);
+toolbar.addEventListener('pointercancel', hide);
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') hide();
+});
+window.addEventListener('resize', hide);
+</script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!-- ponytail: uses Material Web (md-switch); it has no drag, so dragging the thumb (which reaches into its shadow root) and the reduced motion override are hand-written; no haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switch with draggable thumb</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root {
+  --md-sys-color-primary: var(--accent); --md-sys-color-on-primary: var(--on-accent);
+  --md-sys-color-secondary: var(--accent);
+  --md-sys-color-surface: var(--surface); --md-sys-color-on-surface: var(--text);
+  --md-sys-color-on-surface-variant: var(--muted); --md-sys-color-outline: var(--line);
+  --md-sys-color-surface-container-highest: var(--track);
+  --md-ref-typeface-plain: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --md-ref-typeface-brand: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+md-switch {
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  --md-switch-handle-color: var(--muted);
+  --md-switch-track-outline-color: var(--muted);
+  --md-switch-hover-track-outline-color: var(--muted);
+  --md-switch-focus-track-outline-color: var(--muted);
+  --md-switch-pressed-track-outline-color: var(--muted);
+  --md-switch-selected-hover-handle-color: var(--on-accent);
+  --md-switch-selected-focus-handle-color: var(--on-accent);
+  --md-switch-selected-pressed-handle-color: var(--on-accent);
+}
+</style>
+<script type="module" src="../../vendor/material-web.js"></script>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <label class="row"><span>Wi-Fi</span><md-switch aria-label="Wi-Fi" selected></md-switch></label>
+    <label class="row"><span>Bluetooth</span><md-switch aria-label="Bluetooth"></md-switch></label>
+  </div>
+  <p class="hint">Tap, or drag the thumb. Space toggles.</p>
+</main>
+<script type="module">
+const TAP_SLOP_PX = 4;
+const FLICK_PX_PER_MS = 0.4;
+const STALE_MS = 80;
+
+const STILL = '@media (prefers-reduced-motion: reduce) { .handle-container, .handle, .icon { transition: none !important; } }';
+// The library grows the ripple even under reduced motion, so swap it for a flat fade inside its shadow root.
+const REDUCED_FADE_MS = 100;
+const FLAT_RIPPLE = '@media (prefers-reduced-motion: reduce) { .surface::after { top: 0 !important; left: 0 !important;' +
+  ' width: 100% !important; height: 100% !important; transform: none !important; transition-duration: ' + REDUCED_FADE_MS + 'ms !important;' +
+  ' background: var(--md-ripple-pressed-color, var(--md-sys-color-on-surface)) !important; } }';
+async function addStyle(el, css) {
+  await el.updateComplete;
+  const style = document.createElement('style');
+  style.textContent = css;
+  el.shadowRoot.append(style);
+}
+
+for (const sw of document.querySelectorAll('md-switch')) {
+  await addStyle(sw, STILL);
+  addStyle(sw.shadowRoot.querySelector('md-ripple'), FLAT_RIPPLE);
+  const box = sw.shadowRoot.querySelector('.handle-container');
+  let drag = null, swallow = false, raf = 0;
+
+  // p: 0 = off, 1 = on. The component places the handle with these two margins.
+  function place(p) {
+    const travel = sw.offsetWidth - sw.offsetHeight;
+    box.style.marginInlineStart = p * travel + 'px';
+    box.style.marginInlineEnd = (1 - p) * travel + 'px';
+  }
+  function settle() {
+    box.style.transition = box.style.marginInlineStart = box.style.marginInlineEnd = '';
+  }
+  sw.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 || drag) return;
+    drag = { id: e.pointerId, x0: e.clientX, p: 0, p0: 0, moved: false, t: e.timeStamp, lx: e.clientX, v: 0 };
+  });
+  sw.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0, travel = sw.offsetWidth - sw.offsetHeight;
+    if (!drag.moved) {
+      if (Math.abs(dx) <= TAP_SLOP_PX) return;
+      // Take over from wherever the handle is now, even mid-slide.
+      const style = getComputedStyle(box);
+      drag.p0 = 0.5 + (parseFloat(style.marginInlineStart) - parseFloat(style.marginInlineEnd)) / 2 / travel;
+      drag.moved = true;
+      drag.x0 += Math.sign(dx) * TAP_SLOP_PX;        // no jump when the drag starts
+      sw.setPointerCapture(e.pointerId);
+      box.style.transition = 'none';
+    }
+    if (e.timeStamp > drag.t) drag.v = (e.clientX - drag.lx) / (e.timeStamp - drag.t);
+    drag.t = e.timeStamp; drag.lx = e.clientX;
+    drag.p = Math.max(0, Math.min(1, drag.p0 + (e.clientX - drag.x0) / travel));
+    if (!raf) raf = requestAnimationFrame(function () { raf = 0; place(drag.p); });
+  });
+  function release(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    if (!d.moved) return;                            // a tap: the component toggles itself
+    cancelAnimationFrame(raf); raf = 0;
+    swallow = true;                                  // the click after a drag must not toggle again
+    setTimeout(function () { swallow = false; });
+    if (e.type === 'pointerup') {
+      const flick = e.timeStamp - d.t < STALE_MS && Math.abs(d.v) > FLICK_PX_PER_MS;
+      const on = flick ? d.v > 0 : d.p > 0.5;
+      sw.selected = on;
+      sw.shadowRoot.querySelector('input').checked = on;   // the component only sets the attribute
+    }
+    sw.updateComplete.then(settle);
+  }
+  sw.addEventListener('pointerup', release);
+  sw.addEventListener('pointercancel', release);
+  sw.addEventListener('click', function (e) {
+    if (!swallow) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+}
+</script>
+</body>
+</html>

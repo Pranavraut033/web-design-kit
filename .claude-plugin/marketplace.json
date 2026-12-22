@@ -1,0 +1,11 @@
+{
+  "name": "ui-interactions",
+  "owner": { "name": "Pranav Raut" },
+  "plugins": [
+    {
+      "name": "ui-interactions",
+      "source": "./",
+      "description": "Pick and build UI interactions by name from a collection of 145 entries, each with numbers and a working demo."
+    }
+  ]
+}

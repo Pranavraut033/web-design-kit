@@ -1,0 +1,173 @@
+<!-- ponytail: a fixed toast height and a fake app window; no swipe to dismiss, and timers are not paused when the tab is hidden -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stacked toasts</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.win { position: relative; overflow: hidden; width: min(100%, 290px); height: 440px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.win button { font: inherit; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.win button:focus-visible, .toast:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.add { display: block; margin: 20px auto; min-height: 44px; padding: 0 20px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 500; }
+.toasts { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 0; margin: 0; padding: 0; list-style: none; }
+.toast { position: absolute; left: 0; right: 0; bottom: 0; height: var(--toast-h); display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 14px var(--shadow); font-size: 14px; transform-origin: center top; transition: transform var(--move-ms) cubic-bezier(0.2, 0, 0, 1), opacity var(--move-ms) ease-out; }
+.toast span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--move-ms); }
+.toast.behind span, .toast.behind button { opacity: 0; }
+.toast button { width: 44px; height: 44px; border-radius: 8px; background: transparent; color: var(--muted); font-size: 18px; }
+:root { --shadow: rgba(0, 0, 0, 0.18); }
+@media (prefers-reduced-motion: reduce) { .toast { transition: opacity 150ms; } .toast span { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="win" id="win">
+      <button class="add" id="add" type="button">Show a toast</button>
+      <ol class="toasts" id="toasts" aria-live="polite" aria-label="Notifications"></ol>
+    </div>
+  </div>
+  <p class="hint">Point at the pile, tap it or Tab into it to spread it out. Timers wait while it is open.</p>
+</main>
+<script>
+const TOAST_MS = 5000;
+const MOVE_MS = 350;
+const TOAST_HEIGHT_PX = 56;
+const PEEK_PX = 10;
+const SCALE_STEP_RATIO = 0.05;
+const GAP_PX = 8;
+const VISIBLE_COUNT = 3;
+const MAX_TOASTS = 5;
+const SEED_MS = 250;
+
+const win = document.getElementById('win');
+const add = document.getElementById('add');
+const box = document.getElementById('toasts');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const messages = ['File uploaded', 'Message sent', 'Settings saved', 'Link copied', 'Backup finished', 'Invite accepted'];
+
+win.style.setProperty('--toast-h', TOAST_HEIGHT_PX + 'px');
+win.style.setProperty('--move-ms', MOVE_MS + 'ms');
+
+let toasts = [];          // newest first
+let count = 0;
+let hovered = false, focused = false, tapped = false, spread = false;
+
+function layout() {
+  // The list covers its gaps while spread, so the pointer does not leave it between toasts or after a dismiss.
+  box.style.height = (spread ? toasts.length * (TOAST_HEIGHT_PX + GAP_PX) - GAP_PX : 0) + 'px';
+  toasts.forEach(function (t, i) {
+    const y = spread ? -i * (TOAST_HEIGHT_PX + GAP_PX) : -i * PEEK_PX;
+    const scale = spread ? 1 : 1 - i * SCALE_STEP_RATIO;
+    const shown = spread || i < VISIBLE_COUNT;
+    t.el.style.zIndex = MAX_TOASTS - i;
+    t.el.style.opacity = shown ? 1 : 0;
+    t.el.style.pointerEvents = shown ? 'auto' : 'none';
+    t.el.style.transform = 'translateY(' + y + 'px) scale(' + scale + ')';
+    t.el.classList.toggle('behind', !spread && i > 0);
+  });
+}
+
+function arm(t) {
+  t.since = performance.now();
+  t.timer = setTimeout(function () { remove(t); }, t.left);
+}
+
+function disarm(t) {
+  if (!t.timer) return;
+  clearTimeout(t.timer);
+  t.timer = 0;
+  t.left = Math.max(0, t.left - (performance.now() - t.since));
+}
+
+function update() {
+  const next = (hovered || focused || tapped) && toasts.length > 0;
+  if (next !== spread) {
+    spread = next;
+    toasts.forEach(spread ? disarm : arm);
+  }
+  layout();
+}
+
+function remove(t) {
+  if (t.gone) return;
+  t.gone = true;
+  disarm(t);
+  toasts = toasts.filter(function (o) { return o !== t; });
+  const hadFocus = t.el.contains(document.activeElement);
+  t.el.style.opacity = 0;
+  t.el.style.pointerEvents = 'none';
+  if (!reduced.matches) t.el.style.transform += ' translateX(40px)';
+  setTimeout(function () { t.el.remove(); }, MOVE_MS);
+  if (hadFocus) (toasts[0] ? toasts[0].el.querySelector('button') : add).focus();
+  if (!toasts.length) { hovered = false; tapped = false; }
+  update();
+}
+
+function push() {
+  const el = document.createElement('li');
+  el.className = 'toast';
+  const text = document.createElement('span');
+  text.textContent = messages[count++ % messages.length];
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Dismiss ' + text.textContent);
+  close.textContent = '\u00d7';
+  el.append(text, close);
+  const t = { el: el, left: TOAST_MS, since: 0, timer: 0, gone: false };
+  close.addEventListener('click', function () { remove(t); });
+  el.style.opacity = 0;
+  if (!reduced.matches) el.style.transform = 'translateY(100%)';
+  box.prepend(el);
+  el.getBoundingClientRect();     // commit the start position so the entry animates
+  toasts.unshift(t);
+  if (!spread) arm(t);
+  while (toasts.length > MAX_TOASTS) remove(toasts[toasts.length - 1]);
+  update();
+}
+
+add.addEventListener('click', push);
+box.addEventListener('pointerover', function (e) { if (e.pointerType === 'mouse') { hovered = true; update(); } });
+box.addEventListener('pointerout', function (e) {
+  if (e.pointerType !== 'mouse' || box.contains(e.relatedTarget)) return;
+  hovered = false; update();
+});
+box.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') { tapped = true; update(); } });
+document.addEventListener('pointerdown', function (e) { if (!box.contains(e.target)) { tapped = false; update(); } });
+box.addEventListener('focusin', function (e) { if (e.target.matches(':focus-visible')) { focused = true; update(); } });
+box.addEventListener('focusout', function (e) { if (!box.contains(e.relatedTarget)) { focused = false; update(); } });
+box.addEventListener('keydown', function (e) { if (e.key === 'Escape') { tapped = false; add.focus(); } });
+
+[0, 1, 2].forEach(function (i) { setTimeout(push, i * SEED_MS); });
+</script>
+</body>
+</html>

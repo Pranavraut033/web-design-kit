@@ -1,0 +1,289 @@
+<!-- ponytail: drawn inside a small phone frame; no haptic tick, no real background blur of the whole system, tapping the preview shows a status line instead of opening the photo full screen, and the menu has one level -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Context menu with preview</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 240px; height: 440px;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 20px 14px; }
+.tile {
+  height: 112px; padding: 0; border: 0; border-radius: 14px; cursor: pointer;
+  touch-action: none; -webkit-tap-highlight-color: transparent;
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+.tile:focus-visible, .menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tile.pressing { transform: scale(var(--press-scale)); transition-duration: var(--hold-ms); }
+.tile.lifted { visibility: hidden; }
+.p1 { background: linear-gradient(160deg, var(--accent), var(--track)); }
+.p2 { background: radial-gradient(circle at 30% 30%, var(--danger), var(--accent)); }
+.p3 { background: linear-gradient(20deg, var(--danger), var(--track)); }
+.p4 { background: radial-gradient(circle at 70% 75%, var(--track), var(--accent)); }
+.p5 { background: linear-gradient(200deg, var(--muted), var(--track)); }
+.p6 { background: linear-gradient(130deg, var(--accent), var(--danger)); }
+.shade {
+  position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 55%, transparent);
+  -webkit-backdrop-filter: blur(8px) brightness(0.8); backdrop-filter: blur(8px) brightness(0.8);
+  opacity: 0; pointer-events: none; transition: opacity var(--open-ms) ease-out;
+}
+.preview {
+  position: absolute; border-radius: 14px; pointer-events: none; visibility: hidden;
+  box-shadow: 0 0 0 var(--shadow);
+  transition: left var(--open-ms) var(--ease), top var(--open-ms) var(--ease),
+    width var(--open-ms) var(--ease), height var(--open-ms) var(--ease),
+    box-shadow var(--open-ms) ease-out, opacity var(--open-ms) ease-out;
+}
+.menu {
+  position: absolute; overflow: hidden;
+  background: var(--surface); border-radius: 14px; box-shadow: 0 8px 24px var(--shadow);
+  opacity: 0; visibility: hidden; transform: scale(0.6); transform-origin: top center;
+  transition: transform var(--open-ms) var(--ease), opacity var(--open-ms) ease-out,
+    visibility 0s var(--open-ms);
+}
+.menu button {
+  display: block; width: 100%; min-height: 44px; padding: 0 14px; text-align: left;
+  border: 0; border-top: 1px solid var(--line); background: none; color: var(--text);
+  font: inherit; font-size: 15px; cursor: pointer; touch-action: none;
+}
+.menu button:first-child { border-top: 0; }
+.menu button.over, .menu button:hover { background: var(--track); }
+.menu button.destructive { color: var(--danger); }
+.open .shade { opacity: 1; pointer-events: auto; }
+.open .preview { pointer-events: auto; cursor: pointer; }
+.open .menu { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+:root { --shadow: rgb(0 0 0 / 0.3); --ease: cubic-bezier(0.34, 1.3, 0.64, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .tile, .tile.pressing { transform: none; transition: none; }
+  .preview { transition: opacity var(--reduced-fade-ms); }
+  .menu { transform: none; transition: opacity var(--reduced-fade-ms), visibility 0s var(--reduced-fade-ms); }
+  .shade { transition: opacity var(--reduced-fade-ms); }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="grid" id="grid">
+        <button class="tile p1" type="button" aria-haspopup="menu" aria-label="Photo 1"></button>
+        <button class="tile p2" type="button" aria-haspopup="menu" aria-label="Photo 2"></button>
+        <button class="tile p3" type="button" aria-haspopup="menu" aria-label="Photo 3"></button>
+        <button class="tile p4" type="button" aria-haspopup="menu" aria-label="Photo 4"></button>
+        <button class="tile p5" type="button" aria-haspopup="menu" aria-label="Photo 5"></button>
+        <button class="tile p6" type="button" aria-haspopup="menu" aria-label="Photo 6"></button>
+      </div>
+      <div class="shade" id="shade"></div>
+      <div class="preview" id="preview"></div>
+      <div class="menu" id="menu" role="menu">
+        <button type="button" role="menuitem">Copy</button>
+        <button type="button" role="menuitem">Share</button>
+        <button type="button" role="menuitem">Favourite</button>
+        <button type="button" role="menuitem" class="destructive">Delete</button>
+      </div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Touch and hold a photo. Slide to an action and let go, or tap one. Shift+F10 or right-click also opens it.</p>
+</main>
+<script>
+const HOLD_MS = 500;
+const OPEN_MS = 280;
+const SLOP_PX = 10;
+const PRESS_SCALE = 0.95;
+const PREVIEW_LEFT_PX = 30;
+const PREVIEW_TOP_PX = 24;
+const PREVIEW_WIDTH_PX = 180;
+const PREVIEW_HEIGHT_PX = 196;
+const MENU_GAP_PX = 12;
+const REDUCED_FADE_MS = 150;
+
+const phone = document.getElementById('phone');
+const preview = document.getElementById('preview');
+const shade = document.getElementById('shade');
+const menu = document.getElementById('menu');
+const status = document.getElementById('status');
+const tiles = Array.from(document.querySelectorAll('.tile'));
+const items = Array.from(menu.children);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+phone.style.setProperty('--hold-ms', HOLD_MS + 'ms');
+phone.style.setProperty('--open-ms', OPEN_MS + 'ms');
+phone.style.setProperty('--press-scale', PRESS_SCALE);
+phone.style.setProperty('--reduced-fade-ms', REDUCED_FADE_MS + 'ms');
+menu.style.left = PREVIEW_LEFT_PX + 'px';
+menu.style.top = PREVIEW_TOP_PX + PREVIEW_HEIGHT_PX + MENU_GAP_PX + 'px';
+menu.style.width = PREVIEW_WIDTH_PX + 'px';
+
+let press = null;      // { id, tile, x, y, timer, opened, slid }
+let openTile = null;
+let closeTimer = 0;
+let swallowClick = false;
+
+function place(left, top, width, height) {
+  preview.style.left = left + 'px';
+  preview.style.top = top + 'px';
+  preview.style.width = width + 'px';
+  preview.style.height = height + 'px';
+}
+
+function open(tile) {
+  clearTimeout(closeTimer);
+  tiles.forEach(function (t) { t.classList.remove('lifted'); });   // also one still flying back
+  openTile = tile;
+  const from = tile.classList.contains('pressing') ? PRESS_SCALE : 1;   // start at the size on screen
+  tile.classList.remove('pressing');
+  preview.className = 'preview ' + tile.classList[1];
+  preview.style.transition = 'none';
+  if (reduced.matches) {
+    place(PREVIEW_LEFT_PX, PREVIEW_TOP_PX, PREVIEW_WIDTH_PX, PREVIEW_HEIGHT_PX);
+    preview.style.opacity = 0;
+  } else {
+    const w = tile.offsetWidth * from, h = tile.offsetHeight * from;
+    place(tile.offsetLeft + (tile.offsetWidth - w) / 2, tile.offsetTop + (tile.offsetHeight - h) / 2, w, h);
+  }
+  preview.style.visibility = 'visible';
+  preview.offsetWidth;                 // apply the start position before animating
+  preview.style.transition = '';
+  place(PREVIEW_LEFT_PX, PREVIEW_TOP_PX, PREVIEW_WIDTH_PX, PREVIEW_HEIGHT_PX);
+  preview.style.opacity = 1;
+  preview.style.boxShadow = '0 12px 32px var(--shadow)';
+  tile.classList.add('lifted');
+  phone.classList.add('open');
+  status.textContent = '';
+}
+
+function close(message) {
+  if (!openTile) return;
+  const tile = openTile;
+  openTile = null;
+  phone.classList.remove('open');
+  items.forEach(function (b) { b.classList.remove('over'); });
+  if (reduced.matches) preview.style.opacity = 0;
+  else place(tile.offsetLeft, tile.offsetTop, tile.offsetWidth, tile.offsetHeight);
+  preview.style.boxShadow = '';
+  closeTimer = setTimeout(function () {
+    preview.style.visibility = 'hidden';
+    tile.classList.remove('lifted');
+    if (document.activeElement === document.body || menu.contains(document.activeElement)) tile.focus({ preventScroll: true });
+  }, reduced.matches ? REDUCED_FADE_MS : OPEN_MS);
+  status.textContent = message || '';
+}
+
+function itemAt(e) {
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  return items.indexOf(hit) >= 0 ? hit : null;
+}
+
+function cancelPress() {
+  if (!press) return;
+  clearTimeout(press.timer);
+  press.tile.classList.remove('pressing');
+  items.forEach(function (b) { b.classList.remove('over'); });
+  press = null;
+}
+
+tiles.forEach(function (tile) {
+  tile.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0 || e.ctrlKey || press || openTile) return;
+    swallowClick = false;
+    tile.setPointerCapture(e.pointerId);
+    tile.classList.add('pressing');
+    press = { id: e.pointerId, tile: tile, x: e.clientX, y: e.clientY, opened: false, slid: false };
+    press.timer = setTimeout(function () {
+      press.opened = true;
+      swallowClick = true;
+      open(tile);
+    }, HOLD_MS);
+  });
+  tile.addEventListener('pointermove', function (e) {
+    if (!press || e.pointerId !== press.id) return;
+    const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLOP_PX;
+    if (!press.opened) {
+      if (moved) { cancelPress(); swallowClick = true; }
+      return;
+    }
+    if (moved) press.slid = true;      // the menu can appear under a still finger; that is not a choice
+    const over = press.slid ? itemAt(e) : null;
+    items.forEach(function (b) { b.classList.toggle('over', b === over); });
+  });
+  tile.addEventListener('pointerup', function (e) {
+    if (!press || e.pointerId !== press.id) return;
+    const over = press.opened && press.slid ? itemAt(e) : null;
+    cancelPress();
+    if (over) close(over.textContent + ' chosen');
+  });
+  tile.addEventListener('pointercancel', function (e) { if (press && e.pointerId === press.id) cancelPress(); });
+  tile.addEventListener('click', function () {
+    if (swallowClick) { swallowClick = false; return; }
+    status.textContent = tile.getAttribute('aria-label') + ' opened';
+  });
+  tile.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    if (press) return;                 // touch long-press: the hold timer handles it
+    open(tile);
+    items[0].focus({ preventScroll: true });
+  });
+  tile.addEventListener('keydown', function (e) {
+    swallowClick = false;
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      e.preventDefault();
+      open(tile);
+      requestAnimationFrame(function () { items[0].focus({ preventScroll: true }); });
+    }
+  });
+});
+
+items.forEach(function (b) {
+  b.addEventListener('click', function () { close(b.textContent + ' chosen'); });
+});
+preview.addEventListener('click', function () { if (openTile) close(openTile.getAttribute('aria-label') + ' opened'); });
+shade.addEventListener('click', function () { close(); });
+document.addEventListener('keydown', function (e) {
+  if (!openTile) return;
+  if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const at = items.indexOf(document.activeElement);
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    const next = at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length;
+    items[next].focus({ preventScroll: true });
+  }
+});
+</script>
+</body>
+</html>

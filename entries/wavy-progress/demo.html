@@ -1,0 +1,112 @@
+<!-- ponytail: an SVG path drawn by hand, not the Material component; progress is a fixed loop, not a real task -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavy progress bar</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.wave { width: 100%; max-width: 280px; height: 24px; overflow: visible; }
+.wave path { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.active { stroke: var(--accent); }
+.rest { stroke: var(--track); }
+.stop { fill: var(--accent); }
+.status { margin: 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* prefers-reduced-motion is handled in the script: the line stays flat and still. */
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <svg class="wave" id="wave" viewBox="0 0 280 24" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100">
+      <path class="rest" id="rest"/>
+      <path class="active" id="active"/>
+      <circle class="stop" cx="278" cy="12" r="2"/>
+    </svg>
+    <p class="status" id="status"></p>
+  </div>
+  <p class="hint">Nothing to press. The wave travels while the bar fills.</p>
+</main>
+<script>
+const FILL_MS = 7000;
+const HOLD_FULL_MS = 1200;
+const AMPLITUDE_PX = 3.5;
+const WAVELENGTH_PX = 32;
+const WAVE_PX_PER_S = 32;
+const GAP_PX = 8;
+const RAMP_RATIO = 0.1;   // share of progress over which the wave grows or flattens
+const WIDTH_PX = 280;
+const MID_PX = 12;
+const CAP_PX = 2;
+
+const wave = document.getElementById('wave');
+const active = document.getElementById('active');
+const rest = document.getElementById('rest');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const start = performance.now();
+let shown = -1;
+
+function clamp(n) { return Math.max(0, Math.min(1, n)); }
+
+// Time comes from the clock, not from counting frames, so dropped frames do not slow it.
+function draw(now) {
+  const elapsed = Math.max(0, now - start);
+  const progress = Math.min(1, (elapsed % (FILL_MS + HOLD_FULL_MS)) / FILL_MS);
+  const end = CAP_PX + progress * (WIDTH_PX - 2 * CAP_PX);
+  const amp = reduced.matches ? 0
+    : AMPLITUDE_PX * clamp(progress / RAMP_RATIO) * clamp((1 - progress) / RAMP_RATIO);
+  const shift = elapsed / 1000 * WAVE_PX_PER_S;
+
+  function y(x) { return (MID_PX + amp * Math.sin((x - shift) / WAVELENGTH_PX * 2 * Math.PI)).toFixed(2); }
+  let d = 'M' + CAP_PX + ' ' + y(CAP_PX);
+  for (let x = CAP_PX + 2; x < end; x += 2) d += ' L' + x + ' ' + y(x);
+  d += ' L' + end.toFixed(2) + ' ' + y(end);
+  active.setAttribute('d', d);
+
+  const from = end + GAP_PX;
+  rest.setAttribute('d', from < WIDTH_PX - CAP_PX ? 'M' + from.toFixed(2) + ' ' + MID_PX + ' H' + (WIDTH_PX - CAP_PX) : '');
+
+  const percent = Math.floor(progress * 100);
+  if (percent !== shown) {
+    shown = percent;
+    wave.setAttribute('aria-valuenow', percent);
+    status.textContent = percent === 100 ? 'Downloaded' : 'Downloading ' + percent + '%';
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

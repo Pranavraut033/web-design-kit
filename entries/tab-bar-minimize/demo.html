@@ -1,0 +1,158 @@
+<!-- ponytail: the Liquid Glass material is only a blurred translucent fill; the morph is a CSS transition; no real iOS tab view -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab bar minimize on scroll</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; width: 250px; height: 440px; flex: none; overflow: hidden;
+  background: var(--bg); border: 2px solid var(--line); border-radius: 32px;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+
+.scroll { position: absolute; inset: 0; overflow-y: auto; padding: 16px 14px 130px; scrollbar-width: none; }
+.scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 28px; }
+.scroll h2 { margin: 6px 2px 10px; font-size: 22px; }
+.item { display: flex; gap: 10px; align-items: center; height: 58px; margin-bottom: 8px; padding: 0 10px; border-radius: 14px; background: var(--surface); }
+.item i { width: 38px; height: 38px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), var(--danger)); opacity: 0.7; }
+.item u { flex: 1; height: 10px; border-radius: 5px; background: var(--track); }
+.glass {
+  position: absolute; border: 1px solid var(--line); border-radius: 26px; overflow: hidden;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6);
+  transition: all var(--ms) var(--ease);
+}
+.tabs { left: 10px; bottom: 12px; width: 226px; height: 52px; display: flex; }
+.tabs button {
+  flex: 1 1 0; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--muted); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; font: 500 10px system-ui, sans-serif;
+  overflow: hidden; transition: flex-grow var(--ms), opacity var(--ms);
+}
+.tabs span { height: 12px; line-height: 12px; transition: height var(--ms), opacity var(--ms); }
+.tabs button:active { opacity: 0.6; }
+.tabs button[aria-selected="true"] { color: var(--accent); }
+.tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 22px; }
+.tabs svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.player { left: 10px; bottom: 72px; width: 226px; height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+.player i { flex: none; width: 26px; height: 26px; border-radius: 6px; background: var(--danger); }
+.min .tabs { width: 52px; }
+.min .tabs button:not([aria-selected="true"]) { flex-grow: 0; opacity: 0; visibility: hidden; transition: flex-grow var(--ms), opacity var(--ms), visibility 0s linear var(--ms); }
+.min .tabs span { height: 0; opacity: 0; }
+.min .player { left: 70px; bottom: 15px; width: 166px; }
+@media (prefers-reduced-motion: reduce) { .glass, .tabs button, .tabs span { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="scroll" id="scroll" tabindex="0" aria-label="Library list"><h2 id="title">Home</h2></div>
+      <div class="glass player"><i></i><span>Now playing</span></div>
+      <div class="glass tabs" id="tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="true" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg><span>Home</span></button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>New</span></button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10v4M7.5 7.5a6.4 6.4 0 000 9M16.5 7.5a6.4 6.4 0 010 9"/></svg><span>Radio</span></button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M10 4v16M15 5l4 14"/></svg><span>Library</span></button>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Scroll the list down, then up. Tap the small tab button to expand.</p>
+</main>
+<script>
+const MINIMIZE_AFTER_PX = 24;
+const EXPAND_AFTER_PX = 16;
+const TOP_EXPAND_PX = 8;
+const MORPH_MS = 350;
+const MORPH_EASE = 'cubic-bezier(0.3, 1.25, 0.5, 1)';
+const ROW_COUNT = 20;
+
+const phone = document.getElementById('phone');
+const scroller = document.getElementById('scroll');
+const bar = document.getElementById('tabs');
+const tabs = Array.from(bar.querySelectorAll('button'));
+const title = document.getElementById('title');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+phone.style.setProperty('--ms', (reduced.matches ? 0 : MORPH_MS) + 'ms');
+phone.style.setProperty('--ease', MORPH_EASE);
+for (let i = 0; i < ROW_COUNT; i++) {
+  const row = document.createElement('div');
+  row.className = 'item';
+  row.innerHTML = '<i></i><u></u>';
+  scroller.appendChild(row);
+}
+
+let lastTop = 0;
+let travel = 0;       // distance scrolled in the current direction
+function setMin(on) { phone.classList.toggle('min', on); travel = 0; }
+
+scroller.addEventListener('scroll', function () {
+  const max = scroller.scrollHeight - scroller.clientHeight;
+  const top = Math.max(0, Math.min(max, scroller.scrollTop));   // ignore bounce past the ends
+  const d = top - lastTop;
+  lastTop = top;
+  if (d * travel < 0) travel = 0;
+  travel += d;
+  if (top <= TOP_EXPAND_PX || travel < -EXPAND_AFTER_PX) setMin(false);
+  else if (travel > MINIMIZE_AFTER_PX) setMin(true);
+});
+
+function select(tab) {
+  if (tab.getAttribute('aria-selected') !== 'true') scroller.scrollTop = 0;   // a new tab starts at its top
+  tabs.forEach(function (t) {
+    t.setAttribute('aria-selected', String(t === tab));
+    t.tabIndex = t === tab ? 0 : -1;
+  });
+  title.textContent = tab.textContent;
+}
+tabs.forEach(function (tab, i) {
+  tab.addEventListener('click', function () {
+    if (phone.classList.contains('min')) return setMin(false);   // the small form expands first
+    select(tab);
+  });
+  tab.addEventListener('keydown', function (e) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    setMin(false);
+    const next = tabs[(i + step + tabs.length) % tabs.length];
+    select(next);
+    next.style.visibility = 'visible';
+    next.focus();
+    next.style.visibility = '';
+  });
+});
+</script>
+</body>
+</html>

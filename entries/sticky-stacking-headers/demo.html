@@ -1,0 +1,190 @@
+<!-- ponytail: the phone frame is drawn and scrolls with the browser scroller; mouse drag and its fling are added in script; pinning is CSS position sticky -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sticky stacking headers</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 240px; height: 420px;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+  isolation: isolate;
+}
+.scroller {
+  position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+  touch-action: pan-y; scrollbar-width: none; cursor: grab;
+  user-select: none; -webkit-user-select: none;
+}
+.scroller::-webkit-scrollbar { display: none; }
+.scroller:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 28px; }
+.scroller.dragging { cursor: grabbing; }
+.row { display: flex; gap: 10px; align-items: center; padding: 10px 14px; }
+.pic { flex: none; width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--track)); }
+.row:nth-child(3n) .pic { background: linear-gradient(160deg, var(--danger), var(--track)); }
+.row:nth-child(3n+1) .pic { background: radial-gradient(circle at 30% 30%, var(--track), var(--muted)); }
+.lines { flex: 1; }
+.lines i { display: block; height: 8px; margin: 5px 0; border-radius: 4px; background: var(--track); }
+.lines i + i { width: 60%; }
+.text { padding: 0 16px; margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
+
+.title { padding: 24px 14px 8px; font-size: 24px; font-weight: 700; }
+h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 16px; font-size: 14px; background: var(--track); border-bottom: 1px solid transparent; transition: background-color 150ms, color 150ms; }
+h3.pinned { background: var(--surface); color: var(--accent); border-bottom-color: var(--line); }
+.row { font-size: 14px; }
+.tail { height: 200px; }
+@media (prefers-reduced-motion: reduce) { h3 { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="scroller" id="scroller" tabindex="0" role="region" aria-label="Contact list">
+<div class="title">Contacts</div>
+<section><h3>A</h3>
+<div class="row"><span class="pic"></span>Aarav</div>
+<div class="row"><span class="pic"></span>Abena</div>
+<div class="row"><span class="pic"></span>Alma</div>
+<div class="row"><span class="pic"></span>Anders</div>
+<div class="row"><span class="pic"></span>Aiko</div>
+</section>
+<section><h3>B</h3>
+<div class="row"><span class="pic"></span>Basil</div>
+<div class="row"><span class="pic"></span>Bea</div>
+<div class="row"><span class="pic"></span>Bruno</div>
+<div class="row"><span class="pic"></span>Bilal</div>
+</section>
+<section><h3>C</h3>
+<div class="row"><span class="pic"></span>Carmen</div>
+<div class="row"><span class="pic"></span>Chidi</div>
+<div class="row"><span class="pic"></span>Clara</div>
+<div class="row"><span class="pic"></span>Cyrus</div>
+<div class="row"><span class="pic"></span>Cleo</div>
+</section>
+<section><h3>D</h3>
+<div class="row"><span class="pic"></span>Dana</div>
+<div class="row"><span class="pic"></span>Dmitri</div>
+<div class="row"><span class="pic"></span>Dalia</div>
+</section>
+<section><h3>E</h3>
+<div class="row"><span class="pic"></span>Elif</div>
+<div class="row"><span class="pic"></span>Emil</div>
+<div class="row"><span class="pic"></span>Esra</div>
+<div class="row"><span class="pic"></span>Ewan</div>
+<div class="row"><span class="pic"></span>Ezra</div>
+</section>
+<section><h3>F</h3>
+<div class="row"><span class="pic"></span>Farah</div>
+<div class="row"><span class="pic"></span>Felix</div>
+<div class="row"><span class="pic"></span>Fiona</div>
+<div class="row"><span class="pic"></span>Femi</div>
+<div class="row"><span class="pic"></span>Freya</div>
+</section>
+<div class="tail"></div>
+</div>
+    </div>
+  </div>
+  <p class="hint">Scroll or drag the list and watch the letter headers.</p>
+</main>
+<script>
+const PIN_TOLERANCE_PX = 1;
+const FLING_TAU_MS = 325;
+const VELOCITY_WINDOW_MS = 80;
+
+const scroller = document.getElementById('scroller');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let drag = null;       // mouse drag in progress
+let flingRaf = 0;
+
+function stopFling() { cancelAnimationFrame(flingRaf); flingRaf = 0; }
+
+function fling(speed) {            // px per ms
+  let pos = scroller.scrollTop;
+  let last = performance.now();
+  function step(now) {
+    const dt = Math.max(0, now - last);
+    last = now;
+    const decay = Math.exp(-dt / FLING_TAU_MS);
+    pos += speed * FLING_TAU_MS * (1 - decay);
+    speed *= decay;
+    scroller.scrollTop = pos;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    flingRaf = Math.abs(speed) > 0.02 && pos > 0 && pos < max ? requestAnimationFrame(step) : 0;
+  }
+  flingRaf = requestAnimationFrame(step);
+}
+
+scroller.addEventListener('pointerdown', function (e) {
+  stopFling();
+  if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button')) return;
+  e.preventDefault();
+  scroller.setPointerCapture(e.pointerId);
+  scroller.classList.add('dragging');
+  drag = { id: e.pointerId, y: e.clientY, top: scroller.scrollTop, samples: [{ t: e.timeStamp, y: e.clientY }] };
+});
+scroller.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  scroller.scrollTop = drag.top - (e.clientY - drag.y);
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const recent = drag.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  drag = null;
+  scroller.classList.remove('dragging');
+  if (e.type === 'pointerup' && !reduced.matches && recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) fling((a.y - b.y) / (b.t - a.t));
+  }
+  scroller.dispatchEvent(new Event('scroll'));
+}
+scroller.addEventListener('pointerup', endDrag);
+scroller.addEventListener('pointercancel', endDrag);
+scroller.addEventListener('wheel', stopFling, { passive: true });
+scroller.addEventListener('keydown', stopFling);
+
+const headers = Array.from(scroller.querySelectorAll('h3'));
+function mark() {
+  const edge = scroller.getBoundingClientRect().top;
+  headers.forEach(function (h) {
+    const y = h.getBoundingClientRect().top - edge;
+    const section = h.parentNode.getBoundingClientRect().top - edge;
+    h.classList.toggle('pinned', section < -PIN_TOLERANCE_PX && y <= PIN_TOLERANCE_PX);
+  });
+}
+scroller.addEventListener('scroll', mark);
+mark();
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!-- ponytail: no haptic or error sound; a native version would add a short buzz with the shake -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shake on error</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+form { width: 260px; max-width: 100%; display: flex; flex-direction: column; gap: 8px; }
+label { font-size: 14px; color: var(--muted); }
+input {
+  width: 100%; height: 48px; padding: 0 14px; font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+}
+input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[aria-invalid="true"] { border-color: var(--danger); }
+input[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
+.msg { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+.msg.bad { color: var(--danger); }
+button {
+  height: 48px; border: 0; border-radius: 10px; cursor: pointer; touch-action: manipulation;
+  background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 500;
+}
+button:active { transform: scale(0.98); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { button:active { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <form id="form" novalidate>
+      <label for="code">Promo code</label>
+      <input id="code" type="text" autocomplete="off" autocapitalize="characters" aria-describedby="msg">
+      <p class="msg" id="msg" aria-live="assertive"></p>
+      <button type="submit">Apply</button>
+    </form>
+  </div>
+  <p class="hint">Press Apply with a wrong or empty code. SAVE20 is accepted.</p>
+</main>
+<script>
+const SHAKE_MS = 400;
+const SHAKE_PX = 10;
+const SHAKE_CYCLES = 3;
+const GOOD_CODE = 'SAVE20';
+
+const form = document.getElementById('form');
+const input = document.getElementById('code');
+const msg = document.getElementById('msg');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let raf = 0;
+
+function stopShake() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+  input.style.transform = '';
+}
+
+function shake() {
+  stopShake();
+  if (reduced.matches) return;
+  const start = performance.now();
+  function tick(now) {
+    const t = Math.max(0, (now - start) / SHAKE_MS);
+    if (t >= 1) return stopShake();
+    // side to side, each swing smaller than the last
+    const x = SHAKE_PX * Math.sin(2 * Math.PI * SHAKE_CYCLES * t) * (1 - t);
+    input.style.transform = 'translateX(' + x + 'px)';
+    raf = requestAnimationFrame(tick);
+  }
+  raf = requestAnimationFrame(tick);
+}
+
+function say(text, bad) {
+  msg.textContent = text;
+  msg.classList.toggle('bad', bad);
+  if (bad) input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+}
+
+form.addEventListener('submit', function (e) {
+  e.preventDefault();
+  const code = input.value.trim().toUpperCase();
+  if (code === GOOD_CODE) {
+    stopShake();
+    say('Code applied', false);
+    return;
+  }
+  say(code ? 'That code is not valid' : 'Enter a code', true);
+  shake();
+  input.focus();
+});
+
+input.addEventListener('input', function () { stopShake(); say('', false); });
+</script>
+</body>
+</html>

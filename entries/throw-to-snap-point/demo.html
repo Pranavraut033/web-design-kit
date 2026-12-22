@@ -1,0 +1,243 @@
+<!-- ponytail: a small floating video panel in a drawn frame; no stashing off the side edge, no pinch to resize and no haptics. The dot marks the projected landing point, which a real app does not show -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Throw to projected snap point</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 260px; height: 440px; padding: 0;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+  user-select: none; -webkit-user-select: none;
+}
+button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.spot { position: absolute; border: 2px dashed var(--line); border-radius: 14px; }
+.spot.on { border-color: var(--accent); }
+.dot { position: absolute; left: 0; top: 0; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: var(--danger); opacity: 0; }
+.panel {
+  position: absolute; left: 0; top: 0; border: 1px solid var(--line); border-radius: 14px;
+  background:
+    radial-gradient(circle at 50% 38%, var(--art-light) 0 14%, transparent 15%),
+    radial-gradient(ellipse at 50% 100%, var(--art-light) 0 34%, transparent 35%),
+    linear-gradient(160deg, var(--accent), var(--danger));
+  cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.panel:active { cursor: grabbing; }
+.panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:root { --art-light: var(--on-accent); }
+@media (prefers-color-scheme: dark) { :root { --art-light: var(--text); } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage phone" id="frame">
+    <div class="spot"></div><div class="spot"></div><div class="spot"></div><div class="spot"></div>
+    <div class="dot" id="dot"></div>
+    <div class="panel" id="panel" tabindex="0" role="button" aria-label="Floating video. Arrow keys move it between corners."></div>
+  </div>
+  <p class="hint">Flick the panel. It goes to the corner you aim at. Arrow keys also work.</p>
+</main>
+<script>
+const PANEL_W_PX = 84;
+const PANEL_H_PX = 120;
+const MARGIN_PX = 12;
+const DECELERATION_RATE = 0.998;
+const VELOCITY_WINDOW_MS = 80;
+const RUBBER_FACTOR = 0.55;
+const MAX_SPEED_PX_PER_S = 2000;
+const STIFFNESS = 220;
+const DAMPING = 23;
+const SUBSTEP_MS = 4;
+const MAX_FRAME_MS = 64;
+
+const frame = document.getElementById('frame');
+const panel = document.getElementById('panel');
+const dot = document.getElementById('dot');
+const spots = Array.from(frame.querySelectorAll('.spot'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const at = { x: 0, y: 0 };
+const vel = { x: 0, y: 0 };
+let corner = 3;          // 0 top left, 1 top right, 2 bottom left, 3 bottom right
+let drag = null;
+let raf = 0;
+let last = 0;
+
+const clamp = function (n, lo, hi) { return Math.max(lo, Math.min(hi, n)); };
+const maxX = function () { return frame.clientWidth - PANEL_W_PX - MARGIN_PX; };
+const maxY = function () { return frame.clientHeight - PANEL_H_PX - MARGIN_PX; };
+function point(i) { return { x: i % 2 ? maxX() : MARGIN_PX, y: i > 1 ? maxY() : MARGIN_PX }; }
+
+function render() {
+  panel.style.transform = 'translate(' + at.x + 'px, ' + at.y + 'px)';
+}
+function mark(i) {
+  spots.forEach(function (s, n) { s.classList.toggle('on', n === i); });
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+
+function tick(now) {
+  let left = clamp(now - last, 0, MAX_FRAME_MS) / 1000;
+  last = now;
+  const to = point(corner);
+  while (left > 0) {
+    const dt = Math.min(left, SUBSTEP_MS / 1000);
+    for (const k in at) {
+      vel[k] += (-STIFFNESS * (at[k] - to[k]) - DAMPING * vel[k]) * dt;
+      at[k] += vel[k] * dt;
+    }
+    left -= dt;
+  }
+  const rest = Math.abs(at.x - to.x) < 0.01 && Math.abs(at.y - to.y) < 0.01 &&
+    Math.abs(vel.x) < 0.01 && Math.abs(vel.y) < 0.01;
+  if (rest) { Object.assign(at, to); vel.x = vel.y = 0; dot.style.opacity = 0; }
+  render();
+  raf = rest ? 0 : requestAnimationFrame(tick);
+}
+
+function goTo(i) {
+  halt();
+  corner = i;
+  mark(i);
+  if (reduced.matches) { Object.assign(at, point(i)); vel.x = vel.y = 0; render(); return; }
+  last = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+// Where the panel would coast to if it slowed like a scroll view. Speeds are px/s.
+function project(position, speed) {
+  return position + (speed / 1000) * DECELERATION_RATE / (1 - DECELERATION_RATE);
+}
+function nearest(x, y) {
+  let best = 0;
+  for (let i = 1; i < 4; i++) {
+    const a = point(i), b = point(best);
+    if (Math.hypot(a.x - x, a.y - y) < Math.hypot(b.x - x, b.y - y)) best = i;
+  }
+  return best;
+}
+
+// Resist being pulled past the snap area.
+function band(value, lo, hi, size) {
+  const edge = clamp(value, lo, hi);
+  const pull = Math.abs(value - edge);
+  return edge + Math.sign(value - edge) * (1 - 1 / (pull * RUBBER_FACTOR / size + 1)) * size;
+}
+
+// Inverse of band(), so a catch during overshoot does not jump.
+function unband(value, lo, hi, size) {
+  const edge = clamp(value, lo, hi);
+  const off = Math.min(Math.abs(value - edge), size * 0.99);
+  return edge + Math.sign(value - edge) * (1 / (1 - off / size) - 1) * size / RUBBER_FACTOR;
+}
+
+panel.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  panel.setPointerCapture(e.pointerId);
+  halt();                                   // grab: keep the current position
+  dot.style.opacity = 0;
+  drag = {
+    id: e.pointerId,
+    dx: e.clientX - unband(at.x, MARGIN_PX, maxX(), PANEL_W_PX),
+    dy: e.clientY - unband(at.y, MARGIN_PX, maxY(), PANEL_H_PX),
+    samples: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }]
+  };
+});
+panel.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  at.x = band(e.clientX - drag.dx, MARGIN_PX, maxX(), PANEL_W_PX);
+  at.y = band(e.clientY - drag.dy, MARGIN_PX, maxY(), PANEL_H_PX);
+  drag.samples.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+  render();
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const recent = drag.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  vel.x = vel.y = 0;
+  if (e.type === 'pointerup' && recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) {
+      vel.x = (b.x - a.x) / (b.t - a.t) * 1000;
+      vel.y = (b.y - a.y) / (b.t - a.t) * 1000;
+    }
+  }
+  drag = null;
+  const px = project(at.x, vel.x), py = project(at.y, vel.y);
+  if (!reduced.matches && (vel.x || vel.y)) {
+    dot.style.transform = 'translate(' +
+      clamp(px + PANEL_W_PX / 2, 8, frame.clientWidth - 8) + 'px, ' +
+      clamp(py + PANEL_H_PX / 2, 8, frame.clientHeight - 8) + 'px)';
+    dot.style.opacity = 1;
+  }
+  // The aim uses the full speed; the spring gets a capped one so a hard flick stays in view.
+  const over = Math.max(1, Math.hypot(vel.x, vel.y) / MAX_SPEED_PX_PER_S);
+  vel.x /= over;
+  vel.y /= over;
+  goTo(nearest(px, py));
+}
+panel.addEventListener('pointerup', release);
+panel.addEventListener('pointercancel', release);
+panel.addEventListener('lostpointercapture', release);
+
+panel.addEventListener('keydown', function (e) {
+  let next = corner;
+  if (e.key === 'ArrowLeft') next = corner & ~1;
+  else if (e.key === 'ArrowRight') next = corner | 1;
+  else if (e.key === 'ArrowUp') next = corner & ~2;
+  else if (e.key === 'ArrowDown') next = corner | 2;
+  else if (e.key === 'Enter' || e.key === ' ') next = [1, 3, 0, 2][corner];
+  else return;
+  e.preventDefault();
+  if (drag) return;
+  dot.style.opacity = 0;
+  goTo(next);
+});
+
+spots.forEach(function (s, i) {
+  const p = point(i);
+  s.style.cssText = 'left:' + (p.x - 1) + 'px; top:' + (p.y - 1) + 'px; width:' + PANEL_W_PX + 'px; height:' + PANEL_H_PX + 'px';
+});
+panel.style.width = PANEL_W_PX + 'px';
+panel.style.height = PANEL_H_PX + 'px';
+Object.assign(at, point(corner));
+mark(corner);
+render();
+</script>
+</body>
+</html>

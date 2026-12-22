@@ -1,0 +1,129 @@
+<!-- ponytail: fixed text on a timer; a real app shows words as they arrive from the server, in uneven bursts -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word-by-word text reveal</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.btn {
+  min-height: 44px; min-width: 96px; padding: 0 16px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.btn:active { transform: scale(0.97); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.ask { align-self: flex-end; margin: 0; max-width: 85%; padding: 8px 14px; border-radius: 18px; background: var(--track); font-size: 15px; }
+.answer { width: 100%; margin: 0; font-size: 16px; }
+.w { opacity: 0; transition: opacity var(--fade-ms) ease-out; }
+.w.on { opacity: 1; }
+.answer.instant .w { transition: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .w, .btn { transition: none; }
+  .btn:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <p class="ask">Why is the sky blue?</p>
+    <p class="answer" id="answer" aria-hidden="true">Sunlight holds every colour. As it passes through the air, tiny gas molecules scatter the short blue waves far more than the long red ones. That scattered blue reaches your eyes from every direction, so the whole sky looks blue.</p>
+    <p class="sr" id="said" aria-live="polite"></p>
+    <button class="btn" id="replay" type="button">Replay</button>
+  </div>
+  <p class="hint">The answer appears a few words at a time. Press Replay to see it again.</p>
+</main>
+<script>
+const START_DELAY_MS = 500;
+const CHUNK_MS = 120;
+const CHUNK_WORDS = 2;
+const FADE_MS = 150;
+const VISIBLE_SHARE = 0.5;
+
+const answer = document.getElementById('answer');
+const said = document.getElementById('said');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+document.documentElement.style.setProperty('--fade-ms', FADE_MS + 'ms');
+
+// Every word is laid out from the start and only hidden, so nothing moves as text appears.
+const text = answer.textContent.trim();
+answer.textContent = '';
+const words = text.split(/\s+/).map(function (word) {
+  const span = document.createElement('span');
+  span.className = 'w';
+  span.textContent = word;
+  answer.append(span, ' ');
+  return span;
+});
+
+let start = 0;
+let raf = 0;
+
+function show(count) {
+  words.forEach(function (w, i) { w.classList.toggle('on', i < count); });
+}
+
+function tick(now) {
+  const elapsed = now - start - START_DELAY_MS;
+  const count = elapsed < 0 ? 0 : (Math.floor(elapsed / CHUNK_MS) + 1) * CHUNK_WORDS;
+  show(count);
+  if (count < words.length) raf = requestAnimationFrame(tick);
+  else { raf = 0; said.textContent = text; }
+}
+
+function play() {
+  seen.disconnect();
+  cancelAnimationFrame(raf);
+  said.textContent = '';
+  answer.classList.add('instant');
+  show(0);
+  void answer.offsetWidth;
+  if (reduced.matches) { show(words.length); said.textContent = text; return; }
+  answer.classList.remove('instant');
+  start = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+document.getElementById('replay').addEventListener('click', play);
+
+// Start when the stage is on screen, so the run is not over before anyone sees it.
+const seen = new IntersectionObserver(function (entries) {
+  if (entries.some(function (e) { return e.isIntersecting; })) play();
+}, { threshold: VISIBLE_SHARE });
+if (reduced.matches) play();
+else seen.observe(document.querySelector('.stage'));
+</script>
+</body>
+</html>

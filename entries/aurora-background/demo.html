@@ -1,0 +1,108 @@
+<!-- ponytail: three blurred radial gradients, not a shader; extra hues come from a hue shift of the accent colour -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora background</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.pause {
+  min-width: 96px; min-height: 44px; border: 0; border-radius: 12px; position: relative;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.pause:active { transform: scale(0.97); }
+.pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.stage { position: relative; overflow: hidden; min-height: 380px; isolation: isolate; }
+.patch { position: absolute; z-index: -1; width: 280px; height: 220px; border-radius: 50%; opacity: 0.75; pointer-events: none; }
+.p0 { left: -80px; top: -40px; background: radial-gradient(closest-side, var(--accent), transparent); }
+.p1 { right: -100px; top: 60px; background: radial-gradient(closest-side, var(--accent), transparent); filter: hue-rotate(-60deg); }
+.p2 { left: -20px; bottom: -60px; background: radial-gradient(closest-side, var(--danger), transparent); filter: hue-rotate(-50deg); }
+h1 { margin: 0; font-size: 26px; line-height: 1.2; text-align: center; }
+.sub { margin: 0; text-align: center; max-width: 230px; }
+@media (prefers-reduced-motion: reduce) { .pause { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="patch p0" aria-hidden="true"></div>
+    <div class="patch p1" aria-hidden="true"></div>
+    <div class="patch p2" aria-hidden="true"></div>
+    <h1>Good evening</h1>
+    <p class="sub">The colours drift slowly behind this text.</p>
+    <button class="pause" id="pause" type="button" aria-pressed="false">Pause</button>
+  </div>
+  <p class="hint">It moves by itself. Pause to stop the drift.</p>
+</main>
+<script>
+const DRIFT_MS = 9000;
+const TRAVEL_PX = 90;
+const SCALE_MAX = 1.35;
+const BLUR_PX = 36;
+
+const pause = document.getElementById('pause');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+// Direction and speed of each patch, as shares of TRAVEL_PX and DRIFT_MS.
+const moves = [[1, 0.6, 1], [-1, 0.8, 1.35], [0.7, -1, 1.7]];
+let paused = false;
+
+const anims = Array.from(document.querySelectorAll('.patch')).map(function (el, i) {
+  const m = moves[i];
+  const base = getComputedStyle(el).filter;
+  const blur = (base === 'none' ? '' : base + ' ') + 'blur(' + BLUR_PX + 'px)';
+  el.style.filter = blur;
+  return el.animate([
+    { transform: 'translate(0px, 0px) scale(1) rotate(0deg)', easing: 'ease-in-out' },
+    { transform: 'translate(' + m[0] * TRAVEL_PX / 2 + 'px, ' + m[1] * TRAVEL_PX + 'px) scale(' + SCALE_MAX + ') rotate(40deg)', easing: 'ease-in-out' },
+    { transform: 'translate(' + m[0] * TRAVEL_PX + 'px, ' + m[1] * TRAVEL_PX / 2 + 'px) scale(1.1) rotate(-20deg)' }
+  ], { duration: DRIFT_MS * m[2], iterations: Infinity, direction: 'alternate' });
+});
+
+function apply() {
+  anims.forEach(function (a) {
+    if (reduced.matches) a.cancel();
+    else if (paused) a.pause();
+    else a.play();
+  });
+}
+pause.addEventListener('click', function () {
+  paused = !paused;
+  pause.setAttribute('aria-pressed', paused);
+  pause.textContent = paused ? 'Play' : 'Pause';
+  apply();
+});
+reduced.addEventListener('change', apply);
+apply();
+</script>
+</body>
+</html>

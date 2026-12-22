@@ -1,0 +1,121 @@
+<!-- ponytail: the steps hold no real form; Next and Back only move the bar -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stepped progress bar</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.title { margin: 0; font-size: 18px; font-weight: 600; }
+.status { margin: 0; font-size: 14px; color: var(--muted); }
+.bar { display: flex; gap: 6px; width: 100%; max-width: 280px; }
+.seg { flex: 1; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.seg i {
+  display: block; height: 100%; border-radius: 4px; background: var(--accent);
+  transform: translateX(-101%); transition: transform var(--seg-ms) cubic-bezier(0.2, 0, 0, 1);
+}
+.seg.on i { transform: translateX(0); }
+.actions { display: flex; gap: 16px; }
+.actions button {
+  min-width: 104px; min-height: 44px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.actions .primary { background: var(--accent); color: var(--on-accent); }
+.actions button:active { transform: scale(0.97); }
+.actions button:disabled { opacity: 0.45; cursor: default; transform: none; }
+.actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .seg i { transition: none; }
+  .actions button:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <p class="title" id="title"></p>
+    <div class="bar" id="bar" role="progressbar" aria-label="Sign-up progress" aria-valuemin="0"></div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <div class="actions">
+      <button type="button" id="back">Back</button>
+      <button type="button" id="next" class="primary">Next</button>
+    </div>
+  </div>
+  <p class="hint">Press Next to finish a step and Back to undo it.</p>
+</main>
+<script>
+const SEG_MS = 450;
+const STEPS = ['Your email', 'Password', 'Profile', 'Invite friends'];
+
+const bar = document.getElementById('bar');
+const title = document.getElementById('title');
+const status = document.getElementById('status');
+const back = document.getElementById('back');
+const next = document.getElementById('next');
+
+bar.style.setProperty('--seg-ms', SEG_MS + 'ms');
+bar.setAttribute('aria-valuemax', STEPS.length);
+const segments = STEPS.map(function () {
+  const seg = document.createElement('span');
+  seg.className = 'seg';
+  seg.appendChild(document.createElement('i'));
+  bar.appendChild(seg);
+  return seg;
+});
+
+let done = 0;   // completed steps
+
+function render() {
+  const finished = done === STEPS.length;
+  segments.forEach(function (seg, i) { seg.classList.toggle('on', i < done); });
+  title.textContent = finished ? 'All set' : STEPS[done];
+  status.textContent = done + ' of ' + STEPS.length + ' steps done';
+  bar.setAttribute('aria-valuenow', done);
+  bar.setAttribute('aria-valuetext', status.textContent);
+  back.disabled = done === 0;
+  next.textContent = finished ? 'Start over' : done === STEPS.length - 1 ? 'Finish' : 'Next';
+}
+
+next.addEventListener('click', function () {
+  done = done === STEPS.length ? 0 : done + 1;
+  render();
+});
+back.addEventListener('click', function () {
+  done = Math.max(0, done - 1);
+  render();
+  if (back.disabled) next.focus();
+});
+render();
+</script>
+</body>
+</html>

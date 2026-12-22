@@ -1,0 +1,214 @@
+<!-- ponytail: plays inside a drawn phone on a canvas, not over the real screen as iMessage does; no sound or haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confetti</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root {
+  --c1: #ff5d73; --c2: #ffb000; --c3: #2fbf71; --c4: #3d8bfd; --c5: #a56bff;
+}
+.phone {
+  position: relative; overflow: hidden; width: 232px; height: 340px;
+  border: 6px solid var(--line); border-radius: 32px; background: var(--bg);
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 16px 12px;
+}
+.bubble { margin: 0; max-width: 80%; padding: 8px 12px; border-radius: 16px; font-size: 14px; }
+.them { align-self: flex-start; background: var(--track); }
+.me { align-self: flex-end; background: var(--accent); color: var(--on-accent); margin-bottom: 40px; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+canvas.still { opacity: 0; }   /* no transition here, so a new burst starts hidden */
+canvas.still.show, canvas.still.out { transition: opacity 150ms linear; }
+canvas.still.show { opacity: 1; }
+.again {
+  min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.again:active { transform: scale(0.97); }
+.again:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .again:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <p class="bubble them">I got the job!</p>
+      <p class="bubble me">Congratulations!</p>
+      <canvas id="canvas" aria-hidden="true"></canvas>
+    </div>
+    <button class="again" id="again" type="button">Celebrate again</button>
+  </div>
+  <p class="hint">Confetti bursts when the screen opens. Press Celebrate again to repeat.</p>
+</main>
+<script>
+const PIECE_COUNT = 150;
+const DURATION_MS = 3500;
+const FADE_OUT_MS = 700;
+const ORIGIN_Y_RATIO = 0.3;
+const MIN_BURST_PX_PER_S = 120;
+const MAX_BURST_PX_PER_S = 620;
+const LIFT_PX_PER_S = 220;
+const GRAVITY_PX_PER_S2 = 300;
+const DRAG_PER_S = 2.8;       // air resistance; also sets the falling speed
+const SWAY_PX_PER_S = 40;
+const SWAY_RAD_PER_S = 4;
+const MAX_SPIN_RAD_PER_S = 9;
+const MIN_FLIP_RAD_PER_S = 4;
+const MAX_FLIP_RAD_PER_S = 12;
+const MIN_PIECE_PX = 5;
+const MAX_PIECE_PX = 12;
+const STEP_MS = 4;
+const STILL_MS = 1600;
+
+const canvas = document.getElementById('canvas');
+const again = document.getElementById('again');
+const ctx = canvas.getContext('2d');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let pieces = [];
+let raf = 0;
+let timer = 0;
+let start = 0;
+let simulated = 0;   // ms of physics done
+
+function between(a, b) { return a + Math.random() * (b - a); }
+
+function size() {
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * ratio;
+  canvas.height = canvas.clientHeight * ratio;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+}
+
+function make(still) {
+  const style = getComputedStyle(document.documentElement);
+  const colours = [1, 2, 3, 4, 5].map(function (n) { return style.getPropertyValue('--c' + n).trim(); });
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  pieces = [];
+  for (let i = 0; i < PIECE_COUNT; i++) {
+    const angle = between(0, 2 * Math.PI);
+    const speed = between(MIN_BURST_PX_PER_S, MAX_BURST_PX_PER_S);
+    pieces.push({
+      x: still ? between(0, w) : w / 2,
+      y: still ? between(0, h * 0.7) : h * ORIGIN_Y_RATIO,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - LIFT_PX_PER_S,
+      w: between(MIN_PIECE_PX, MAX_PIECE_PX), h: between(MIN_PIECE_PX, MAX_PIECE_PX),
+      round: i % 6 === 0,
+      colour: colours[i % colours.length],
+      turn: between(0, 2 * Math.PI), spin: between(-MAX_SPIN_RAD_PER_S, MAX_SPIN_RAD_PER_S),
+      flip: between(0, 2 * Math.PI), flipSpeed: between(MIN_FLIP_RAD_PER_S, MAX_FLIP_RAD_PER_S),
+      sway: between(0, 2 * Math.PI)
+    });
+  }
+}
+
+function paint(alpha) {
+  ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+  ctx.globalAlpha = alpha;
+  pieces.forEach(function (p) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.turn);
+    ctx.scale(1, Math.cos(p.flip) || 0.05);   // tumbling paper
+    ctx.fillStyle = p.colour;
+    if (p.round) {
+      ctx.beginPath();
+      ctx.arc(0, 0, p.w / 2, 0, 2 * Math.PI);
+      ctx.fill();
+    } else {
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+    }
+    ctx.restore();
+  });
+  ctx.globalAlpha = 1;
+}
+
+function step(dt) {
+  pieces.forEach(function (p) {
+    p.vx -= p.vx * DRAG_PER_S * dt;
+    p.vy += (GRAVITY_PX_PER_S2 - p.vy * DRAG_PER_S) * dt;
+    p.sway += SWAY_RAD_PER_S * dt;
+    p.x += (p.vx + Math.sin(p.sway) * SWAY_PX_PER_S) * dt;
+    p.y += p.vy * dt;
+    p.turn += p.spin * dt;
+    p.flip += p.flipSpeed * dt;
+  });
+}
+
+// Physics catches up with the clock in small steps, so a burst always lasts DURATION_MS.
+function tick(now) {
+  const elapsed = Math.min(DURATION_MS, Math.max(0, now - start));
+  while (simulated + STEP_MS <= elapsed) {
+    step(STEP_MS / 1000);
+    simulated += STEP_MS;
+  }
+  if (elapsed >= DURATION_MS) {
+    pieces = [];
+    paint(1);
+    raf = 0;
+    return;
+  }
+  paint(Math.min(1, (DURATION_MS - elapsed) / FADE_OUT_MS));
+  raf = requestAnimationFrame(tick);
+}
+
+function burst() {
+  cancelAnimationFrame(raf);
+  clearTimeout(timer);
+  raf = 0;
+  size();
+  canvas.className = '';
+  make(reduced.matches);
+  if (reduced.matches) {
+    canvas.className = 'still';
+    paint(1);
+    canvas.getBoundingClientRect();   // apply the hidden state so the fade runs
+    canvas.className = 'still show';
+    timer = setTimeout(function () { canvas.className = 'still out'; }, STILL_MS);
+    return;
+  }
+  simulated = 0;
+  start = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+again.addEventListener('click', burst);
+burst();
+</script>
+</body>
+</html>

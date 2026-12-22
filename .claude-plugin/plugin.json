@@ -1,0 +1,6 @@
+{
+  "name": "ui-interactions",
+  "description": "Pick and build UI interactions by name from a collection of 145 entries, each with numbers and a working demo.",
+  "version": "0.1.0",
+  "author": { "name": "Pranav Raut" }
+}

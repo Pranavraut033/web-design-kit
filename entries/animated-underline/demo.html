@@ -1,0 +1,141 @@
+<!-- ponytail: the links go nowhere; on touch there is no hover, so a tap draws the line and it leaves shortly after -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animated underline</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+nav { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px;
+  color: var(--text); font-size: 20px; font-weight: 500; text-decoration: none;
+  -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+}
+.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.link .text { position: relative; padding-bottom: 4px; }
+.line { position: absolute; bottom: 0; left: 0; width: 0; height: 2px; background: var(--accent); }
+/* prefers-reduced-motion is handled in the script: the line appears and disappears at once. */
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <nav aria-label="Example links">
+      <a class="link" href="#"><span class="text">Selected work<span class="line"></span></span></a>
+      <a class="link" href="#"><span class="text">About the studio<span class="line"></span></span></a>
+      <a class="link" href="#"><span class="text">Contact<span class="line"></span></span></a>
+    </nav>
+  </div>
+  <p class="hint">Point at a link, then move away. Tap on touch. Tab also works.</p>
+</main>
+<script>
+const DRAW_MS = 300;
+const TAP_HOLD_MS = 500;
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Each line has a left and a right edge, each 0..1. In: the right edge runs out.
+// Out: the left edge follows it, so the line leaves towards the right.
+const links = Array.from(document.querySelectorAll('.link')).map(function (el) {
+  return { el: el, line: el.querySelector('.line'), left: 0, right: 0,
+           hover: false, focus: false, touch: false, timer: 0 };
+});
+let last = 0;
+let raf = 0;
+
+function ease(t) { return 1 - Math.pow(1 - t, 3); }
+function isOn(l) { return l.hover || l.focus || l.touch; }
+
+function render(l) {
+  const a = ease(l.left), b = ease(l.right);
+  l.line.style.left = (a * 100) + '%';
+  l.line.style.width = (Math.max(0, b - a) * 100) + '%';
+}
+
+function tick(now) {
+  const step = Math.max(0, now - last) / DRAW_MS;  // real time, so a draw takes DRAW_MS
+  last = now;
+  let busy = false;
+  links.forEach(function (l) {
+    const on = isOn(l);
+    if (reduced.matches) {
+      l.left = 0; l.right = on ? 1 : 0;
+    } else if (on) {
+      l.right = Math.min(1, l.right + step);
+      l.left = Math.max(0, l.left - step);
+      if (l.right < 1 || l.left > 0) busy = true;
+    } else if (l.right > 0) {
+      l.right = Math.min(1, l.right + step);
+      l.left = Math.min(1, l.left + step);
+      if (l.left === 1) { l.left = 0; l.right = 0; }   // gone: start from the left next time
+      else busy = true;
+    }
+    render(l);
+  });
+  raf = busy ? requestAnimationFrame(tick) : 0;
+}
+
+function update() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+links.forEach(function (l) {
+  function endTouch(e) {
+    if (e.pointerType !== 'touch') return;
+    clearTimeout(l.timer);
+    l.timer = setTimeout(function () { l.touch = false; update(); }, TAP_HOLD_MS);
+  }
+  l.el.addEventListener('pointerenter', function (e) {
+    if (e.pointerType === 'touch') return;
+    l.hover = true; update();
+  });
+  l.el.addEventListener('pointerleave', function (e) {
+    l.hover = false; update();
+    endTouch(e);
+  });
+  l.el.addEventListener('pointerdown', function (e) {
+    if (e.pointerType !== 'touch') return;
+    clearTimeout(l.timer);
+    l.touch = true; update();
+  });
+  l.el.addEventListener('pointerup', endTouch);
+  l.el.addEventListener('pointercancel', endTouch);
+  l.el.addEventListener('focus', function () {
+    l.focus = l.el.matches(':focus-visible'); update();
+  });
+  l.el.addEventListener('blur', function () { l.focus = false; update(); });
+  l.el.addEventListener('click', function (e) { e.preventDefault(); });
+});
+</script>
+</body>
+</html>

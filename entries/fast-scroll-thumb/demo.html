@@ -1,0 +1,212 @@
+<!-- ponytail: the phone, list and scrollbar are drawn in the page; scrolling is the browser's own, and there is no haptic tick when the letter changes -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fast-scroll thumb with letter bubble</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; width: 260px; height: 440px; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 32px;
+  display: flex; flex-direction: column;
+}
+.bar { padding: 16px 20px 10px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.body { position: relative; flex: 1; min-height: 0; }
+
+.scroller {
+  position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.scroller::-webkit-scrollbar { display: none; }
+.scroller:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.sec h3 {
+  position: sticky; top: 0; margin: 0; padding: 2px 20px;
+  background: var(--track); font-size: 13px; font-weight: 600; color: var(--muted);
+}
+.row { height: 40px; line-height: 40px; margin-left: 20px; border-bottom: 1px solid var(--line); font-size: 15px; white-space: nowrap; }
+
+.thumb {
+  position: absolute; top: 0; right: 0; width: 44px; height: 52px; z-index: 2;
+  display: flex; justify-content: flex-end; padding-right: 4px; cursor: grab;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  opacity: 0; transition: opacity 250ms;
+}
+.thumb::after { content: ''; width: 8px; height: 100%; border-radius: 4px; background: var(--muted); transition: width 140ms, background-color 140ms; }
+.thumb.show, .thumb:hover, .thumb:focus-visible { opacity: 1; }
+.thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.thumb.drag { cursor: grabbing; }
+.thumb.drag::after { width: 12px; background: var(--accent); }
+.bubble {
+  position: absolute; top: 0; right: 48px; width: 56px; height: 56px; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50% 50% 4px 50%; background: var(--accent); color: var(--on-accent);
+  font-size: 26px; font-weight: 600; pointer-events: none;
+  opacity: 0; scale: 0.6; transform-origin: bottom right; transition: opacity 150ms, scale 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+.bubble.show { opacity: 1; scale: 1; }
+
+/* On touch, a faded-out thumb must not catch a scroll that starts at the edge. */
+@media (hover: none) { .thumb:not(.show):not(:focus-visible) { pointer-events: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .thumb, .thumb::after { transition: none; }
+  .bubble { scale: 1; transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="bar">Contacts</div>
+      <div class="body" id="body">
+        <div class="scroller" id="list" tabindex="0" aria-label="Contacts"></div>
+        <div class="bubble" id="bubble" aria-hidden="true">A</div>
+        <div class="thumb" id="thumb" role="scrollbar" tabindex="0" aria-controls="list" aria-label="Fast scroll" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Scroll the list, then drag the bar on the right edge.</p>
+</main>
+<script>
+const HIDE_MS = 1500;
+const TRACK_PAD_PX = 4;
+const KEY_STEP_RATIO = 0.05;
+const LETTERS = 'ABCDEFGHIJKLMNOPRSTVWYZ';
+
+const list = document.getElementById('list');
+const body = document.getElementById('body');
+const thumb = document.getElementById('thumb');
+const bubble = document.getElementById('bubble');
+
+const FIRST = ['da', 'ren', 'li', 'mo', 'sa', 'vin'];
+const LAST = ['Okafor', 'Berg', 'Silva', 'Tanaka', 'Novak', 'Haddad', 'Moreau'];
+const sections = [];
+LETTERS.split('').forEach(function (letter, n) {
+  const sec = document.createElement('div');
+  sec.className = 'sec';
+  const h = document.createElement('h3');
+  h.textContent = letter;
+  sec.appendChild(h);
+  for (let i = 0; i < 3 + (n * 5) % 4; i++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.textContent = letter + FIRST[(n + i) % FIRST.length] + ' ' + LAST[(n * 3 + i) % LAST.length];
+    sec.appendChild(row);
+  }
+  list.appendChild(sec);
+  sections.push({ letter: letter, el: sec });
+});
+
+let drag = null;     // { id, grab }
+let hideTimer = 0;
+let raf = 0;
+
+function travel() { return body.clientHeight - thumb.offsetHeight - TRACK_PAD_PX * 2; }
+function range() { return list.scrollHeight - list.clientHeight; }
+
+// The section level with the thumb: top of the view at the start, bottom of it at the end, so A and Z are both reached.
+function currentLetter(ratio) {
+  const line = list.scrollTop + 1 + ratio * (list.clientHeight - 2);
+  let letter = sections[0].letter;
+  sections.forEach(function (s) { if (s.el.offsetTop <= line) letter = s.letter; });
+  return letter;
+}
+
+function render() {
+  raf = 0;
+  const ratio = range() ? list.scrollTop / range() : 0;
+  const top = TRACK_PAD_PX + ratio * travel();
+  thumb.style.transform = 'translateY(' + top + 'px)';
+  const letter = currentLetter(ratio);
+  bubble.textContent = letter;
+  // The bubble's pointed corner sits level with the middle of the thumb.
+  const bubbleTop = Math.max(0, top + thumb.offsetHeight / 2 - bubble.offsetHeight);
+  bubble.style.translate = '0 ' + bubbleTop + 'px';   // translate, so the pop-in scale leaves it in place
+  thumb.setAttribute('aria-valuenow', Math.round(ratio * 100));
+  thumb.setAttribute('aria-valuetext', letter);
+}
+
+function wake() {
+  thumb.classList.add('show');
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(function () { if (!drag) thumb.classList.remove('show'); }, HIDE_MS);
+}
+
+list.addEventListener('scroll', function () {
+  wake();
+  if (!raf) raf = requestAnimationFrame(render);
+});
+
+thumb.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  thumb.setPointerCapture(e.pointerId);
+  list.scrollTo({ top: list.scrollTop });   // stop any glide
+  drag = { id: e.pointerId, grab: e.clientY - thumb.getBoundingClientRect().top };
+  thumb.classList.add('drag');
+  bubble.classList.add('show');
+  wake();
+});
+
+thumb.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const y = e.clientY - body.getBoundingClientRect().top - drag.grab - TRACK_PAD_PX;
+  list.scrollTop = Math.max(0, Math.min(1, y / travel())) * range();
+  render();
+});
+
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag = null;
+  thumb.classList.remove('drag');
+  bubble.classList.remove('show');
+  wake();
+}
+thumb.addEventListener('pointerup', release);
+thumb.addEventListener('pointercancel', release);
+
+thumb.addEventListener('keydown', function (e) {
+  const step = { ArrowUp: -KEY_STEP_RATIO, ArrowDown: KEY_STEP_RATIO, PageUp: -KEY_STEP_RATIO * 4, PageDown: KEY_STEP_RATIO * 4, Home: -1, End: 1 }[e.key];
+  if (step === undefined) return;
+  e.preventDefault();
+  list.scrollTop += step * range();
+  bubble.classList.add('show');
+  render();
+});
+thumb.addEventListener('keyup', function () { if (!drag) bubble.classList.remove('show'); });
+thumb.addEventListener('blur', function () { if (!drag) bubble.classList.remove('show'); });
+
+render();
+wake();
+</script>
+</body>
+</html>

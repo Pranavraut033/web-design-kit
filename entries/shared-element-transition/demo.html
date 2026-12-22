@@ -1,0 +1,185 @@
+<!-- ponytail: one image and one title fly between two fixed screens in a drawn phone frame; no system back swipe and no curved path -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared element transition</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone { position: relative; width: 232px; height: 440px; overflow: hidden; border: 1px solid var(--line); border-radius: 28px; background: var(--bg); user-select: none; -webkit-user-select: none; }
+.screen { position: absolute; inset: 0; padding: 16px; background: var(--bg); }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active { opacity: 0.7; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+h2 { margin: 8px 0 12px; font-size: 20px; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; height: 72px; margin-bottom: 8px; padding: 8px; border: 0; border-radius: 14px; background: var(--surface); text-align: left; }
+.thumb { flex: none; width: 56px; height: 56px; border-radius: 10px; }
+.name { display: inline-block; white-space: nowrap; font-size: 15px; line-height: 1.3; font-weight: 600; }
+.pic0 { background: radial-gradient(circle at 72% 28%, var(--on-accent) 0 9%, transparent 10%), linear-gradient(160deg, var(--accent), var(--track)); }
+.pic1 { background: radial-gradient(ellipse at 30% 100%, var(--accent) 0 45%, transparent 46%), linear-gradient(20deg, var(--danger), var(--track)); }
+.pic2 { background: radial-gradient(ellipse at 70% 105%, var(--text) 0 40%, transparent 41%), linear-gradient(200deg, var(--track), var(--accent)); }
+#detail { padding: 0; }
+.hero { width: 100%; height: 190px; }
+.big { margin: 14px 16px 6px; }
+.big .name { font-size: 24px; }
+.bar { height: 10px; margin: 10px 16px; border-radius: 5px; background: var(--track); }
+.fly { position: absolute; margin: 0; pointer-events: none; }
+.fly[hidden] { display: none; }
+.back { position: absolute; top: 12px; left: 12px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--surface); font-size: 22px; line-height: 1; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="screen" id="list">
+        <h2>Trips</h2>
+        <button type="button" class="row"><span class="thumb pic0"></span><span class="name">North lake</span></button>
+        <button type="button" class="row"><span class="thumb pic1"></span><span class="name">Red valley</span></button>
+        <button type="button" class="row"><span class="thumb pic2"></span><span class="name">Night ridge</span></button>
+      </div>
+      <div class="screen" id="detail">
+        <div class="hero" id="hero"></div>
+        <h2 class="big"><span class="name" id="title"></span></h2>
+        <div class="bar"></div><div class="bar"></div><div class="bar" style="width: 55%"></div>
+      </div>
+      <div class="fly" id="flyImg" hidden></div>
+      <span class="name fly" id="flyName" hidden></span>
+      <button type="button" class="back" id="back" aria-label="Back">&#8249;</button>
+    </div>
+  </div>
+  <p class="hint">Tap a row. Tap back, even while it is still moving.</p>
+</main>
+<script>
+const MOVE_MS = 420;
+const FADE_MS = 150;
+const THUMB_RADIUS_PX = 10;
+const HERO_RADIUS_PX = 0;
+const ROW_FONT_PX = 15;
+const HERO_FONT_PX = 24;
+
+const $ = function (id) { return document.getElementById(id); };
+const phone = $('phone'), list = $('list'), detail = $('detail'), hero = $('hero'),
+  title = $('title'), flyImg = $('flyImg'), flyName = $('flyName'), back = $('back');
+const rows = Array.from(document.querySelectorAll('.row'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let row = null;
+let p = 0;          // 0 = list, 1 = detail
+let goal = 0;
+let tween = null;   // { from, start, duration }
+let raf = 0;
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function box(el) {
+  const a = el.getBoundingClientRect(), b = phone.getBoundingClientRect();
+  return { x: a.left - b.left - phone.clientLeft, y: a.top - b.top - phone.clientTop, w: a.width, h: a.height };
+}
+
+function render() {
+  const moving = p > 0 && p < 1;
+  list.style.opacity = 1 - p;
+  detail.style.opacity = p;
+  detail.style.visibility = goal === 1 || p > 0 ? 'visible' : 'hidden';
+  back.style.opacity = p;
+  back.style.visibility = goal === 1 || p > 0 ? 'visible' : 'hidden';
+  flyImg.hidden = flyName.hidden = !moving;
+  if (!row) return;
+  const thumb = row.querySelector('.thumb'), name = row.querySelector('.name');
+  thumb.style.visibility = name.style.visibility = p > 0 ? 'hidden' : '';
+  hero.style.visibility = title.style.visibility = p === 1 ? '' : 'hidden';
+  if (!moving) return;
+  const a = box(thumb), b = box(hero), c = box(name), d = box(title);
+  flyImg.style.left = lerp(a.x, b.x, p) + 'px';
+  flyImg.style.top = lerp(a.y, b.y, p) + 'px';
+  flyImg.style.width = lerp(a.w, b.w, p) + 'px';
+  flyImg.style.height = lerp(a.h, b.h, p) + 'px';
+  flyImg.style.borderRadius = lerp(THUMB_RADIUS_PX, HERO_RADIUS_PX, p) + 'px';
+  flyName.style.left = lerp(c.x, d.x, p) + 'px';
+  flyName.style.top = lerp(c.y, d.y, p) + 'px';
+  flyName.style.fontSize = lerp(ROW_FONT_PX, HERO_FONT_PX, p) + 'px';
+}
+
+function tick(now) {
+  const t = Math.max(0, Math.min(1, (now - tween.start) / tween.duration));
+  p = t === 1 ? goal : lerp(tween.from, goal, ease(t));
+  render();
+  raf = t < 1 ? requestAnimationFrame(tick) : 0;
+}
+
+function go(to) {
+  goal = to;
+  list.inert = to === 1;
+  detail.inert = back.inert = to === 0;
+  cancelAnimationFrame(raf);
+  if (reduced.matches) {
+    p = to;
+    render();
+    (to ? detail : list).animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS);
+  } else {
+    // A reversal takes time in proportion to the distance left.
+    tween = { from: p, start: performance.now(), duration: Math.max(1, MOVE_MS * Math.abs(to - p)) };
+    render();
+    raf = requestAnimationFrame(tick);
+  }
+}
+
+function open(next) {
+  if (row && row !== next) {
+    row.querySelector('.thumb').style.visibility = row.querySelector('.name').style.visibility = '';
+    p = 0;
+  }
+  row = next;
+  const pic = row.querySelector('.thumb').classList[1];
+  hero.className = 'hero ' + pic;
+  flyImg.className = 'fly ' + pic;
+  title.textContent = flyName.textContent = row.querySelector('.name').textContent;
+  go(1);
+  back.focus({ preventScroll: true });
+}
+
+function close() {
+  if (goal === 0) return;
+  go(0);
+  row.focus({ preventScroll: true });
+}
+
+rows.forEach(function (r) { r.addEventListener('click', function () { open(r); }); });
+back.addEventListener('click', close);
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+detail.inert = back.inert = true;
+render();
+</script>
+</body>
+</html>

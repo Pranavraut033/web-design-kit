@@ -1,0 +1,153 @@
+<!-- ponytail: the photos are drawn with CSS gradients, and on touch the trail follows a dragging finger -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image trail</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.area {
+  position: relative; overflow: hidden; width: 100%; height: 360px; border-radius: 12px;
+  background: var(--bg); cursor: crosshair;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.area p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: 14px; }
+.pic {
+  position: absolute; left: 0; top: 0; width: 92px; height: 116px; border-radius: 8px;
+  border: 1px solid var(--line); opacity: 0; pointer-events: none;
+}
+.p0 { background: radial-gradient(circle at 70% 28%, var(--surface) 0 10px, transparent 11px),
+  linear-gradient(160deg, transparent 58%, var(--accent) 59%), color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+.p1 { background: linear-gradient(180deg, color-mix(in srgb, var(--danger) 30%, var(--surface)) 55%, var(--danger) 56%); }
+.p2 { background: radial-gradient(circle at 50% 45%, var(--danger) 0 26px, transparent 27px), var(--track); }
+.p3 { background: linear-gradient(25deg, var(--text) 0 30%, transparent 31%),
+  linear-gradient(-35deg, var(--muted) 0 45%, transparent 46%), color-mix(in srgb, var(--accent) 20%, var(--surface)); }
+.p4 { background: linear-gradient(135deg, var(--accent), var(--danger)); }
+.p5 { background: repeating-linear-gradient(115deg, var(--muted) 0 12px, var(--track) 12px 24px); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="area" id="area">
+      <p id="label">Move across here</p>
+    </div>
+  </div>
+  <p class="hint">Move the pointer across the box, or drag a finger. Faster strokes space the pictures further apart.</p>
+</main>
+<script>
+const SPAWN_DISTANCE_PX = 56;
+const POOL_COUNT = 12;
+const SLIDE_MS = 400;
+const HOLD_MS = 500;
+const FADE_MS = 450;
+const END_SCALE = 0.4;
+const REDUCED_FADE_MS = 150;
+
+const area = document.getElementById('area');
+const label = document.getElementById('label');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const pool = [];
+for (let i = 0; i < POOL_COUNT; i++) {
+  const el = document.createElement('div');
+  el.className = 'pic p' + (i % 6);
+  area.appendChild(el);
+  pool.push({ el: el, born: 0, live: false });
+}
+
+let lastSpot = null;    // where the previous picture was dropped
+let next = 0;
+let raf = 0;
+
+function spawn(spot, from) {
+  const item = pool[next % POOL_COUNT];
+  item.el.style.zIndex = ++next;       // newest on top
+  item.born = performance.now();
+  item.live = true;
+  item.from = from;
+  item.to = spot;
+  label.style.visibility = 'hidden';
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+
+// Everything comes from each picture's age, so timing holds when frames drop.
+function tick() {
+  const now = performance.now();
+  const calm = reduced.matches;
+  const fadeMs = calm ? REDUCED_FADE_MS : FADE_MS;
+  let alive = false;
+  pool.forEach(function (item) {
+    if (!item.live) return;
+    const age = now - item.born;
+    const fade = Math.max(0, Math.min(1, (age - HOLD_MS) / fadeMs));
+    if (fade === 1) { item.live = false; item.el.style.opacity = 0; return; }
+    alive = true;
+    const t = calm ? 1 : Math.min(1, age / SLIDE_MS);
+    const ease = 1 - Math.pow(1 - t, 3);
+    const x = item.from.x + (item.to.x - item.from.x) * ease - item.el.offsetWidth / 2;
+    const y = item.from.y + (item.to.y - item.from.y) * ease - item.el.offsetHeight / 2;
+    const scale = calm ? 1 : 1 - (1 - END_SCALE) * fade * fade;
+    item.el.style.opacity = 1 - fade;
+    item.el.style.transform = 'translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')';
+  });
+  if (!alive) label.style.visibility = '';
+  raf = alive ? requestAnimationFrame(tick) : 0;
+}
+
+function point(e) {
+  if (!e.isPrimary) return;      // a second finger does not take over
+  const r = area.getBoundingClientRect();
+  const spot = {
+    x: Math.max(0, Math.min(r.width, e.clientX - r.left)),
+    y: Math.max(0, Math.min(r.height, e.clientY - r.top))
+  };
+  if (!lastSpot) {
+    lastSpot = spot;
+    if (e.type === 'pointerdown') spawn(spot, spot);
+  } else if (Math.hypot(spot.x - lastSpot.x, spot.y - lastSpot.y) >= SPAWN_DISTANCE_PX) {
+    spawn(spot, lastSpot);
+    lastSpot = spot;
+  }
+}
+
+function leave(e) { if (e.isPrimary) lastSpot = null; }
+
+area.addEventListener('pointerdown', point);
+area.addEventListener('pointermove', point);
+area.addEventListener('pointerleave', leave);
+area.addEventListener('pointercancel', leave);
+area.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') leave(e); });
+</script>
+</body>
+</html>

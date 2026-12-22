@@ -1,0 +1,286 @@
+<!-- ponytail: no haptics, no undo and no leading-side actions; Archive and Delete only remove the row from the page -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swipe actions</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.rows {
+  width: 100%; margin: 0; padding: 0; list-style: none; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 12px;
+}
+.row { position: relative; overflow: hidden; height: 56px; background: var(--track); }
+.row button {
+  position: absolute; top: 0; bottom: 0; padding: 0; border: 0; overflow: hidden;
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.row button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.row .archive { background: var(--track); color: var(--text); }
+.row .delete { right: 0; background: var(--danger); color: var(--on-accent); }
+.row .delete:focus-visible { outline-color: var(--on-accent); }
+.front {
+  position: relative; height: 100%; padding: 16px; background: var(--surface);
+  border-bottom: 1px solid var(--line); cursor: grab;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row { transition: opacity 150ms; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <ul class="rows" id="rows"></ul>
+  </div>
+  <p class="hint">Swipe a row left. Swipe far to delete. Tab reaches the buttons.</p>
+</main>
+<script>
+const ROW_TITLES = ['Invoice from the printer', 'Lunch on Friday?', 'Your parcel is on its way', 'Notes from Monday'];
+const ACTION_PX = 72;
+const SLOP_PX = 8;
+const OPEN_PAST_PX = ACTION_PX / 2;
+const FLICK_PX_PER_MS = 0.5;
+const VELOCITY_WINDOW_MS = 80;
+const STIFFNESS = 400;
+const DAMPING = 32;
+const FULL_SWIPE_RATIO = 0.6;
+const RUBBER_C = 0.55;
+const COLLAPSE_MS = 200;
+const FADE_MS = 150;
+
+const rows = document.getElementById('rows');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const OPEN_X = -2 * ACTION_PX;
+
+let items = [];
+let openRow = null;
+let drag = null;
+
+function rubber(pull, size) { return (1 - 1 / (pull * RUBBER_C / size + 1)) * size; }
+function unrubber(off, size) { return off * size / (RUBBER_C * (size - off)); }
+
+function render(r) {
+  r.front.style.transform = 'translateX(' + r.x + 'px)';
+  const shown = -r.x;
+  const full = r.gone === 'delete' || (!r.gone && drag && drag.row === r && shown > FULL_SWIPE_RATIO * r.li.offsetWidth);
+  r.del.style.width = (full ? Math.max(shown, ACTION_PX) : ACTION_PX) + 'px';
+}
+
+function halt(r) {
+  cancelAnimationFrame(r.raf);
+  r.raf = 0;
+}
+
+function tick(r, now) {
+  const dt = Math.max(0, Math.min((now - r.last) / 1000, 0.032));
+  r.last = now;
+  r.v += (-STIFFNESS * (r.x - r.target) - DAMPING * r.v) * dt;
+  r.x += r.v * dt;
+  let rest = Math.abs(r.x - r.target) < 0.01 && Math.abs(r.v) < 0.01;
+  if (r.gone && r.x <= r.target) rest = true;   // fully out: no need to bounce
+  if (rest) r.x = r.target;
+  render(r);
+  r.raf = 0;
+  if (!rest) r.raf = requestAnimationFrame(function (t) { tick(r, t); });
+  else if (r.gone) collapse(r);
+}
+
+// Move a row to a rest position: by spring, or at once with reduced motion.
+function settle(r, target, v) {
+  halt(r);
+  r.target = target;
+  r.v = v || 0;
+  if (target < 0) {
+    if (openRow && openRow !== r) settle(openRow, 0);
+    openRow = r;
+  } else if (openRow === r) {
+    openRow = null;
+  }
+  if (reduced.matches) {
+    r.x = target;
+    render(r);
+    return;
+  }
+  r.last = performance.now();
+  r.raf = requestAnimationFrame(function (t) { tick(r, t); });
+}
+
+function remove(r, kind, byKeyboard) {
+  if (r.gone) return;
+  const hadFocus = byKeyboard && r.li.contains(document.activeElement);
+  halt(r);
+  r.v = 0;
+  r.gone = kind;
+  if (openRow === r) openRow = null;
+  r.li.style.pointerEvents = 'none';
+
+  const index = items.indexOf(r);
+  items.splice(index, 1);
+  const next = items[index] || items[index - 1];
+  if (hadFocus && next) (kind === 'delete' ? next.del : next.archive).focus();
+
+  if (reduced.matches) {
+    r.li.style.opacity = 0;
+    setTimeout(function () { r.li.remove(); }, FADE_MS);
+    return;
+  }
+  render(r);
+  r.target = -r.li.offsetWidth;
+  r.last = performance.now();
+  r.raf = requestAnimationFrame(function (t) { tick(r, t); });
+}
+
+function collapse(r) {
+  r.li.style.height = r.li.offsetHeight + 'px';
+  r.li.offsetHeight;                 // apply the start height before the transition
+  r.li.style.transition = 'height ' + COLLAPSE_MS + 'ms ease-out';
+  r.li.style.height = '0px';
+  setTimeout(function () { r.li.remove(); }, COLLAPSE_MS);
+}
+
+// Finger speed over the last few samples, px per ms. Zero if the finger paused.
+function speed(samples, now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
+}
+
+function down(r, e) {
+  if (e.button !== 0 || drag || r.gone) return;
+  halt(r);                           // grab: keep the current position
+  r.front.setPointerCapture(e.pointerId);
+  drag = {
+    row: r, id: e.pointerId, sideways: false,
+    startX: e.clientX, startY: e.clientY, startRaw: 0,
+    samples: [{ t: e.timeStamp, x: e.clientX }]
+  };
+}
+
+function move(r, e) {
+  if (!drag || drag.row !== r || e.pointerId !== drag.id) return;
+  if (!drag.sideways) {
+    const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+    if (Math.hypot(dx, dy) < SLOP_PX) return;
+    if (Math.abs(dy) > Math.abs(dx)) {   // mostly vertical: leave it to the page
+      drag = null;
+      settle(r, r.target);
+      return;
+    }
+    drag.sideways = true;
+    drag.startX = e.clientX;             // start from here so the row does not jump
+    drag.startRaw = r.x > 0 ? unrubber(r.x, r.li.offsetWidth) : r.x;
+  }
+  const width = r.li.offsetWidth;
+  const raw = drag.startRaw + e.clientX - drag.startX;
+  r.x = raw > 0 ? rubber(raw, width) : Math.max(raw, -width);
+  drag.samples.push({ t: e.timeStamp, x: e.clientX });
+  if (drag.samples.length > 20) drag.samples.shift();
+  render(r);
+}
+
+function up(r, e) {
+  if (!drag || drag.row !== r || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (!d.sideways) {
+    settle(r, r.target);
+    return;
+  }
+  if (e.type === 'pointerup') d.samples.push({ t: e.timeStamp, x: e.clientX });
+  const vx = speed(d.samples, e.timeStamp);
+  if (-r.x > FULL_SWIPE_RATIO * r.li.offsetWidth) {
+    remove(r, 'delete');
+    return;
+  }
+  const open = vx < -FLICK_PX_PER_MS || (-r.x > OPEN_PAST_PX && vx <= FLICK_PX_PER_MS);
+  settle(r, open ? OPEN_X : 0, vx * 1000);
+}
+
+ROW_TITLES.forEach(function (title) {
+  const li = document.createElement('li');
+  li.className = 'row';
+
+  const archive = document.createElement('button');
+  archive.type = 'button';
+  archive.className = 'archive';
+  archive.textContent = 'Archive';
+  archive.setAttribute('aria-label', 'Archive ' + title);
+  archive.style.width = ACTION_PX + 'px';
+  archive.style.right = ACTION_PX + 'px';
+
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'delete';
+  del.textContent = 'Delete';
+  del.setAttribute('aria-label', 'Delete ' + title);
+  del.style.width = ACTION_PX + 'px';
+
+  const front = document.createElement('div');
+  front.className = 'front';
+  front.textContent = title;
+
+  li.append(archive, del, front);
+  rows.appendChild(li);
+
+  const r = { li: li, front: front, archive: archive, del: del, x: 0, v: 0, target: 0, last: 0, raf: 0, gone: '' };
+  items.push(r);
+
+  front.addEventListener('pointerdown', function (e) { down(r, e); });
+  front.addEventListener('pointermove', function (e) { move(r, e); });
+  front.addEventListener('pointerup', function (e) { up(r, e); });
+  front.addEventListener('pointercancel', function (e) { up(r, e); });
+  // detail is 0 when a button is pressed from the keyboard.
+  archive.addEventListener('click', function (e) { remove(r, 'archive', e.detail === 0); });
+  del.addEventListener('click', function (e) { remove(r, 'delete', e.detail === 0); });
+
+  // Keyboard: focusing a button uncovers it.
+  li.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.repeat) e.preventDefault(); });  // a held Enter must not delete row after row
+  li.addEventListener('focusin', function () {
+    if (!r.gone && r.target !== OPEN_X) settle(r, OPEN_X);
+  });
+  li.addEventListener('focusout', function (e) {
+    if (r.gone || (drag && drag.row === r) || li.contains(e.relatedTarget)) return;
+    if (r.target !== 0) settle(r, 0);
+  });
+});
+
+// Touching another row or anywhere outside closes the open row.
+document.addEventListener('pointerdown', function (e) {
+  if (openRow && !(drag && drag.row === openRow) && !openRow.li.contains(e.target)) settle(openRow, 0);
+});
+</script>
+</body>
+</html>

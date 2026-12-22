@@ -1,0 +1,218 @@
+<!-- ponytail: the particles and blur are a canvas and CSS stand-in for the Messages effect; it does not tilt with the phone or hide the message from screenshots -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden message reveal</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 260px; height: 440px;
+  border: 1px solid var(--line); border-radius: 32px; background: var(--bg);
+}
+button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chat { position: absolute; inset: 0; padding: 16px 12px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.msg { align-self: flex-start; padding: 8px 12px; border-radius: 18px; background: var(--track); font-size: 15px; }
+.ink {
+  position: relative; align-self: flex-end; width: 210px; height: 92px; border-radius: 20px; overflow: hidden;
+  background: var(--accent); color: var(--on-accent); cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.ink:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.layer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 14px; text-align: center; }
+.blurred { filter: blur(var(--blur)); }
+.sharp { background: var(--accent); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--on-accent); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="chat">
+        <div class="msg">So what did you get her?</div>
+        <div class="ink" id="ink" role="button" tabindex="0" aria-label="Hidden message. Press Enter to reveal.">
+          <div class="layer blurred" aria-hidden="true">Concert tickets for Saturday</div>
+          <div class="layer sharp" id="sharp" aria-hidden="true">Concert tickets for Saturday</div>
+          <canvas id="dust"></canvas>
+        </div>
+        <span class="sr" id="said" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Swipe across the blue bubble. It hides again shortly after. Enter or Space reveals it all.</p>
+</main>
+<script>
+const BRUSH_PX = 34;
+const POINT_STEP_PX = 10;
+const REHIDE_MS = 2500;
+const REFADE_MS = 700;
+const BLUR_PX = 7;
+const DOT_COUNT = 420;
+const DOT_SPEED_PX_PER_S = 14;
+const DOT_SIZE_PX = 1.6;
+const MAX_POINTS = 80;
+
+const ink = document.getElementById('ink');
+const sharp = document.getElementById('sharp');
+const canvas = document.getElementById('dust');
+const said = document.getElementById('said');
+const ctx = canvas.getContext('2d');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+ink.style.setProperty('--blur', BLUR_PX + 'px');
+
+const W = 210, H = 92;
+const ratio = window.devicePixelRatio || 1;
+canvas.width = W * ratio;
+canvas.height = H * ratio;
+ctx.scale(ratio, ratio);
+
+const dots = [];
+for (let n = 0; n < DOT_COUNT; n++) {
+  const angle = Math.random() * Math.PI * 2;
+  dots.push({ x: Math.random() * W, y: Math.random() * H, vx: Math.cos(angle), vy: Math.sin(angle), a: 0.3 + Math.random() * 0.7 });
+}
+
+let points = [];      // revealed spots: {x, y, t}
+let pointer = null;   // {id, x, y}
+let allUntil = 0;
+let last = performance.now();
+let raf = 0;
+
+function strength(t, now) {
+  return Math.max(0, Math.min(1, (t + REHIDE_MS - now) / REFADE_MS));
+}
+
+function draw(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  if (pointer) add(pointer.x, pointer.y, now);   // a resting finger keeps its spot open
+  points = points.filter(function (p) { return strength(p.t, now) > 0; });
+  const all = strength(allUntil - REHIDE_MS, now);
+
+  const layers = points.map(function (p) {
+    const s = strength(p.t, now);
+    const solid = 'color-mix(in srgb, var(--text) ' + Math.round(s * 100) + '%, transparent)';
+    return 'radial-gradient(circle ' + BRUSH_PX + 'px at ' + p.x.toFixed(1) + 'px ' + p.y.toFixed(1) + 'px, ' +
+      solid + ' 55%, transparent)';
+  });
+  if (all) {
+    const c = 'color-mix(in srgb, var(--text) ' + Math.round(all * 100) + '%, transparent)';
+    layers.push('linear-gradient(' + c + ', ' + c + ')');
+  }
+  const mask = layers.join(',') || 'linear-gradient(transparent, transparent)';
+  sharp.style.webkitMaskImage = mask;
+  sharp.style.maskImage = mask;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = getComputedStyle(canvas).color;
+  dots.forEach(function (d) {
+    if (!reduced.matches) {
+      d.x = (d.x + d.vx * DOT_SPEED_PX_PER_S * dt + W) % W;
+      d.y = (d.y + d.vy * DOT_SPEED_PX_PER_S * dt + H) % H;
+    }
+    let open = all;
+    for (let k = 0; k < points.length; k++) {
+      const p = points[k];
+      const dx = d.x - p.x, dy = d.y - p.y;
+      if (dx * dx + dy * dy < BRUSH_PX * BRUSH_PX) open = Math.max(open, strength(p.t, now));
+    }
+    ctx.globalAlpha = d.a * (1 - open);
+    ctx.fillRect(d.x, d.y, DOT_SIZE_PX, DOT_SIZE_PX);
+  });
+  // Under reduced motion the dots are still, so the loop only runs while something is revealed.
+  raf = !reduced.matches || points.length || all ? requestAnimationFrame(draw) : 0;
+}
+
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(draw); }
+}
+
+function add(x, y, now) {
+  // Going over a cleared spot renews it, so scrubbing does not use up MAX_POINTS.
+  const k = points.findIndex(function (p) { return Math.hypot(x - p.x, y - p.y) < POINT_STEP_PX; });
+  const spot = k < 0 ? { x: x, y: y } : points.splice(k, 1)[0];
+  spot.t = now;
+  points.push(spot);
+  if (points.length > MAX_POINTS) points.shift();
+}
+
+function local(e) {
+  const r = ink.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+}
+
+ink.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || pointer) return;
+  ink.setPointerCapture(e.pointerId);
+  const p = local(e);
+  pointer = { id: e.pointerId, x: p.x, y: p.y };
+  add(p.x, p.y, performance.now());
+  run();
+});
+
+ink.addEventListener('pointermove', function (e) {
+  if (!pointer || e.pointerId !== pointer.id) return;
+  const p = local(e);
+  const now = performance.now();
+  const steps = Math.ceil(Math.hypot(p.x - pointer.x, p.y - pointer.y) / POINT_STEP_PX);
+  for (let k = 1; k <= steps; k++) {   // fill the gap a fast swipe leaves
+    add(pointer.x + (p.x - pointer.x) * k / steps, pointer.y + (p.y - pointer.y) * k / steps, now);
+  }
+  pointer.x = p.x;
+  pointer.y = p.y;
+});
+
+function release(e) {
+  if (pointer && e.pointerId === pointer.id) pointer = null;
+}
+ink.addEventListener('pointerup', release);
+ink.addEventListener('pointercancel', release);
+
+ink.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  allUntil = performance.now() + REHIDE_MS;
+  said.textContent = 'Concert tickets for Saturday';
+  run();
+});
+ink.addEventListener('blur', function () { said.textContent = ''; });
+
+reduced.addEventListener('change', run);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', run);
+run();
+</script>
+</body>
+</html>

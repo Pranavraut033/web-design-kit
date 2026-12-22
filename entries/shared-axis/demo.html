@@ -1,0 +1,153 @@
+<!-- ponytail: three fixed screens in a drawn phone frame; no predictive back gesture, and the axis picker is only for this demo -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared axis</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone { position: relative; width: 232px; height: 390px; overflow: hidden; border: 1px solid var(--line); border-radius: 28px; background: var(--bg); user-select: none; -webkit-user-select: none; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active { opacity: 0.7; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.axes { display: flex; gap: 8px; }
+.axes button { min-width: 64px; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: transparent; }
+.axes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.screen { position: absolute; top: 0; left: 0; right: 0; bottom: 76px; padding: 20px 16px; }
+.screen[hidden] { display: none; }
+h2 { margin: 0 0 16px; font-size: 20px; }
+.item { height: 48px; margin-bottom: 10px; padding: 12px; border-radius: 12px; background: var(--surface); font-size: 14px; }
+.nav { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; justify-content: space-between; }
+.nav button { min-width: 88px; min-height: 44px; border: 0; border-radius: 12px; background: var(--track); font-weight: 500; }
+.nav button:disabled { opacity: 0.4; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="axes" role="group" aria-label="Axis">
+      <button type="button" data-axis="x" aria-pressed="true">X</button>
+      <button type="button" data-axis="y" aria-pressed="false">Y</button>
+      <button type="button" data-axis="z" aria-pressed="false">Z</button>
+    </div>
+    <div class="phone">
+      <div class="screen"><h2>1. Delivery</h2><div class="item">Home address</div><div class="item">Pick-up point</div><div class="item">Office</div></div>
+      <div class="screen" hidden><h2>2. Payment</h2><div class="item">Card</div><div class="item">Bank transfer</div><div class="item">Cash on delivery</div></div>
+      <div class="screen" hidden><h2>3. Review</h2><div class="item">2 items</div><div class="item">Arrives Friday</div><div class="item">Total 24.00</div></div>
+      <div class="nav">
+        <button type="button" id="back" disabled>Back</button>
+        <button type="button" id="next">Next</button>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Press Next and Back. Change the axis to compare.</p>
+</main>
+<script>
+const MOVE_MS = 300;
+const OUT_FADE_PART = 0.35;
+const SLIDE_PX = 30;
+const Z_SMALL_SCALE = 0.8;
+const Z_LARGE_SCALE = 1.1;
+const FADE_MS = 150;
+const EASING = 'cubic-bezier(0.4, 0, 0.2, 1)';
+
+const screens = Array.from(document.querySelectorAll('.screen'));
+const back = document.getElementById('back');
+const next = document.getElementById('next');
+const axes = Array.from(document.querySelectorAll('[data-axis]'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let index = 0;
+let axis = 'x';
+let running = [];
+
+// Where a screen sits when it is off stage. side is 1 (ahead) or -1 (behind).
+function away(side) {
+  if (axis === 'z') return 'scale(' + (side > 0 ? Z_SMALL_SCALE : Z_LARGE_SCALE) + ')';
+  return 'translate' + axis.toUpperCase() + '(' + side * SLIDE_PX + 'px)';
+}
+
+function look(el) {
+  const s = getComputedStyle(el);
+  return { opacity: Number(s.opacity), transform: s.transform };
+}
+
+function go(to) {
+  if (to < 0 || to >= screens.length || to === index) return;
+  const dir = to > index ? 1 : -1;
+  const from = screens[index], into = screens[to];
+  // Read where both screens are now, so a press mid-way carries on from there.
+  const fromNow = look(from);
+  const intoNow = into.hidden ? { opacity: 0, transform: away(dir) } : look(into);
+  running.forEach(function (a) { a.cancel(); });
+  index = to;
+  screens.forEach(function (s) {
+    s.hidden = s !== from && s !== into;
+    s.inert = s !== into;
+  });
+  const focused = document.activeElement;
+  back.disabled = index === 0;
+  next.disabled = index === screens.length - 1;
+  if (focused && focused.disabled) (next.disabled ? back : next).focus({ preventScroll: true });
+
+  function done() { from.hidden = true; }
+  if (reduced.matches) {
+    done();
+    running = [into.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS)];
+    return;
+  }
+  const t = { duration: MOVE_MS, fill: 'both' };
+  const move = { duration: MOVE_MS, fill: 'both', easing: EASING };
+  running = [
+    from.animate([{ transform: fromNow.transform }, { transform: away(-dir) }], move),
+    into.animate([{ transform: intoNow.transform }, { transform: 'none' }], move),
+    from.animate([{ opacity: fromNow.opacity }, { opacity: 0, offset: OUT_FADE_PART }, { opacity: 0 }], t),
+    into.animate([{ opacity: intoNow.opacity }, { opacity: intoNow.opacity, offset: OUT_FADE_PART }, { opacity: 1 }], t)
+  ];
+  const mine = running;
+  mine[0].onfinish = function () {
+    done();
+    mine.forEach(function (a) { a.cancel(); });
+  };
+}
+
+back.addEventListener('click', function () { go(index - 1); });
+next.addEventListener('click', function () { go(index + 1); });
+axes.forEach(function (b) {
+  b.addEventListener('click', function () {
+    axis = b.dataset.axis;
+    axes.forEach(function (o) { o.setAttribute('aria-pressed', o === b); });
+  });
+});
+</script>
+</body>
+</html>

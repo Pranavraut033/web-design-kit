@@ -1,0 +1,250 @@
+<!-- ponytail: the left edge of the drawn frame stands in for the screen edge; it does not compete with a system back gesture, and the edge zone is wider than a phone needs so a mouse can hit it -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edge-swipe drawer</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 260px; height: 440px; padding: 0;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+  user-select: none; -webkit-user-select: none;
+}
+button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.app { position: absolute; inset: 0; background: var(--surface); }
+.top { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.menu { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--text); }
+.row { display: flex; gap: 10px; align-items: center; padding: 14px 16px; }
+.row i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--track); }
+.row b { display: block; height: 10px; width: 130px; margin-bottom: 8px; border-radius: 5px; background: var(--track); }
+.row b + b { width: 90px; margin: 0; }
+.edge { position: absolute; left: 0; top: 56px; bottom: 0; width: var(--edge-px); touch-action: none; }
+.edge::after { content: ''; position: absolute; left: 4px; top: 45%; width: 4px; height: 36px; border-radius: 2px; background: var(--line); }
+.scrim { position: absolute; inset: 0; background: var(--text); opacity: 0; pointer-events: none; touch-action: none; }
+@media (prefers-color-scheme: dark) { .scrim { background: var(--bg); } }
+.drawer {
+  position: absolute; top: 0; bottom: 0; right: 100%; width: 200px; padding: 40px 10px;
+  background: var(--surface); border-right: 1px solid var(--line); touch-action: none; visibility: hidden;
+}
+/* Covers the gap that opens at the left if the drawer is pulled past its width. */
+.drawer::before { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 100%; background: var(--surface); }
+.drawer button { display: block; width: 100%; height: 44px; padding: 0 12px; text-align: left; border: 0; border-radius: 10px; background: transparent; color: var(--text); }
+.drawer button[aria-current="page"] { background: var(--track); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage phone" id="frame">
+    <div class="app" id="app">
+      <div class="top">
+        <button type="button" class="menu" id="menu" aria-label="Open menu" aria-expanded="false">
+          <svg width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h16M3 11h16M3 16h16"/></svg>
+        </button>
+        <strong id="title">Inbox</strong>
+      </div>
+      <div class="row"><i></i><span><b></b><b></b></span></div>
+      <div class="row"><i></i><span><b></b><b></b></span></div>
+      <div class="row"><i></i><span><b></b><b></b></span></div>
+      <div class="row"><i></i><span><b></b><b></b></span></div>
+      <div class="edge" id="edge"></div>
+    </div>
+    <div class="scrim" id="scrim"></div>
+    <nav class="drawer" id="drawer" aria-label="Menu">
+      <button type="button" aria-current="page">Inbox</button>
+      <button type="button">Starred</button>
+      <button type="button">Sent</button>
+      <button type="button">Archive</button>
+    </nav>
+  </div>
+  <p class="hint">Swipe in from the left edge. Swipe back, tap outside or press Escape to close.</p>
+</main>
+<script>
+const EDGE_PX = 28;
+const SLOP_PX = 6;
+const FLICK_PX_PER_MS = 0.4;
+const VELOCITY_WINDOW_MS = 80;
+const OPEN_FRACTION = 0.5;
+const RUBBER_FACTOR = 0.55;
+const OVERPULL_FRACTION = 0.2;
+const SCRIM_MAX_RATIO = 0.4;
+const STIFFNESS = 400;
+const DAMPING = 40;
+const SUBSTEP_MS = 4;
+const MAX_FRAME_MS = 64;
+
+const frame = document.getElementById('frame');
+const app = document.getElementById('app');
+const edge = document.getElementById('edge');
+const scrim = document.getElementById('scrim');
+const drawer = document.getElementById('drawer');
+const menu = document.getElementById('menu');
+const title = document.getElementById('title');
+const items = Array.from(drawer.children);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+frame.style.setProperty('--edge-px', EDGE_PX + 'px');
+
+let x = 0;          // how much of the drawer shows, px
+let v = 0;          // px/s
+let target = 0;
+let open = false;
+let drag = null;
+let swiped = false;
+let raf = 0;
+let last = 0;
+
+const width = function () { return drawer.offsetWidth; };
+
+function render() {
+  const share = Math.max(0, Math.min(1, x / width()));
+  drawer.style.transform = 'translateX(' + x + 'px)';
+  drawer.style.visibility = x > 0 || open ? 'visible' : 'hidden';
+  scrim.style.opacity = share * SCRIM_MAX_RATIO;
+  scrim.style.pointerEvents = open || x > 0 ? 'auto' : 'none';
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+
+function tick(now) {
+  let left = Math.max(0, Math.min(now - last, MAX_FRAME_MS)) / 1000;
+  last = now;
+  while (left > 0) {
+    const dt = Math.min(left, SUBSTEP_MS / 1000);
+    v += (-STIFFNESS * (x - target) - DAMPING * v) * dt;
+    x += v * dt;
+    left -= dt;
+  }
+  if (x < 0) { x = 0; v = 0; }
+  const rest = Math.abs(x - target) < 0.01 && Math.abs(v) < 0.01;
+  if (rest) { x = target; v = 0; }
+  render();
+  raf = rest ? 0 : requestAnimationFrame(tick);
+}
+
+function settle(show) {
+  halt();
+  const changed = open !== show;
+  open = show;
+  target = show ? width() : 0;
+  menu.setAttribute('aria-expanded', String(show));
+  drawer.inert = !show;
+  app.inert = show;
+  render();                                // visible before it can take focus
+  if (changed) (show ? items[0] : menu).focus({ preventScroll: true });
+  if (reduced.matches) { x = target; v = 0; render(); return; }
+  last = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+menu.addEventListener('click', function () { v = 0; settle(true); });
+scrim.addEventListener('click', function () { if (!swiped) { v = 0; settle(false); } });
+items.forEach(function (b) {
+  b.addEventListener('click', function (e) {
+    if (swiped && e.detail !== 0) return;
+    items.forEach(function (o) { o.removeAttribute('aria-current'); });
+    b.setAttribute('aria-current', 'page');
+    title.textContent = b.textContent;
+    v = 0;
+    settle(false);
+  });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && open) { drag = null; v = 0; settle(false); }
+});
+
+function begin(e) {
+  drag.active = true;
+  swiped = true;
+  halt();
+  v = 0;
+  drag.startX = e.clientX;
+  drag.from = Math.min(x, width());
+  frame.setPointerCapture(e.pointerId);
+}
+
+frame.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  swiped = false;
+  // Closed, only the edge zone starts a swipe. Open or moving, the drawer and scrim do too.
+  if (e.target !== edge && !open && x === 0) return;
+  drag = {
+    id: e.pointerId, downX: e.clientX, downY: e.clientY, active: false,
+    samples: [{ t: e.timeStamp, x: e.clientX }]
+  };
+  // Caught mid-animation. The last pixel of a settling spring does not count, so taps still land.
+  if (raf && Math.abs(x - target) > 1) begin(e);
+});
+window.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.samples.push({ t: e.timeStamp, x: e.clientX });
+  if (drag.samples.length > 20) drag.samples.shift();
+  if (!drag.active) {
+    const dx = Math.abs(e.clientX - drag.downX), dy = Math.abs(e.clientY - drag.downY);
+    if (Math.max(dx, dy) <= SLOP_PX) return;
+    if (dy > dx) { drag = null; return; }   // a vertical move belongs to the page
+    begin(e);
+    drag.startX = drag.downX;
+  }
+  const w = width();
+  let next = Math.max(0, drag.from + e.clientX - drag.startX);
+  if (next > w) next = w + (1 - 1 / ((next - w) * RUBBER_FACTOR / w + 1)) * w * OVERPULL_FRACTION;
+  x = next;
+  render();
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  if (!d.active) return;
+  if (e.type === 'pointercancel') { v = 0; settle(open); return; }
+  const recent = d.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  let speed = 0;                            // px/ms
+  if (recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) speed = (b.x - a.x) / (b.t - a.t);
+  }
+  v = speed * 1000;
+  settle(Math.abs(speed) > FLICK_PX_PER_MS ? speed > 0 : x > width() * OPEN_FRACTION);
+}
+window.addEventListener('pointerup', release);
+window.addEventListener('pointercancel', release);
+
+drawer.inert = true;
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!-- ponytail: no swipe-from-edge back gesture and no large-title or shared nav bar motion; both screens move as whole panels -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Push and slide transition</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 260px; height: 440px;
+  border: 1px solid var(--line); border-radius: 32px; background: var(--bg);
+}
+button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.screen {
+  position: absolute; inset: 0; background: var(--bg); padding: 20px 14px;
+  display: flex; flex-direction: column; gap: 10px;
+  transition: transform var(--dur) cubic-bezier(0.2, 0, 0, 1), visibility 0s;
+}
+.screen h2 { margin: 0 0 6px; font-size: 20px; }
+.row, .back {
+  min-height: 48px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); text-align: left; padding: 0 14px;
+}
+.back { align-self: flex-start; min-height: 44px; color: var(--accent); }
+.row:active, .back:active { background: var(--track); }
+.block { height: 90px; border-radius: 12px; background: var(--track); }
+.line { height: 10px; border-radius: 5px; background: var(--track); }
+.detail { transform: translateX(100%); visibility: hidden; transition: transform var(--dur) cubic-bezier(0.2, 0, 0, 1), visibility 0s var(--dur); }
+.pushed .list { transform: translateX(-100%); visibility: hidden; transition: transform var(--dur) cubic-bezier(0.2, 0, 0, 1), visibility 0s var(--dur); }
+.pushed .detail { transform: none; visibility: visible; transition: transform var(--dur) cubic-bezier(0.2, 0, 0, 1), visibility 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .screen, .pushed .screen { transform: none; transition: opacity var(--fade), visibility 0s var(--fade); }
+  .detail { opacity: 0; }
+  .pushed .detail { opacity: 1; transition: opacity var(--fade), visibility 0s; }
+  .pushed .list { opacity: 0; }
+  .list { transition: opacity var(--fade), visibility 0s; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <section class="screen list" id="list">
+        <h2>Settings</h2>
+        <button type="button" class="row">General</button>
+        <button type="button" class="row">Notifications</button>
+        <button type="button" class="row">Privacy</button>
+      </section>
+      <section class="screen detail" id="detail">
+        <button type="button" class="back" id="back">&lsaquo; Settings</button>
+        <h2 id="title">General</h2>
+        <div class="block"></div>
+        <div class="line"></div>
+        <div class="line"></div>
+      </section>
+    </div>
+  </div>
+  <p class="hint">Tap a row. The new screen pushes the old one out. Back or Escape reverses it.</p>
+</main>
+<script>
+const SLIDE_MS = 350;
+const FADE_MS = 150;
+
+const phone = document.getElementById('phone');
+const back = document.getElementById('back');
+const title = document.getElementById('title');
+
+phone.style.setProperty('--dur', SLIDE_MS + 'ms');
+phone.style.setProperty('--fade', FADE_MS + 'ms');
+
+let opener = null;
+
+function push(row) {
+  opener = row;
+  title.textContent = row.textContent;
+  phone.classList.add('pushed');
+  back.focus({ preventScroll: true });
+}
+
+function pop() {
+  if (!phone.classList.contains('pushed')) return;
+  phone.classList.remove('pushed');
+  opener.focus({ preventScroll: true });
+}
+
+document.querySelectorAll('.row').forEach(function (row) {
+  row.addEventListener('click', function () { push(row); });
+});
+back.addEventListener('click', pop);
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') pop(); });
+phone.addEventListener('scroll', function () { phone.scrollLeft = 0; });
+</script>
+</body>
+</html>

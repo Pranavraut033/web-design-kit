@@ -1,0 +1,263 @@
+<!-- ponytail: a mouse cannot pinch, so the wheel or a trackpad pinch zooms about the pointer; no momentum after a pan, no haptics, and the picture is a vector drawing that stays sharp where a photo would load more detail -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinch to zoom</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.art { display: block; width: 264px; height: 340px; }
+.art .land { fill: var(--surface); }
+.art .water { fill: color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+.art .park, .art .tree { fill: color-mix(in srgb, var(--accent) 14%, var(--track)); }
+.art .tree { stroke: var(--muted); stroke-width: 1; }
+.art .block { fill: var(--track); stroke: var(--line); stroke-width: 0.5; }
+.art .road { fill: none; stroke: var(--line); stroke-width: 7; }
+.art .lane { fill: none; stroke: var(--surface); stroke-width: 0.8; stroke-dasharray: 4 3; }
+.art .pin { fill: var(--danger); }
+.art text { fill: var(--text); font-size: 9px; text-anchor: middle; }
+.art text.tiny { font-size: 4px; }
+.viewer {
+  position: relative; overflow: hidden; width: 264px; height: 340px; border-radius: 12px;
+  outline: 1px solid var(--line); touch-action: none; cursor: grab;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.viewer:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.layer { width: 264px; height: 340px; transform-origin: 0 0; }
+.status { margin: 0; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="viewer" id="viewer" tabindex="0" role="group" aria-label="Map. Plus and minus zoom, arrows pan, 0 resets.">
+      <div class="layer" id="layer"><svg class="art" viewBox="0 0 264 340" aria-hidden="true"><rect class="land" width="264" height="340"/><path class="water" d="M0 232C50 205 90 262 150 244S230 206 264 222V292C220 276 190 318 130 310S40 288 0 306Z"/><rect class="park" x="150" y="34" width="92" height="78" rx="8"/><circle class="tree" cx="162" cy="48" r="6"/><circle class="tree" cx="180" cy="60" r="6"/><circle class="tree" cx="204" cy="46" r="6"/><circle class="tree" cx="222" cy="70" r="6"/><circle class="tree" cx="170" cy="92" r="6"/><circle class="tree" cx="196" cy="88" r="6"/><circle class="tree" cx="228" cy="98" r="6"/><circle class="tree" cx="212" cy="100" r="6"/><rect class="block" x="10" y="12" width="20" height="12" rx="2"/><rect class="block" x="40" y="12" width="20" height="18" rx="2"/><rect class="block" x="70" y="12" width="18" height="12" rx="2"/><rect class="block" x="100" y="12" width="22" height="12" rx="2"/><rect class="block" x="130" y="12" width="20" height="18" rx="2"/><rect class="block" x="10" y="38" width="18" height="18" rx="2"/><rect class="block" x="40" y="38" width="18" height="12" rx="2"/><rect class="block" x="70" y="38" width="18" height="16" rx="2"/><rect class="block" x="100" y="38" width="20" height="12" rx="2"/><rect class="block" x="130" y="38" width="18" height="12" rx="2"/><rect class="block" x="10" y="64" width="22" height="16" rx="2"/><rect class="block" x="40" y="64" width="18" height="18" rx="2"/><rect class="block" x="70" y="64" width="18" height="12" rx="2"/><rect class="block" x="100" y="64" width="22" height="18" rx="2"/><rect class="block" x="130" y="64" width="22" height="12" rx="2"/><rect class="block" x="10" y="90" width="22" height="18" rx="2"/><rect class="block" x="40" y="90" width="20" height="12" rx="2"/><rect class="block" x="70" y="90" width="18" height="12" rx="2"/><rect class="block" x="100" y="90" width="22" height="12" rx="2"/><rect class="block" x="130" y="90" width="20" height="16" rx="2"/><rect class="block" x="10" y="116" width="18" height="18" rx="2"/><rect class="block" x="40" y="116" width="18" height="18" rx="2"/><rect class="block" x="70" y="116" width="20" height="18" rx="2"/><rect class="block" x="100" y="116" width="22" height="12" rx="2"/><rect class="block" x="130" y="116" width="18" height="18" rx="2"/><rect class="block" x="10" y="142" width="22" height="18" rx="2"/><rect class="block" x="40" y="142" width="18" height="16" rx="2"/><rect class="block" x="70" y="142" width="18" height="18" rx="2"/><rect class="block" x="100" y="142" width="22" height="12" rx="2"/><rect class="block" x="130" y="142" width="22" height="12" rx="2"/><rect class="block" x="10" y="168" width="22" height="12" rx="2"/><rect class="block" x="40" y="168" width="20" height="18" rx="2"/><rect class="block" x="70" y="168" width="22" height="16" rx="2"/><rect class="block" x="100" y="168" width="20" height="16" rx="2"/><rect class="block" x="130" y="168" width="22" height="16" rx="2"/><rect class="block" x="10" y="194" width="20" height="16" rx="2"/><rect class="block" x="40" y="194" width="18" height="12" rx="2"/><rect class="block" x="70" y="194" width="22" height="12" rx="2"/><rect class="block" x="100" y="194" width="18" height="18" rx="2"/><rect class="block" x="130" y="194" width="20" height="18" rx="2"/><rect class="block" x="152" y="130" width="18" height="15" rx="2"/><rect class="block" x="178" y="130" width="18" height="15" rx="2"/><rect class="block" x="204" y="130" width="18" height="15" rx="2"/><rect class="block" x="230" y="130" width="18" height="15" rx="2"/><rect class="block" x="152" y="154" width="18" height="15" rx="2"/><rect class="block" x="178" y="154" width="18" height="15" rx="2"/><rect class="block" x="204" y="154" width="18" height="15" rx="2"/><rect class="block" x="230" y="154" width="18" height="15" rx="2"/><rect class="block" x="152" y="178" width="18" height="15" rx="2"/><rect class="block" x="178" y="178" width="18" height="15" rx="2"/><rect class="block" x="204" y="178" width="18" height="15" rx="2"/><rect class="block" x="230" y="178" width="18" height="15" rx="2"/><path class="road" d="M0 118H264M145 0V340M0 214L264 120"/><path class="lane" d="M0 118H264M145 0V340"/><circle class="pin" cx="196" cy="70" r="4"/><text x="196" y="82">Pond Gardens</text><circle class="pin" cx="52" cy="70" r="3"/><text x="52" y="77" class="tiny">corner bakery, open till 6</text><circle class="pin" cx="96" cy="175" r="3"/><text x="96" y="182" class="tiny">library (step-free entrance)</text><text x="80" y="266">Mill River</text><text x="206" y="330" class="tiny">scale 1 : 5000</text></svg></div>
+    </div>
+    <p class="status" id="status" aria-live="polite">1.0&#215;</p>
+  </div>
+  <p class="hint">Pinch with two fingers, or scroll the wheel over the map. Drag to pan. Keys: + - arrows 0.</p>
+</main>
+<script>
+const MIN_SCALE = 1;
+const MAX_SCALE = 5;
+const RUBBER_EXPONENT = 0.4;
+const RUBBER_FACTOR = 0.55;
+const WHEEL_SCALE_PER_PX = 0.0025;
+const PINCH_WHEEL_SCALE_PER_PX = 0.01;
+const KEY_SCALE_STEP_RATIO = 1.4;
+const KEY_PAN_PX = 40;
+const STIFFNESS = 300;
+const DAMPING = 32;
+const SUBSTEP_MS = 4;
+const MAX_FRAME_MS = 64;
+
+const viewer = document.getElementById('viewer');
+const layer = document.getElementById('layer');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const at = { s: 1, x: 0, y: 0 };      // scale, and offset of the picture in px
+const vel = { s: 0, x: 0, y: 0 };
+let goal = null;
+const points = new Map();             // pointerId -> {x, y} inside the viewer
+let base = null;                      // state at the last change of finger count
+let raf = 0;
+let last = 0;
+
+const width = function () { return viewer.clientWidth; };
+const height = function () { return viewer.clientHeight; };
+const clamp = function (n, lo, hi) { return Math.max(lo, Math.min(hi, n)); };
+
+function render() {
+  layer.style.transform = 'translate(' + at.x + 'px, ' + at.y + 'px) scale(' + at.s + ')';
+  status.textContent = at.s.toFixed(1) + '\u00d7';
+}
+
+// Give past a limit, with growing resistance.
+function band(value, lo, hi, size) {
+  const edge = clamp(value, lo, hi);
+  const pull = Math.abs(value - edge);
+  if (!pull) return value;
+  return edge + Math.sign(value - edge) * (1 - 1 / (pull * RUBBER_FACTOR / size + 1)) * size;
+}
+function bandScale(s) {
+  if (s > MAX_SCALE) return MAX_SCALE * Math.pow(s / MAX_SCALE, RUBBER_EXPONENT);
+  if (s < MIN_SCALE) return MIN_SCALE * Math.pow(s / MIN_SCALE, RUBBER_EXPONENT);
+  return s;
+}
+function unbandScale(s) {
+  if (s > MAX_SCALE) return MAX_SCALE * Math.pow(s / MAX_SCALE, 1 / RUBBER_EXPONENT);
+  if (s < MIN_SCALE) return MIN_SCALE * Math.pow(s / MIN_SCALE, 1 / RUBBER_EXPONENT);
+  return s;
+}
+// Inverse of band(), so a grab past a limit does not jump.
+function unband(value, lo, hi, size) {
+  const edge = clamp(value, lo, hi);
+  const off = Math.min(Math.abs(value - edge), size * 0.99);
+  if (!off) return value;
+  return edge + Math.sign(value - edge) * (1 / (1 - off / size) - 1) * size / RUBBER_FACTOR;
+}
+
+// Where the picture must end up so no blank edge shows, keeping point (cx, cy) fixed.
+function settled(scale, cx, cy) {
+  const s = clamp(scale, MIN_SCALE, MAX_SCALE);
+  const px = (cx - at.x) / at.s, py = (cy - at.y) / at.s;
+  return { s: s, x: clamp(cx - px * s, width() * (1 - s), 0), y: clamp(cy - py * s, height() * (1 - s), 0) };
+}
+
+function halt() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+  goal = null;
+}
+
+function tick(now) {
+  let left = clamp(now - last, 0, MAX_FRAME_MS) / 1000;
+  last = now;
+  while (left > 0) {
+    const dt = Math.min(left, SUBSTEP_MS / 1000);
+    for (const k in at) {
+      vel[k] += (-STIFFNESS * (at[k] - goal[k]) - DAMPING * vel[k]) * dt;
+      at[k] += vel[k] * dt;
+    }
+    left -= dt;
+  }
+  const rest = Object.keys(at).every(function (k) {
+    const eps = k === 's' ? 0.001 : 0.01;
+    return Math.abs(at[k] - goal[k]) < eps && Math.abs(vel[k]) < eps;
+  });
+  if (rest) Object.assign(at, goal);
+  render();
+  raf = rest ? 0 : requestAnimationFrame(tick);
+}
+
+function springTo(to) {
+  halt();
+  if (reduced.matches) { Object.assign(at, to); render(); return; }
+  goal = to;
+  vel.s = vel.x = vel.y = 0;
+  last = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+function local(e) {
+  const r = viewer.getBoundingClientRect();
+  return { x: e.clientX - r.left - viewer.clientLeft, y: e.clientY - r.top - viewer.clientTop };
+}
+function middle() {
+  const p = Array.from(points.values()).slice(0, 2);
+  if (p.length === 1) return { x: p[0].x, y: p[0].y, d: 0 };
+  return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) };
+}
+// Take the current picture as the new starting point. Used whenever fingers are added or lifted.
+function rebase() {
+  const m = middle();
+  const s = unbandScale(at.s);
+  base = {
+    m: m, s: s,
+    px: (m.x - at.x) / at.s, py: (m.y - at.y) / at.s   // picture point under the fingers
+  };
+  if (points.size === 1) {
+    base.x = unband(at.x, width() * (1 - at.s), 0, width());
+    base.y = unband(at.y, height() * (1 - at.s), 0, height());
+  }
+}
+
+viewer.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || points.size >= 2) return;
+  viewer.setPointerCapture(e.pointerId);
+  halt();
+  points.set(e.pointerId, local(e));
+  rebase();
+});
+
+viewer.addEventListener('pointermove', function (e) {
+  if (!points.has(e.pointerId)) return;
+  points.set(e.pointerId, local(e));
+  const m = middle();
+  if (points.size === 2) {
+    const raw = base.m.d ? base.s * m.d / base.m.d : base.s;
+    at.s = bandScale(Math.max(raw, 0.05));
+    at.x = m.x - base.px * at.s;       // the point between the fingers stays between them
+    at.y = m.y - base.py * at.s;
+  } else {
+    at.x = band(base.x + m.x - base.m.x, width() * (1 - at.s), 0, width());
+    at.y = band(base.y + m.y - base.m.y, height() * (1 - at.s), 0, height());
+  }
+  render();
+});
+
+function release(e) {
+  if (!points.has(e.pointerId)) return;
+  const m = middle();
+  points.delete(e.pointerId);
+  if (points.size) { rebase(); return; }
+  springTo(settled(at.s, m.x, m.y));
+}
+viewer.addEventListener('pointerup', release);
+viewer.addEventListener('pointercancel', release);
+viewer.addEventListener('lostpointercapture', release);
+
+viewer.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  if (points.size) return;
+  halt();
+  const rate = e.ctrlKey ? PINCH_WHEEL_SCALE_PER_PX : WHEEL_SCALE_PER_PX;
+  const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+  const m = local(e);
+  Object.assign(at, settled(at.s * Math.exp(-px * rate), m.x, m.y));
+  render();
+}, { passive: false });
+
+viewer.addEventListener('keydown', function (e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;   // leave the browser's own zoom keys alone
+  const from = goal || at;
+  const cx = width() / 2, cy = height() / 2;
+  const pan = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  let to;
+  if (e.key === '+' || e.key === '=') to = settled(from.s * KEY_SCALE_STEP_RATIO, cx, cy);
+  else if (e.key === '-') to = settled(from.s / KEY_SCALE_STEP_RATIO, cx, cy);
+  else if (e.key === '0') to = { s: 1, x: 0, y: 0 };
+  else if (pan) to = {
+    s: from.s,
+    x: clamp(from.x + pan[0] * KEY_PAN_PX, width() * (1 - from.s), 0),
+    y: clamp(from.y + pan[1] * KEY_PAN_PX, height() * (1 - from.s), 0)
+  };
+  else return;
+  e.preventDefault();
+  springTo(to);
+});
+
+render();
+</script>
+</body>
+</html>

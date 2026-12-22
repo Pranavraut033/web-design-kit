@@ -1,0 +1,225 @@
+<!-- ponytail: a plain surface morphing from the button rect to the menu rect; no Liquid Glass refraction, blur sampling or native menu chrome -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overlay grows from its trigger</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+:root { --scrim: rgba(0, 0, 0, 0.42); --shadow: rgba(0, 0, 0, 0.22); }
+.phone {
+  position: relative; overflow: hidden; width: min(100%, 272px); height: 460px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 28px;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.phone button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+.phone button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; font-weight: 600; }
+.row { display: flex; gap: 12px; align-items: center; padding: 10px 16px; }
+.row i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--track); }
+.row b { display: block; height: 9px; border-radius: 5px; background: var(--track); }
+.row span { flex: 1; display: grid; gap: 7px; }
+
+.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; }
+.phone .trig { position: absolute; min-width: 44px; height: 44px; padding: 0 14px; border-radius: 22px; background: var(--surface); box-shadow: 0 2px 8px var(--shadow); font-weight: 600; }
+.panel { position: absolute; overflow: hidden; background: var(--surface); box-shadow: 0 10px 30px var(--shadow); visibility: hidden; }
+.list { position: absolute; width: 190px; padding: 6px; display: grid; }
+.phone .list button { height: 44px; padding: 0 12px; text-align: left; background: transparent; border-radius: 12px; font-size: 15px; white-space: nowrap; }
+.phone .list button:hover, .phone .list button:focus-visible { background: var(--track); }
+.ghost { position: absolute; display: grid; place-items: center; font-weight: 600; pointer-events: none; }
+.said { position: absolute; left: 0; right: 0; top: 232px; margin: 0; text-align: center; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="bar">Photos</div>
+      <div class="row" aria-hidden="true"><i></i><span><b style="width:62%"></b><b style="width:90%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:48%"></b><b style="width:76%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:70%"></b><b style="width:84%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:55%"></b><b style="width:66%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:66%"></b><b style="width:92%"></b></span></div><div class="row" aria-hidden="true"><i></i><span><b style="width:44%"></b><b style="width:72%"></b></span></div>
+      <p class="said" id="said" aria-live="polite"></p>
+      <button class="trig" type="button" style="right:10px;top:6px" aria-haspopup="menu" aria-expanded="false" aria-label="More" data-items="Select,Sort by date,Share album,Settings">&#8943;</button>
+      <button class="trig" type="button" style="left:14px;bottom:14px" aria-haspopup="menu" aria-expanded="false" data-items="New album,New folder,Import">Add</button>
+      <button class="trig" type="button" style="right:14px;bottom:14px" aria-haspopup="menu" aria-expanded="false" data-items="All,Favourites,Videos,Screenshots">Filter</button>
+      <div class="scrim" id="scrim"></div>
+      <div class="panel" id="panel"><div class="list" id="list" role="menu"></div><span class="ghost" id="ghost" aria-hidden="true"></span></div>
+    </div>
+  </div>
+  <p class="hint">Tap More, Add or Filter. Each menu grows out of its own button. Escape or tap outside closes.</p>
+</main>
+<script>
+const STIFFNESS = 380;
+const DAMPING = 30;
+const MENU_WIDTH_PX = 190;
+const MENU_RADIUS_PX = 20;
+const ROW_PX = 44;
+const PAD_PX = 6;
+const CONTENT_FROM_RATIO = 0.35;
+const FADE_MS = 150;
+
+const phone = document.getElementById('phone');
+const panel = document.getElementById('panel');
+const list = document.getElementById('list');
+const ghost = document.getElementById('ghost');
+const scrim = document.getElementById('scrim');
+const said = document.getElementById('said');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Semi-implicit Euler in sub-steps of at most 4 ms, so dropped frames stay stable.
+function spring(s, target, dt, stiffness, damping) {
+  const n = Math.max(1, Math.ceil(dt / 0.004));
+  const h = dt / n;
+  for (let i = 0; i < n; i++) {
+    s.v += (-stiffness * (s.x - target) - damping * s.v) * h;
+    s.x += s.v * h;
+  }
+  if (Math.abs(s.x - target) < 0.001 && Math.abs(s.v) < 0.01) { s.x = target; s.v = 0; return true; }
+  return false;
+}
+
+const s = { x: 0, v: 0 };
+let open = false, trigger = null, from = null, to = null, last = 0, raf = 0;
+
+list.style.width = MENU_WIDTH_PX + 'px';
+list.style.padding = PAD_PX + 'px';
+
+function rectOf(el) { return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; }
+function mix(a, b, p) { return a + (b - a) * p; }
+
+function render() {
+  const p = s.x;                       // may pass 1 a little: that is the overshoot
+  const q = Math.max(0, Math.min(1, p));
+  const w = mix(from.w, to.w, p), h = mix(from.h, to.h, p);
+  const x = mix(from.x, to.x, p), y = mix(from.y, to.y, p);
+  panel.style.left = x + 'px';
+  panel.style.top = y + 'px';
+  panel.style.width = w + 'px';
+  panel.style.height = h + 'px';
+  panel.style.borderRadius = mix(from.h / 2, MENU_RADIUS_PX, q) + 'px';
+  // The list stays pinned to the corner that sits on the trigger.
+  list.style.left = to.right ? (w - to.w) + 'px' : '0';
+  list.style.top = to.up ? (h - to.h) + 'px' : '0';
+  list.style.opacity = Math.max(0, (q - CONTENT_FROM_RATIO) / (1 - CONTENT_FROM_RATIO));
+  list.style.transform = 'scale(' + mix(0.85, 1, q) + ')';
+  list.style.transformOrigin = (to.right ? 'right ' : 'left ') + (to.up ? 'bottom' : 'top');
+  ghost.style.opacity = Math.max(0, 1 - q / CONTENT_FROM_RATIO);
+  ghost.style.width = from.w + 'px';
+  ghost.style.height = from.h + 'px';
+  ghost.style.left = (from.x - x) + 'px';
+  ghost.style.top = (from.y - y) + 'px';
+  scrim.style.opacity = q * 0.6;
+}
+
+function finish() {
+  if (open) return;
+  panel.style.visibility = 'hidden';
+  trigger.style.opacity = 1;
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));   // a frame can be stamped before the event that started it
+  last = now;
+  const still = spring(s, open ? 1 : 0, dt, STIFFNESS, DAMPING);
+  if (!open && s.x <= 0.005) { s.x = 0; s.v = 0; render(); finish(); raf = 0; return; }
+  render();
+  raf = still ? 0 : requestAnimationFrame(tick);
+}
+
+function run() {
+  if (reduced.matches) {
+    s.x = 1; s.v = 0;
+    render();
+    panel.style.transition = 'opacity ' + FADE_MS + 'ms';
+    panel.style.opacity = open ? 1 : 0;
+    scrim.style.transition = 'opacity ' + FADE_MS + 'ms';
+    if (!open) { s.x = 0; scrim.style.opacity = 0; setTimeout(finish, FADE_MS); }
+    return;
+  }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function show(button) {
+  if (trigger && trigger !== button) { trigger.style.opacity = 1; s.x = 0; s.v = 0; }
+  trigger = button;
+  open = true;
+  list.textContent = '';
+  button.dataset.items.split(',').forEach(function (label) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.setAttribute('role', 'menuitem');
+    item.textContent = label;
+    item.style.height = ROW_PX + 'px';
+    item.addEventListener('click', function () { said.textContent = label; hide(); });
+    list.appendChild(item);
+  });
+  from = rectOf(button);
+  const h = list.children.length * ROW_PX + PAD_PX * 2;
+  const right = from.x + from.w / 2 > phone.clientWidth / 2;
+  const up = from.y + from.h / 2 > phone.clientHeight / 2;
+  to = { w: MENU_WIDTH_PX, h: h, right: right, up: up, x: right ? from.x + from.w - MENU_WIDTH_PX : from.x, y: up ? from.y + from.h - h : from.y };
+  ghost.textContent = button.textContent;
+  button.setAttribute('aria-expanded', 'true');
+  button.style.opacity = 0;   // the button has become the menu
+  panel.style.visibility = 'visible';
+  panel.style.pointerEvents = 'auto';
+  scrim.style.pointerEvents = 'auto';
+  render();
+  if (reduced.matches) { panel.style.opacity = 0; panel.getBoundingClientRect(); }
+  run();
+  list.firstChild.focus({ preventScroll: true });
+}
+
+function hide() {
+  if (!open) return;
+  open = false;
+  trigger.setAttribute('aria-expanded', 'false');
+  scrim.style.pointerEvents = 'none';
+  panel.style.pointerEvents = 'none';
+  run();
+  trigger.style.opacity = 1;
+  trigger.focus({ preventScroll: true });
+  if (!reduced.matches) trigger.style.opacity = 0;   // stays focused while the panel folds back
+}
+
+phone.querySelectorAll('.trig').forEach(function (b) { b.addEventListener('click', function () { show(b); }); });
+scrim.addEventListener('click', hide)   /* not pointerup: the tap would fall through to a button below */;
+document.addEventListener('keydown', function (e) {
+  if (!open) return;
+  const items = Array.from(list.children);
+  const at = items.indexOf(document.activeElement);
+  if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); hide(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus({ preventScroll: true });
+  }
+});
+</script>
+</body>
+</html>

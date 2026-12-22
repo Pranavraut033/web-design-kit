@@ -1,0 +1,198 @@
+<!-- ponytail: tilt and shine are CSS 3D on a flat card; no device motion and no haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tilt on press</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+:root { --shadow: rgb(0 0 0 / 0.3); --shine: rgb(255 255 255 / 0.45); --perspective-px: 700px; }
+.stage { min-height: 300px; }
+.scene { perspective: var(--perspective-px); }
+.card {
+  position: relative; overflow: hidden; width: 230px; height: 260px; padding: 20px;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start;
+  border: 1px solid var(--line); border-radius: 20px; color: var(--on-accent); font: inherit; text-align: left;
+  background: linear-gradient(150deg, var(--accent), var(--danger));
+  box-shadow: 0 12px 28px var(--shadow); cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.card b { font-size: 20px; }
+.shine {
+  position: absolute; left: 0; top: 0; width: 220px; height: 220px; margin: -110px; border-radius: 50%;
+  background: radial-gradient(circle, var(--shine), transparent 65%);
+  opacity: 0; pointer-events: none;
+}
+/* prefers-reduced-motion is handled in the script: no tilt or scale, only the light under the finger. */
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="scene">
+      <button class="card" id="card" type="button">
+        <span class="shine" id="shine"></span>
+        <b>Travel card</b>
+        <span>Press near any edge</span>
+      </button>
+    </div>
+  </div>
+  <p class="hint">Press and slide on the card. With the keyboard, hold Space, then use the arrow keys.</p>
+</main>
+<script>
+const MAX_TILT_DEG = 14;
+const PRESS_SCALE = 0.97;
+const PRESS_STIFFNESS = 400;
+const PRESS_DAMPING = 30;
+const RELEASE_STIFFNESS = 300;
+const RELEASE_DAMPING = 15;
+const REDUCED_FADE_MS = 150;
+
+const card = document.getElementById('card');
+const shine = document.getElementById('shine');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Each value is target + err. The finger moves the target 1:1; only err is sprung.
+const axes = ['rx', 'ry', 'press'].map(function () { return { target: 0, err: 0, v: 0 }; });
+let pointer = null;    // id of the finger holding the card
+let key = false;
+let last = 0;
+let raf = 0;
+
+function held() { return pointer !== null || key; }
+
+function render() {
+  const v = axes.map(function (a) { return a.target + a.err; });
+  if (reduced.matches) { card.style.transform = ''; return; }
+  card.style.transform = 'rotateX(' + v[0] + 'deg) rotateY(' + v[1] + 'deg) scale(' + (1 - (1 - PRESS_SCALE) * v[2]) + ')';
+}
+
+function tick(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.032));
+  last = now;
+  const k = held() ? PRESS_STIFFNESS : RELEASE_STIFFNESS;
+  const c = held() ? PRESS_DAMPING : RELEASE_DAMPING;
+  const steps = Math.ceil(dt / 0.004) || 1;
+  let moving = false;
+  axes.forEach(function (a) {
+    for (let n = 0; n < steps; n++) {
+      a.v += (-k * a.err - c * a.v) * (dt / steps);
+      a.err += a.v * (dt / steps);
+    }
+    if (Math.abs(a.err) < 0.01 && Math.abs(a.v) < 0.01) { a.err = 0; a.v = 0; }
+    else moving = true;
+  });
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function setTargets(values) {
+  axes.forEach(function (a, i) { a.target = values[i]; });
+  render();
+}
+
+// Change the target but keep what is on screen, so the spring covers the gap.
+function springTo(values) {
+  axes.forEach(function (a, i) { a.err += a.target - values[i]; a.target = values[i]; });
+  run();
+}
+
+// px, py run from -1 to 1 across the card. The pressed side goes away from the viewer.
+function tiltFor(px, py) { return [-py * MAX_TILT_DEG, px * MAX_TILT_DEG, 1]; }
+
+// Read the finger against the untransformed box, so the tilt does not feed back into itself.
+function point(e) {
+  const box = card.parentElement.getBoundingClientRect();
+  const x = Math.max(0, Math.min(box.width, e.clientX - box.left));
+  const y = Math.max(0, Math.min(box.height, e.clientY - box.top));
+  shine.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  return tiltFor(x / box.width * 2 - 1, y / box.height * 2 - 1);
+}
+
+function light(on) {
+  shine.style.transition = 'opacity ' + REDUCED_FADE_MS + 'ms';
+  shine.style.opacity = on ? 1 : 0;
+}
+
+card.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || held()) return;
+  card.setPointerCapture(e.pointerId);
+  pointer = e.pointerId;
+  light(true);
+  springTo(point(e));
+});
+card.addEventListener('pointermove', function (e) {
+  if (e.pointerId !== pointer) return;
+  setTargets(point(e));
+  run();
+});
+function release(e) {
+  if (e.pointerId !== pointer) return;
+  pointer = null;
+  light(false);
+  springTo([0, 0, 0]);
+}
+card.addEventListener('pointerup', release);
+card.addEventListener('pointercancel', release);
+card.addEventListener('lostpointercapture', release);
+card.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+function keyPoint(px, py) {
+  shine.style.transform = 'translate(' + (px + 1) / 2 * card.offsetWidth + 'px,' + (py + 1) / 2 * card.offsetHeight + 'px)';
+  springTo(tiltFor(px, py));
+}
+function keyRelease() {
+  if (!key) return;
+  key = false;
+  light(false);
+  springTo([0, 0, 0]);
+}
+card.addEventListener('keydown', function (e) {
+  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && !held()) {
+    e.preventDefault(); key = true; light(true); keyPoint(0, 0);
+  } else if (ARROWS[e.key] && key) {
+    e.preventDefault(); keyPoint(ARROWS[e.key][0], ARROWS[e.key][1]);
+  }
+});
+card.addEventListener('keyup', function (e) {
+  if (e.key === ' ' || e.key === 'Enter') keyRelease();
+});
+card.addEventListener('blur', keyRelease);
+</script>
+</body>
+</html>

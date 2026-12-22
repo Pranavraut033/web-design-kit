@@ -1,0 +1,118 @@
+<!-- ponytail: delivery and reading are faked with timers; ticks follow the common chat-app style, while iOS Messages itself shows words such as Delivered and Read -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Read receipt ticks</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 260px; height: 440px;
+  border: 1px solid var(--line); border-radius: 32px; background: var(--bg);
+}
+button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chat { position: absolute; inset: 0 0 60px; overflow: hidden; padding: 16px 12px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+.msg { flex: none; align-self: flex-end; max-width: 200px; padding: 6px 10px; border-radius: 16px; font-size: 15px; background: color-mix(in srgb, var(--accent) 16%, var(--surface)); display: flex; align-items: flex-end; gap: 8px; }
+.tick { flex: none; width: 20px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke var(--swap); }
+.tick > * { display: none; }
+.tick.sending .clock, .tick.sent .one, .tick.delivered .one, .tick.delivered .two, .tick.read .one, .tick.read .two { display: inline; animation: pop var(--swap) ease-out; }
+.tick.read { stroke: var(--accent); }
+@keyframes pop { from { opacity: 0; transform: translateX(-3px); } }
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; padding: 8px; border-top: 1px solid var(--line); background: var(--surface); }
+.send { width: 100%; min-height: 44px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); }
+.send:focus-visible { outline-color: var(--text); }
+.send:active { opacity: 0.7; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .tick { transition: none; }
+  .tick > * { animation: none !important; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="chat" id="chat"></div>
+      <div class="bar"><button type="button" class="send" id="send">Send message</button></div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Tap Send and watch the mark: clock, one tick, two ticks, then blue.</p>
+</main>
+<script>
+const SENT_MS = 700;
+const DELIVERED_MS = 1700;
+const READ_MS = 3400;
+const SWAP_MS = 180;
+const KEEP_COUNT = 6;
+
+const chat = document.getElementById('chat');
+const send = document.getElementById('send');
+const status = document.getElementById('status');
+const texts = ['On my way', 'Five minutes', 'Save me a seat', 'At the door'];
+let count = 0;
+
+document.documentElement.style.setProperty('--swap', SWAP_MS + 'ms');
+
+const MARK = '<svg class="tick" viewBox="0 0 20 14" role="img">' +
+  '<g class="clock"><circle cx="11" cy="7" r="5"/><path d="M11 4v3l2 1"/></g>' +
+  '<path class="one" d="M2 7l4 4 7-8"/><path class="two" d="M9 10l1 1 8-8"/></svg>';
+
+function set(tick, state, label) {
+  tick.setAttribute('class', 'tick ' + state);
+  tick.setAttribute('aria-label', label);
+  if (tick.parentNode === chat.lastElementChild) status.textContent = label;   // the line follows the newest message
+}
+
+function post() {
+  const msg = document.createElement('div');
+  msg.className = 'msg';
+  const text = document.createElement('span');
+  text.textContent = texts[count++ % texts.length];
+  msg.appendChild(text);
+  msg.insertAdjacentHTML('beforeend', MARK);
+  chat.appendChild(msg);
+  if (chat.children.length > KEEP_COUNT) chat.firstElementChild.remove();
+  const tick = msg.lastElementChild;
+  set(tick, 'sending', 'Sending');
+  setTimeout(set, SENT_MS, tick, 'sent', 'Sent');
+  setTimeout(set, DELIVERED_MS, tick, 'delivered', 'Delivered');
+  setTimeout(set, READ_MS, tick, 'read', 'Read');
+}
+
+send.addEventListener('click', post);
+post();
+</script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!-- ponytail: the character is a flat SVG moved by code; products usually play Rive or Lottie artwork with more poses. No sign-in happens -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reactive mascot</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.mascot { width: 160px; height: 140px; overflow: visible; }
+.skin { fill: var(--track); stroke: var(--text); stroke-width: 2.5; }
+.white { fill: var(--surface); stroke: var(--text); stroke-width: 2; }
+.ink { fill: var(--text); }
+.paw { fill: var(--muted); stroke: var(--text); stroke-width: 2.5; }
+.mouth { fill: none; stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+form { width: 100%; max-width: 240px; display: flex; flex-direction: column; gap: 10px; }
+input, form button {
+  width: 100%; height: 44px; border-radius: 10px; font: inherit; padding: 0 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text);
+}
+form button { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 500; cursor: pointer; }
+form button:active { transform: scale(0.97); }
+input:focus-visible, form button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+@media (prefers-reduced-motion: reduce) { form button:active { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <svg class="mascot" id="mascot" viewBox="0 0 160 140" aria-hidden="true">
+      <g id="body">
+        <circle class="skin" cx="38" cy="34" r="18"/><circle class="skin" cx="122" cy="34" r="18"/>
+        <ellipse class="skin" cx="80" cy="76" rx="62" ry="58"/>
+        <g id="face">
+          <g id="eyes">
+            <ellipse class="white" cx="58" cy="66" rx="13" ry="14"/><ellipse class="white" cx="102" cy="66" rx="13" ry="14"/>
+            <g id="pupils"><circle class="ink" cx="58" cy="66" r="6"/><circle class="ink" cx="102" cy="66" r="6"/></g>
+          </g>
+          <ellipse class="ink" cx="80" cy="86" rx="7" ry="5"/>
+          <path class="mouth" id="mouth" d="M68 102 Q80 110 92 102"/>
+        </g>
+        <g id="hands" opacity="0"><ellipse class="paw" cx="54" cy="128" rx="21" ry="18"/><ellipse class="paw" cx="106" cy="128" rx="21" ry="18"/><path class="mouth" d="M47 112v9M56 111v10M65 113v8M95 113v8M104 111v10M113 112v9"/></g>
+      </g>
+    </svg>
+    <form id="form" novalidate>
+      <input id="name" type="text" placeholder="Your name" aria-label="Your name" autocomplete="off">
+      <input id="secret" type="password" placeholder="Secret word" aria-label="Secret word" autocomplete="off">
+      <button type="submit">Say hello</button>
+    </form>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Move over the card, type a name, then a secret word. Submit with and without both.</p>
+</main>
+<script>
+const STIFFNESS = 260;
+const DAMPING = 22;
+const MAX_PUPIL_PX = 6;
+const HEAD_SHIFT_PX = 5;
+const LOOK_RANGE_PX = 140;
+const HANDS_RISE_PX = 62;
+const HOP_PX = 16;
+const SHAKE_DEG = 9;
+const REACT_MS = 700;
+const BLINK_EVERY_MS = 3600;
+const BLINK_MS = 140;
+
+const $ = function (id) { return document.getElementById(id); };
+const mascot = $('mascot'), nameIn = $('name'), secret = $('secret'), status = $('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const measure = document.createElement('canvas').getContext('2d');
+const MOUTHS = { calm: 'M68 102 Q80 110 92 102', happy: 'M64 99 Q80 120 96 99', sad: 'M68 108 Q80 98 92 108' };
+const springs = { x: [0, 0, 0], y: [0, 0, 0], hands: [0, 0, 0] };   // position, velocity, target
+let pointer = null, reaction = null, last = performance.now();
+
+// Where the text cursor is on screen.
+function caret() {
+  const box = nameIn.getBoundingClientRect();
+  measure.font = getComputedStyle(nameIn).font;
+  const w = measure.measureText(nameIn.value.slice(0, nameIn.selectionEnd)).width;
+  return { x: box.left + 12 + Math.min(w, box.width - 24), y: box.top + box.height / 2 };
+}
+
+function aim() {
+  const covering = document.activeElement === secret;
+  const point = document.activeElement === nameIn ? caret() : pointer;
+  springs.hands[2] = covering ? 1 : 0;
+  if (!point || covering) { springs.x[2] = 0; springs.y[2] = 0; return; }
+  const box = mascot.getBoundingClientRect();
+  const dx = point.x - (box.left + box.width / 2), dy = point.y - (box.top + box.height * 0.47);
+  const dist = Math.hypot(dx, dy) || 1;
+  const reach = Math.min(1, dist / LOOK_RANGE_PX);
+  springs.x[2] = dx / dist * reach;
+  springs.y[2] = dy / dist * reach;
+}
+
+function step(s, dt) {
+  if (reduced.matches) { s[0] = s[2]; s[1] = 0; return; }
+  for (let left = dt; left > 0; left -= 0.004) {
+    const h = Math.min(left, 0.004);
+    s[1] += (-STIFFNESS * (s[0] - s[2]) - DAMPING * s[1]) * h;
+    s[0] += s[1] * h;
+  }
+}
+
+function frame(now) {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.032));
+  last = now;
+  aim();
+  Object.values(springs).forEach(function (s) { step(s, dt); });
+  const x = springs.x[0], y = springs.y[0], hands = springs.hands[0];
+  $('face').setAttribute('transform', 'translate(' + x * HEAD_SHIFT_PX + ' ' + y * HEAD_SHIFT_PX + ')');
+  $('pupils').setAttribute('transform', 'translate(' + x * MAX_PUPIL_PX + ' ' + y * MAX_PUPIL_PX + ')');
+  $('hands').setAttribute('transform', 'translate(0 ' + -hands * HANDS_RISE_PX + ')');
+  $('hands').setAttribute('opacity', Math.max(0, Math.min(1, hands * 3)));
+  const blink = !reduced.matches && now % BLINK_EVERY_MS < BLINK_MS;
+  $('eyes').setAttribute('transform', blink ? 'translate(0 59.4) scale(1 0.1)' : '');
+  let move = '';
+  if (reaction) {
+    const p = (now - reaction.start) / REACT_MS;
+    if (p >= 1) { reaction = null; $('mouth').setAttribute('d', MOUTHS.calm); }
+    else if (!reduced.matches) {
+      move = reaction.good
+        ? 'translate(0 ' + -Math.abs(Math.sin(p * Math.PI * 2)) * HOP_PX * (1 - p / 2) + ')'
+        : 'rotate(' + Math.sin(p * Math.PI * 6) * SHAKE_DEG * (1 - p) + ' 80 120)';
+    }
+  }
+  $('body').setAttribute('transform', move);
+  requestAnimationFrame(frame);
+}
+
+addEventListener('pointermove', function (e) { pointer = { x: e.clientX, y: e.clientY }; });
+addEventListener('pointerdown', function (e) { pointer = { x: e.clientX, y: e.clientY }; });
+document.documentElement.addEventListener('pointerleave', function () { pointer = null; });
+
+$('form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  const good = nameIn.value.trim() !== '' && secret.value !== '';
+  if (document.activeElement) document.activeElement.blur();
+  reaction = { good: good, start: performance.now() };
+  $('mouth').setAttribute('d', good ? MOUTHS.happy : MOUTHS.sad);
+  status.textContent = good ? 'Hello, ' + nameIn.value.trim() + '!' : 'Fill in both fields first.';
+});
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

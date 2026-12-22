@@ -1,0 +1,222 @@
+<!-- ponytail: the flex and glow are drawn with transforms and radial gradients; real interactive glass also bends the content behind, adds haptics and is lit by the system -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass flex and glow on touch</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.scene {
+  --light: var(--surface); position: relative; width: 240px; height: 220px; border-radius: 20px; overflow: hidden; border: 1px solid var(--line);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  background:
+    radial-gradient(circle at 20% 25%, var(--accent) 0 50px, transparent 51px),
+    radial-gradient(circle at 80% 78%, var(--danger) 0 56px, transparent 57px),
+    repeating-linear-gradient(120deg, var(--track) 0 16px, var(--muted) 16px 24px);
+}
+@media (prefers-color-scheme: dark) { .scene { --light: var(--text); } }
+.glass {
+  position: absolute; overflow: hidden; padding: 0; border-radius: 999px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--light) 60%, transparent);
+  background: color-mix(in srgb, var(--surface) 55%, transparent); color: var(--text); font: inherit; font-weight: 600;
+  -webkit-backdrop-filter: blur(6px) saturate(1.6); backdrop-filter: blur(6px) saturate(1.6);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--light) 70%, transparent), 0 4px 14px color-mix(in srgb, var(--text) 18%, transparent);
+  -webkit-tap-highlight-color: transparent;
+}
+.glass:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.glow { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.glass span:last-child { position: relative; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="scene" id="scene">
+      <button class="glass" type="button" style="left:40px;top:62px;width:72px;height:72px"><span class="glow"></span><span>Back</span></button>
+      <button class="glass" type="button" style="left:128px;top:62px;width:72px;height:72px"><span class="glow"></span><span>Next</span></button>
+      <button class="glass" type="button" style="left:40px;top:144px;width:160px;height:48px"><span class="glow"></span><span>Share</span></button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Press a button and slide your finger around. Space or Enter also works.</p>
+</main>
+<script>
+const FLEX_SCALE = 0.1;
+const PULL_MAX_PX = 16;
+const STRETCH_PER_PX = 0.006;
+const GLOW_PX = 110;
+const GLOW_PEAK_RATIO = 0.9;
+const GLOW_PEAK_DARK_RATIO = 0.35;
+const STIFFNESS = 300;
+const DAMPING = 15;
+const GLOW_IN_MS = 80;
+const GLOW_OUT_MS = 350;
+
+const scene = document.getElementById('scene');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const items = Array.from(scene.querySelectorAll('.glass')).map(function (el) {
+  return { el: el, glow: el.firstElementChild, s: 0, sv: 0, x: 0, xv: 0, y: 0, yv: 0 };
+});
+
+let held = null;        // the button under the finger
+let pointer = null;     // pointer id, or 'key'
+let origin = { x: 0, y: 0 };
+let light = { x: 0, y: 0, a: 0 };
+let last = 0;
+let raf = 0;
+
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+}
+
+// Rubber band: the pull gets harder the farther the finger goes, and never passes the limit.
+function rubber(d) {
+  return Math.sign(d) * (1 - 1 / (Math.abs(d) * 0.55 / PULL_MAX_PX + 1)) * PULL_MAX_PX;
+}
+
+// Finger distance that gives this pull, so catching a moving button does not make it jump.
+function unrubber(p) {
+  const a = Math.min(Math.abs(p), PULL_MAX_PX * 0.95);
+  return Math.sign(p) * a / (PULL_MAX_PX - a) * PULL_MAX_PX / 0.55;
+}
+
+function spring(it, key, vkey, goal, h) {
+  it[vkey] += (-STIFFNESS * (it[key] - goal) - DAMPING * it[vkey]) * h;
+  it[key] += it[vkey] * h;
+}
+
+function render() {
+  items.forEach(function (it) {
+    const el = it.el;
+    if (!reduced.matches) {
+      const size = 1 + it.s * FLEX_SCALE;
+      const sx = size + Math.abs(it.x) * STRETCH_PER_PX - Math.abs(it.y) * STRETCH_PER_PX / 2;
+      const sy = size + Math.abs(it.y) * STRETCH_PER_PX - Math.abs(it.x) * STRETCH_PER_PX / 2;
+      el.style.transform = 'translate(' + it.x + 'px, ' + it.y + 'px) scale(' + sx + ', ' + sy + ')';
+    }
+    // One light in scene coordinates, so it also reaches the neighbouring glass.
+    it.glow.style.opacity = light.a * (dark.matches ? GLOW_PEAK_DARK_RATIO : GLOW_PEAK_RATIO);
+    it.glow.style.background = 'radial-gradient(circle ' + GLOW_PX + 'px at ' +
+      (light.x - el.offsetLeft) + 'px ' + (light.y - el.offsetTop) + 'px, var(--light), transparent)';
+  });
+}
+
+function frame(now) {
+  const elapsed = Math.max(0, now - last);
+  last = now;
+  let dt = Math.min(elapsed / 1000, 0.064);
+  let moving = false;
+  while (dt > 0) {
+    const h = Math.min(dt, 0.004);
+    dt -= h;
+    items.forEach(function (it) {
+      spring(it, 's', 'sv', it === held ? 1 : 0, h);
+      if (it !== held) { spring(it, 'x', 'xv', 0, h); spring(it, 'y', 'yv', 0, h); }
+    });
+  }
+  items.forEach(function (it) {
+    const goal = it === held ? 1 : 0;
+    if (Math.abs(it.s - goal) > 0.001 || Math.abs(it.sv) > 0.01 || (it !== held && (Math.abs(it.x) + Math.abs(it.y) > 0.01 || Math.abs(it.xv) + Math.abs(it.yv) > 0.01))) moving = true;
+    else { it.s = goal; it.sv = 0; if (it !== held) { it.x = it.y = it.xv = it.yv = 0; } }
+  });
+  if (held) light.a = Math.min(1, light.a + elapsed / GLOW_IN_MS);
+  else light.a = Math.max(0, light.a - elapsed / GLOW_OUT_MS);
+  render();
+  raf = moving || (held ? light.a < 1 : light.a > 0) ? requestAnimationFrame(frame) : 0;
+}
+
+function local(e) {
+  const r = scene.getBoundingClientRect();
+  return { x: e.clientX - r.left - scene.clientLeft, y: e.clientY - r.top - scene.clientTop };
+}
+
+function press(it, id, at) {
+  held = it; pointer = id; origin = at;
+  light.x = at.x; light.y = at.y;
+  it.xv = it.yv = 0;
+  run();
+}
+
+scene.addEventListener('pointerdown', function (e) {
+  const el = e.target.closest('.glass');
+  if (e.button !== 0 || held || !el) return;
+  scene.setPointerCapture(e.pointerId);
+  const it = items.find(function (i) { return i.el === el; });
+  const at = local(e);
+  press(it, e.pointerId, { x: at.x - unrubber(it.x), y: at.y - unrubber(it.y) });
+  light.x = at.x; light.y = at.y;
+});
+scene.addEventListener('pointermove', function (e) {
+  if (!held || e.pointerId !== pointer) return;
+  const at = local(e);
+  light.x = at.x; light.y = at.y;
+  held.x = rubber(at.x - origin.x);
+  held.y = rubber(at.y - origin.y);
+  render();
+});
+
+function release(e) {
+  if (!held || e.pointerId !== pointer) return;
+  const at = local(e);
+  const el = held.el;
+  // A finger lifted far from the button cancels the tap.
+  const inside = Math.abs(at.x - el.offsetLeft - el.offsetWidth / 2) < el.offsetWidth / 2 + PULL_MAX_PX &&
+    Math.abs(at.y - el.offsetTop - el.offsetHeight / 2) < el.offsetHeight / 2 + PULL_MAX_PX;
+  if (e.type === 'pointerup' && inside) status.textContent = el.textContent + ' tapped';
+  held = null; pointer = null;
+  run();
+}
+scene.addEventListener('pointerup', release);
+scene.addEventListener('pointercancel', release);
+
+items.forEach(function (it) {
+  const el = it.el;
+  el.addEventListener('keydown', function (e) {
+    if ((e.key !== ' ' && e.key !== 'Enter') || e.repeat || held) return;
+    e.preventDefault();
+    press(it, 'key', { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 });
+  });
+  el.addEventListener('keyup', function (e) {
+    if ((e.key !== ' ' && e.key !== 'Enter') || held !== it || pointer !== 'key') return;
+    e.preventDefault();
+    status.textContent = el.textContent + ' tapped';
+    held = null; pointer = null;
+    run();
+  });
+  el.addEventListener('blur', function () { if (held === it && pointer === 'key') { held = null; pointer = null; run(); } });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!-- ponytail: a drawn map in a small viewer; no momentum after a pan, no haptics, and the vector picture stays sharp where a real map would load new tiles -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One-finger zoom</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.art { display: block; width: 264px; height: 340px; }
+.art .land { fill: var(--surface); }
+.art .water { fill: color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+.art .park, .art .tree { fill: color-mix(in srgb, var(--accent) 14%, var(--track)); }
+.art .tree { stroke: var(--muted); stroke-width: 1; }
+.art .block { fill: var(--track); stroke: var(--line); stroke-width: 0.5; }
+.art .road { fill: none; stroke: var(--line); stroke-width: 7; }
+.art .lane { fill: none; stroke: var(--surface); stroke-width: 0.8; stroke-dasharray: 4 3; }
+.art .pin { fill: var(--danger); }
+.art text { fill: var(--text); font-size: 9px; text-anchor: middle; }
+.art text.tiny { font-size: 4px; }
+.viewer {
+  position: relative; overflow: hidden; width: 264px; height: 340px; border-radius: 12px;
+  outline: 1px solid var(--line); touch-action: none; cursor: grab;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.viewer:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.layer { width: 264px; height: 340px; transform-origin: 0 0; }
+.anchor {
+  position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px; border-radius: 50%;
+  border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none; display: none;
+}
+.status { margin: 0; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="viewer" id="viewer" tabindex="0" role="group" aria-label="Map. Plus and minus zoom, arrows pan, 0 resets.">
+      <div class="layer" id="layer"><svg class="art" viewBox="0 0 264 340" aria-hidden="true"><rect class="land" width="264" height="340"/><path class="water" d="M0 232C50 205 90 262 150 244S230 206 264 222V292C220 276 190 318 130 310S40 288 0 306Z"/><rect class="park" x="150" y="34" width="92" height="78" rx="8"/><circle class="tree" cx="162" cy="48" r="6"/><circle class="tree" cx="180" cy="60" r="6"/><circle class="tree" cx="204" cy="46" r="6"/><circle class="tree" cx="222" cy="70" r="6"/><circle class="tree" cx="170" cy="92" r="6"/><circle class="tree" cx="196" cy="88" r="6"/><circle class="tree" cx="228" cy="98" r="6"/><circle class="tree" cx="212" cy="100" r="6"/><rect class="block" x="10" y="12" width="20" height="12" rx="2"/><rect class="block" x="40" y="12" width="20" height="18" rx="2"/><rect class="block" x="70" y="12" width="18" height="12" rx="2"/><rect class="block" x="100" y="12" width="22" height="12" rx="2"/><rect class="block" x="130" y="12" width="20" height="18" rx="2"/><rect class="block" x="10" y="38" width="18" height="18" rx="2"/><rect class="block" x="40" y="38" width="18" height="12" rx="2"/><rect class="block" x="70" y="38" width="18" height="16" rx="2"/><rect class="block" x="100" y="38" width="20" height="12" rx="2"/><rect class="block" x="130" y="38" width="18" height="12" rx="2"/><rect class="block" x="10" y="64" width="22" height="16" rx="2"/><rect class="block" x="40" y="64" width="18" height="18" rx="2"/><rect class="block" x="70" y="64" width="18" height="12" rx="2"/><rect class="block" x="100" y="64" width="22" height="18" rx="2"/><rect class="block" x="130" y="64" width="22" height="12" rx="2"/><rect class="block" x="10" y="90" width="22" height="18" rx="2"/><rect class="block" x="40" y="90" width="20" height="12" rx="2"/><rect class="block" x="70" y="90" width="18" height="12" rx="2"/><rect class="block" x="100" y="90" width="22" height="12" rx="2"/><rect class="block" x="130" y="90" width="20" height="16" rx="2"/><rect class="block" x="10" y="116" width="18" height="18" rx="2"/><rect class="block" x="40" y="116" width="18" height="18" rx="2"/><rect class="block" x="70" y="116" width="20" height="18" rx="2"/><rect class="block" x="100" y="116" width="22" height="12" rx="2"/><rect class="block" x="130" y="116" width="18" height="18" rx="2"/><rect class="block" x="10" y="142" width="22" height="18" rx="2"/><rect class="block" x="40" y="142" width="18" height="16" rx="2"/><rect class="block" x="70" y="142" width="18" height="18" rx="2"/><rect class="block" x="100" y="142" width="22" height="12" rx="2"/><rect class="block" x="130" y="142" width="22" height="12" rx="2"/><rect class="block" x="10" y="168" width="22" height="12" rx="2"/><rect class="block" x="40" y="168" width="20" height="18" rx="2"/><rect class="block" x="70" y="168" width="22" height="16" rx="2"/><rect class="block" x="100" y="168" width="20" height="16" rx="2"/><rect class="block" x="130" y="168" width="22" height="16" rx="2"/><rect class="block" x="10" y="194" width="20" height="16" rx="2"/><rect class="block" x="40" y="194" width="18" height="12" rx="2"/><rect class="block" x="70" y="194" width="22" height="12" rx="2"/><rect class="block" x="100" y="194" width="18" height="18" rx="2"/><rect class="block" x="130" y="194" width="20" height="18" rx="2"/><rect class="block" x="152" y="130" width="18" height="15" rx="2"/><rect class="block" x="178" y="130" width="18" height="15" rx="2"/><rect class="block" x="204" y="130" width="18" height="15" rx="2"/><rect class="block" x="230" y="130" width="18" height="15" rx="2"/><rect class="block" x="152" y="154" width="18" height="15" rx="2"/><rect class="block" x="178" y="154" width="18" height="15" rx="2"/><rect class="block" x="204" y="154" width="18" height="15" rx="2"/><rect class="block" x="230" y="154" width="18" height="15" rx="2"/><rect class="block" x="152" y="178" width="18" height="15" rx="2"/><rect class="block" x="178" y="178" width="18" height="15" rx="2"/><rect class="block" x="204" y="178" width="18" height="15" rx="2"/><rect class="block" x="230" y="178" width="18" height="15" rx="2"/><path class="road" d="M0 118H264M145 0V340M0 214L264 120"/><path class="lane" d="M0 118H264M145 0V340"/><circle class="pin" cx="196" cy="70" r="4"/><text x="196" y="82">Pond Gardens</text><circle class="pin" cx="52" cy="70" r="3"/><text x="52" y="77" class="tiny">corner bakery, open till 6</text><circle class="pin" cx="96" cy="175" r="3"/><text x="96" y="182" class="tiny">library (step-free entrance)</text><text x="80" y="266">Mill River</text><text x="206" y="330" class="tiny">scale 1 : 5000</text></svg></div>
+      <div class="anchor" id="anchor" aria-hidden="true"></div>
+    </div>
+    <p class="status" id="status" aria-live="polite">1.0&#215;</p>
+  </div>
+  <p class="hint">Tap, then press again and keep holding. Drag down to zoom in, up to zoom out. Drag once to pan. Keys: + - arrows 0.</p>
+</main>
+<script>
+const MIN_SCALE = 1;
+const MAX_SCALE = 5;
+const ZOOM_IN_DIRECTION = 1;
+const ZOOM_PER_PX = 0.012;
+const DOUBLE_TAP_MS = 300;
+const TAP_MAX_MS = 250;
+const TAP_SLOP_PX = 10;
+const DOUBLE_TAP_SLOP_PX = 30;
+const STEP_SCALE_RATIO = 2;
+const STEP_MS = 250;
+const RUBBER_EXPONENT = 0.4;
+const KEY_PAN_PX = 40;
+
+const viewer = document.getElementById('viewer');
+const layer = document.getElementById('layer');
+const anchor = document.getElementById('anchor');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const at = { s: 1, x: 0, y: 0 };      // scale, and offset of the picture in px
+let press = null;
+let lastTap = null;
+let raf = 0;
+let frame = 0;
+
+const clamp = function (n, lo, hi) { return Math.max(lo, Math.min(hi, n)); };
+
+function paint() {
+  frame = 0;
+  layer.style.transform = 'translate(' + at.x + 'px, ' + at.y + 'px) scale(' + at.s + ')';
+  status.textContent = at.s.toFixed(1) + '\u00d7';
+}
+function schedule() { if (!frame) frame = requestAnimationFrame(paint); }
+function halt() { cancelAnimationFrame(raf); raf = 0; }
+
+// Give past a limit, with growing resistance, and the inverse for a grab.
+function bandScale(s) {
+  if (s > MAX_SCALE) return MAX_SCALE * Math.pow(s / MAX_SCALE, RUBBER_EXPONENT);
+  if (s < MIN_SCALE) return MIN_SCALE * Math.pow(s / MIN_SCALE, RUBBER_EXPONENT);
+  return s;
+}
+function unbandScale(s) {
+  if (s > MAX_SCALE) return MAX_SCALE * Math.pow(s / MAX_SCALE, 1 / RUBBER_EXPONENT);
+  if (s < MIN_SCALE) return MIN_SCALE * Math.pow(s / MIN_SCALE, 1 / RUBBER_EXPONENT);
+  return s;
+}
+// Pan by d without showing a blank edge; if one already shows, it may only shrink.
+function panned(from, d, size) {
+  const edge = size * (1 - at.s);
+  return clamp(from + d, Math.min(from, edge, 0), Math.max(from, edge, 0));
+}
+
+// Scale to s while the map point (px, py) stays at screen point (cx, cy).
+function around(s, cx, cy, px, py) { return { s: s, x: cx - px * s, y: cy - py * s }; }
+
+// Inside the limits, with no blank edge showing.
+function settled(scale, cx, cy) {
+  const s = clamp(scale, MIN_SCALE, MAX_SCALE);
+  const to = around(s, cx, cy, (cx - at.x) / at.s, (cy - at.y) / at.s);
+  to.x = clamp(to.x, viewer.clientWidth * (1 - s), 0);
+  to.y = clamp(to.y, viewer.clientHeight * (1 - s), 0);
+  return to;
+}
+
+// Timed, so it takes STEP_MS even when frames drop.
+function animate(to) {
+  halt();
+  if (reduced.matches) { Object.assign(at, to); paint(); return; }
+  const from = { s: at.s, x: at.x, y: at.y };
+  const began = performance.now();
+  raf = requestAnimationFrame(function step(now) {
+    const t = clamp((now - began) / STEP_MS, 0, 1);
+    const eased = 1 - Math.pow(1 - t, 3);
+    for (const k in at) at[k] = from[k] + (to[k] - from[k]) * eased;
+    paint();
+    raf = t < 1 ? requestAnimationFrame(step) : 0;
+  });
+}
+
+function local(e) {
+  const r = viewer.getBoundingClientRect();
+  return { x: e.clientX - r.left - viewer.clientLeft, y: e.clientY - r.top - viewer.clientTop };
+}
+
+viewer.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || press) return;
+  viewer.setPointerCapture(e.pointerId);
+  halt();
+  const p = local(e);
+  const second = !!lastTap && e.timeStamp - lastTap.t <= DOUBLE_TAP_MS &&
+    Math.hypot(p.x - lastTap.x, p.y - lastTap.y) <= DOUBLE_TAP_SLOP_PX;
+  lastTap = null;
+  press = { id: e.pointerId, t: e.timeStamp, start: p, last: p, moved: false, second: second };
+  if (second) {
+    anchor.style.display = 'block';
+    anchor.style.left = p.x + 'px';
+    anchor.style.top = p.y + 'px';
+  }
+});
+
+viewer.addEventListener('pointermove', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  const p = local(e);
+  if (!press.moved) {
+    if (Math.hypot(p.x - press.start.x, p.y - press.start.y) <= TAP_SLOP_PX) return;
+    press.moved = true;
+    // Start measuring here, so nothing jumps when the slop is passed.
+    press.last = press.from = p;
+    press.s = unbandScale(at.s);
+    press.px = (press.start.x - at.x) / at.s;
+    press.py = (press.start.y - at.y) / at.s;
+  }
+  if (press.second) {
+    const s = bandScale(press.s * Math.exp((p.y - press.from.y) * ZOOM_IN_DIRECTION * ZOOM_PER_PX));
+    Object.assign(at, around(s, press.start.x, press.start.y, press.px, press.py));
+  } else {
+    at.x = panned(at.x, p.x - press.last.x, viewer.clientWidth);
+    at.y = panned(at.y, p.y - press.last.y, viewer.clientHeight);
+  }
+  press.last = p;
+  schedule();
+});
+
+function release(e) {
+  if (!press || e.pointerId !== press.id) return;
+  const done = press;
+  press = null;
+  anchor.style.display = 'none';
+  const tap = e.type === 'pointerup' && !done.moved && e.timeStamp - done.t <= TAP_MAX_MS;
+  const p = done.start;
+  if (done.second && done.moved) animate(settled(at.s, p.x, p.y));
+  else if (done.second && tap) animate(settled(at.s >= MAX_SCALE - 0.01 ? MIN_SCALE : at.s * STEP_SCALE_RATIO, p.x, p.y));
+  else {
+    if (tap) lastTap = { t: e.timeStamp, x: p.x, y: p.y };
+    animate(settled(at.s, p.x, p.y));
+  }
+}
+viewer.addEventListener('pointerup', release);
+viewer.addEventListener('pointercancel', release);
+viewer.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+viewer.addEventListener('keydown', function (e) {
+  if (press || e.ctrlKey || e.metaKey || e.altKey) return;   // leave browser zoom alone
+  const cx = viewer.clientWidth / 2, cy = viewer.clientHeight / 2;
+  const pan = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  let to;
+  if (e.key === '+' || e.key === '=') to = settled(at.s * STEP_SCALE_RATIO, cx, cy);
+  else if (e.key === '-') to = settled(at.s / STEP_SCALE_RATIO, cx, cy);
+  else if (e.key === '0') to = { s: 1, x: 0, y: 0 };
+  else if (pan) to = {
+    s: at.s,
+    x: clamp(at.x + pan[0] * KEY_PAN_PX, viewer.clientWidth * (1 - at.s), 0),
+    y: clamp(at.y + pan[1] * KEY_PAN_PX, viewer.clientHeight * (1 - at.s), 0)
+  };
+  else return;
+  e.preventDefault();
+  animate(to);
+});
+
+paint();
+</script>
+</body>
+</html>

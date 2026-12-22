@@ -1,0 +1,166 @@
+<!-- ponytail: digits are not blurred while they move and there is no thousands separator or locale formatting -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rolling number</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.number {
+  display: flex; justify-content: center; height: var(--line-px); overflow: hidden;
+  font-size: 56px; font-weight: 600; line-height: var(--line-px); font-variant-numeric: tabular-nums;
+}
+.col { position: relative; overflow: hidden; height: var(--line-px); width: 1ch; }
+.col span { position: absolute; left: 0; top: 0; width: 100%; text-align: center; }
+.row { display: flex; gap: 12px; }
+.row button {
+  min-width: 72px; min-height: 44px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+  touch-action: manipulation; transition: transform 120ms ease-out;
+}
+.row button:active { transform: scale(0.96); }
+.row button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .row button { transition: none; }
+  .row button:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="number" id="number" aria-hidden="true"></div>
+    <p class="sr" id="live" aria-live="polite"></p>
+    <div class="row">
+      <button type="button" data-step="-1">&minus;1</button>
+      <button type="button" data-step="1">+1</button>
+      <button type="button" data-step="250">+250</button>
+    </div>
+  </div>
+  <p class="hint">Tap a button. Only the digits that change roll, up for more and down for less.</p>
+</main>
+<script>
+const START_VALUE = 98;
+const ROLL_MS = 450;
+const FADE_MS = 150;
+const LINE_PX = 72;
+const MAX_VALUE = 99999;
+
+const number = document.getElementById('number');
+const live = document.getElementById('live');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let value = START_VALUE;
+const cols = [];   // cols[0] is the ones digit
+let raf = 0;
+
+function mod(n) { return ((n % 10) + 10) % 10; }
+function ease(t) { return 1 - Math.pow(1 - t, 3); }
+
+function makeColumn() {
+  const el = document.createElement('div');
+  el.className = 'col';
+  el.innerHTML = '<span></span><span></span>';
+  number.prepend(el);
+  // pos is the digit position, w the column width; both may be between whole numbers
+  return { el: el, pos: 0, from: 0, to: 0, w: 0, wFrom: 0, wTo: 0, start: 0 };
+}
+
+function draw(c) {
+  const base = Math.floor(c.pos);
+  const part = c.pos - base;
+  const a = c.el.children[0], b = c.el.children[1];
+  a.textContent = mod(base);
+  b.textContent = mod(base + 1);
+  a.style.transform = 'translateY(' + (-part * LINE_PX) + 'px)';
+  b.style.transform = 'translateY(' + ((1 - part) * LINE_PX) + 'px)';
+  c.el.style.width = c.w + 'ch';
+  c.el.style.opacity = c.w;
+}
+
+function tick(now) {
+  let busy = false;
+  cols.forEach(function (c) {
+    const t = Math.min(1, Math.max(0, (now - c.start) / ROLL_MS));
+    c.pos = c.from + (c.to - c.from) * ease(t);
+    c.w = c.wFrom + (c.wTo - c.wFrom) * ease(t);
+    if (t < 1) busy = true;
+    draw(c);
+  });
+  while (cols.length && cols[cols.length - 1].w === 0 && cols[cols.length - 1].wTo === 0) {
+    cols.pop().el.remove();
+  }
+  raf = busy ? requestAnimationFrame(tick) : 0;
+}
+
+function show(next, instant) {
+  const up = next > value;
+  value = next;
+  const text = String(value);
+  while (cols.length < text.length) cols.push(makeColumn());
+  const now = performance.now();
+  cols.forEach(function (c, i) {
+    const used = i < text.length;
+    const digit = used ? Number(text[text.length - 1 - i]) : 0;
+    const wTo = used ? 1 : 0;
+    if (mod(c.to) === digit && c.wTo === wTo) return;   // unchanged digits stay still
+    c.from = c.pos;
+    if (used && mod(c.to) !== digit) {
+      c.to = up ? c.pos + mod(digit - c.pos) : c.pos - mod(c.pos - digit);
+      c.to = Math.round(c.to);
+    }
+    c.wFrom = c.w;
+    c.wTo = wTo;
+    c.start = now;
+    if (instant) { c.pos = c.from = c.to; c.w = c.wFrom = c.wTo; }
+  });
+  live.textContent = text;
+  if (!raf) raf = requestAnimationFrame(tick);
+  if (instant) cols.forEach(draw);
+}
+
+document.querySelectorAll('[data-step]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    const next = Math.max(0, Math.min(MAX_VALUE, value + Number(btn.dataset.step)));
+    if (next === value) return;
+    show(next, reduced.matches);
+    if (reduced.matches) number.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: FADE_MS });
+  });
+});
+
+number.style.setProperty('--line-px', LINE_PX + 'px');
+value = 0;
+show(START_VALUE, true);
+</script>
+</body>
+</html>

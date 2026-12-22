@@ -1,0 +1,130 @@
+<!-- ponytail: a plain flip about the vertical axis; no lift, shadow sweep or haptics, and it does not turn a whole screen as a system transition would -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card flip</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.scene { perspective: var(--perspective, 1000px); transition: transform var(--press-ms, 140ms) ease-out; }
+.scene:active { transform: scale(var(--press-scale, 0.98)); }
+.card {
+  position: relative; display: block; width: 220px; height: 300px; padding: 0;
+  border: 0; border-radius: 18px; background: none; color: var(--text); font: inherit;
+  cursor: pointer; transform-style: preserve-3d; -webkit-tap-highlight-color: transparent;
+}
+/* The button stays still and only its content turns, so it can be tapped even when the card is edge-on. */
+.turn {
+  position: absolute; inset: 0; display: block; transform-style: preserve-3d;
+  transition: transform var(--flip-ms, 500ms) cubic-bezier(0.4, 0, 0.2, 1);
+}
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.card.flipped .turn { transform: rotateY(180deg); }
+.face {
+  position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--surface);
+  backface-visibility: hidden; -webkit-backface-visibility: hidden; text-align: left;
+}
+.back { transform: rotateY(180deg); padding: 24px; gap: 12px; background: var(--track); }
+.picture {
+  display: block; flex: 1;
+  background:
+    radial-gradient(circle at 72% 26%, var(--danger) 0 22px, transparent 23px),
+    linear-gradient(165deg, transparent 0 58%, color-mix(in srgb, var(--accent) 75%, var(--text)) 58.5%),
+    linear-gradient(195deg, transparent 0 66%, color-mix(in srgb, var(--accent) 55%, var(--surface)) 66.5%),
+    linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 25%, var(--surface)));
+}
+.caption { display: block; padding: 14px 18px; font-weight: 600; }
+.row { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.row b { font-weight: 600; }
+.title { font-size: 20px; font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scene:active { transform: none; }
+  .turn, .card.flipped .turn { transform: none; transition: none; transform-style: flat; }
+  .back { transform: none; }
+  .face { transition: opacity var(--fade-ms, 150ms); }
+  .back, .card.flipped .front { opacity: 0; }
+  .card.flipped .back { opacity: 1; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="scene" id="scene">
+      <button class="card" id="card" type="button" aria-pressed="false">
+        <span class="turn">
+        <span class="face front" id="front">
+          <span class="picture" aria-hidden="true"></span>
+          <span class="caption">Blue Ridge trail</span>
+        </span>
+        <span class="face back" id="back" aria-hidden="true">
+          <span class="title">Blue Ridge trail</span>
+          <span class="row"><span>Length</span><b>8.4 km</b></span>
+          <span class="row"><span>Climb</span><b>320 m</b></span>
+          <span class="row"><span>Time</span><b>2 h 40 min</b></span>
+          <span class="row"><span>Level</span><b>Medium</b></span>
+        </span>
+        </span>
+      </button>
+    </div>
+  </div>
+  <p class="hint">Tap the card to turn it over. Space or Enter also works.</p>
+</main>
+<script>
+const FLIP_MS = 500;
+const PERSPECTIVE_PX = 1000;
+const FADE_MS = 150;
+const PRESS_SCALE = 0.98;
+const PRESS_MS = 140;
+
+const card = document.getElementById('card');
+const front = document.getElementById('front');
+const back = document.getElementById('back');
+
+card.style.setProperty('--flip-ms', FLIP_MS + 'ms');
+card.style.setProperty('--fade-ms', FADE_MS + 'ms');
+document.getElementById('scene').style.setProperty('--press-scale', PRESS_SCALE);
+document.getElementById('scene').style.setProperty('--press-ms', PRESS_MS + 'ms');
+document.getElementById('scene').style.setProperty('--perspective', PERSPECTIVE_PX + 'px');
+
+// A CSS transition reverses from where it is, so a second tap mid-flip turns straight back.
+card.addEventListener('click', function () {
+  const flipped = card.classList.toggle('flipped');
+  card.setAttribute('aria-pressed', String(flipped));
+  front.setAttribute('aria-hidden', String(flipped));
+  back.setAttribute('aria-hidden', String(!flipped));
+});
+</script>
+</body>
+</html>

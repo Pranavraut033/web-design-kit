@@ -1,0 +1,161 @@
+<!-- ponytail: only Slam, Loud and Gentle; no haptics or sound, the effect is chosen with three buttons instead of a long press on Send, and nothing is really sent -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Message bubble effects</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 260px; height: 440px;
+  border: 1px solid var(--line); border-radius: 32px; background: var(--bg);
+}
+button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chat { position: absolute; inset: 0 0 112px; padding: 16px 12px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+.msg { align-self: flex-start; max-width: 180px; padding: 8px 12px; border-radius: 18px; background: var(--track); font-size: 15px; }
+.msg.mine { align-self: flex-end; background: var(--accent); color: var(--on-accent); transform-origin: right center; position: relative; z-index: 1; border: 0; text-align: left; visibility: hidden; }
+.msg.mine:active { opacity: 0.8; }
+.msg.mine:focus-visible { outline-offset: 2px; }
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 112px; padding: 8px; border-top: 1px solid var(--line); background: var(--surface); }
+.picker { display: flex; gap: 6px; margin-bottom: 8px; }
+.picker button, .send { min-height: 44px; border: 0; border-radius: 12px; background: var(--track); }
+.picker button { flex: 1; font-size: 14px; }
+.picker button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: -2px; font-weight: 600; }
+.picker button:focus-visible { outline: 2px solid var(--text); }
+.send { width: 100%; background: var(--accent); color: var(--on-accent); }
+.send:focus-visible { outline-color: var(--text); }
+.send:active { opacity: 0.7; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="chat" id="chat">
+        <div class="msg">Did you get the tickets?</div>
+        <div class="msg">The show is on Friday.</div>
+        <button type="button" class="msg mine" id="bubble" aria-label="Replay effect: I got them">I got them!</button>
+      </div>
+      <div class="bar">
+        <div class="picker" role="group" aria-label="Effect">
+          <button type="button" data-effect="slam" aria-pressed="true">Slam</button>
+          <button type="button" data-effect="loud" aria-pressed="false">Loud</button>
+          <button type="button" data-effect="gentle" aria-pressed="false">Gentle</button>
+        </div>
+        <button type="button" class="send" id="send">Send</button>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Pick an effect, then tap Send. Tap the blue bubble to replay.</p>
+</main>
+<script>
+const SLAM_MS = 280;
+const SLAM_FROM_SCALE = 3.2;
+const JOLT_MS = 360;
+const JOLT_PX = 9;
+const LOUD_MS = 1300;
+const LOUD_SCALE = 1.7;
+const LOUD_SHAKE_DEG = 5;
+const GENTLE_MS = 1800;
+const GENTLE_FROM_SCALE = 0.4;
+const FADE_MS = 150;
+
+const bubble = document.getElementById('bubble');
+const send = document.getElementById('send');
+const others = document.querySelectorAll('.msg:not(.mine)');
+const picks = document.querySelectorAll('[data-effect]');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let effect = 'slam';
+let running = [];
+
+function animate(el, frames, options) {
+  running.push(el.animate(frames, options));
+}
+
+function jolt(delay) {
+  others.forEach(function (el, i) {
+    const push = JOLT_PX * (i + 1) / others.length;   // the nearest bubble moves most
+    animate(el, [
+      { transform: 'none' },
+      { transform: 'translateY(' + -push + 'px) rotate(-2deg)' },
+      { transform: 'translateY(' + push / 3 + 'px) rotate(1deg)' },
+      { transform: 'none' }
+    ], { duration: JOLT_MS, delay: delay, easing: 'ease-out' });
+  });
+}
+
+function play() {
+  bubble.style.visibility = 'visible';   // nothing is sent until the first tap
+  running.forEach(function (a) { a.cancel(); });
+  running = [];
+  if (reduced.matches) {
+    animate(bubble, [{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS });
+    return;
+  }
+  if (effect === 'slam') {
+    animate(bubble, [
+      { transform: 'scale(' + SLAM_FROM_SCALE + ') rotate(-8deg)', opacity: 0, easing: 'cubic-bezier(0.6, 0, 1, 0.6)' },
+      { opacity: 1, offset: 0.25 },   // fully visible early, so the drop itself is seen
+      { transform: 'scale(0.9) rotate(0deg)', opacity: 1, offset: 0.8 },
+      { transform: 'none', opacity: 1 }
+    ], { duration: SLAM_MS });
+    jolt(SLAM_MS * 0.8);
+  } else if (effect === 'loud') {
+    const frames = [{ transform: 'none' }, { transform: 'scale(' + LOUD_SCALE + ')', offset: 0.2 }];
+    for (let k = 1; k <= 8; k++) {
+      const deg = (k % 2 ? 1 : -1) * LOUD_SHAKE_DEG;
+      frames.push({ transform: 'scale(' + LOUD_SCALE + ') rotate(' + deg + 'deg)', offset: 0.2 + k * 0.07 });
+    }
+    frames.push({ transform: 'none' });
+    animate(bubble, frames, { duration: LOUD_MS, easing: 'ease-in-out' });
+  } else {
+    animate(bubble, [
+      { transform: 'scale(' + GENTLE_FROM_SCALE + ')', opacity: 0 },
+      { transform: 'scale(' + GENTLE_FROM_SCALE + ')', opacity: 1, offset: 0.35 },
+      { transform: 'none', opacity: 1 }
+    ], { duration: GENTLE_MS, easing: 'ease-in-out' });
+  }
+}
+
+picks.forEach(function (b) {
+  b.addEventListener('click', function () {
+    effect = b.dataset.effect;
+    picks.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+  });
+});
+send.addEventListener('click', play);
+bubble.addEventListener('click', play);
+</script>
+</body>
+</html>

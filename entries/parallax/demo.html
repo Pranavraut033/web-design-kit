@@ -1,0 +1,175 @@
+<!-- ponytail: the phone frame is drawn and scrolls with the browser scroller; mouse drag and its fling are added in script; layers are moved in script on each scroll event, so they can trail a fast native scroll by a frame; pictures are CSS and SVG -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallax</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone {
+  position: relative; overflow: hidden; width: 240px; height: 420px;
+  border: 1px solid var(--line); border-radius: 28px; background: var(--bg);
+  isolation: isolate;
+}
+.scroller {
+  position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+  touch-action: pan-y; scrollbar-width: none; cursor: grab;
+  user-select: none; -webkit-user-select: none;
+}
+.scroller::-webkit-scrollbar { display: none; }
+.scroller:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 28px; }
+.scroller.dragging { cursor: grabbing; }
+.row { display: flex; gap: 10px; align-items: center; padding: 10px 14px; }
+.pic { flex: none; width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--track)); }
+.row:nth-child(3n) .pic { background: linear-gradient(160deg, var(--danger), var(--track)); }
+.row:nth-child(3n+1) .pic { background: radial-gradient(circle at 30% 30%, var(--track), var(--muted)); }
+.lines { flex: 1; }
+.lines i { display: block; height: 8px; margin: 5px 0; border-radius: 4px; background: var(--track); }
+.lines i + i { width: 60%; }
+.text { padding: 0 16px; margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
+
+.hero { position: relative; overflow: hidden; height: 260px; }
+.layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; will-change: transform; }
+.sky { background: radial-gradient(circle at 72% 26%, var(--surface) 0 18px, transparent 19px), linear-gradient(var(--accent), var(--track)); }
+#far path { fill: color-mix(in srgb, var(--muted) 55%, var(--accent)); }
+#near path { fill: color-mix(in srgb, var(--text) 70%, var(--accent)); }
+.hero h2 { position: absolute; left: 16px; top: 22px; margin: 0; font-size: 24px; color: var(--on-accent); }
+.sheet { position: relative; background: var(--bg); padding-top: 16px; }
+.band { position: relative; overflow: hidden; height: 130px; margin-bottom: 14px; background: linear-gradient(var(--text), var(--accent)); }
+.stars { position: absolute; left: 0; right: 0; top: -100px; bottom: -100px; background: radial-gradient(circle, var(--bg) 0 2px, transparent 3px) 0 0 / 47px 53px, radial-gradient(circle, var(--track) 0 5px, transparent 6px) 20px 30px / 91px 83px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="scroller" id="scroller" tabindex="0" role="region" aria-label="Trail guide article">
+<header class="hero"><div class="layer sky" id="sky"></div><svg class="layer" id="far" viewBox="0 0 240 260" preserveAspectRatio="none" aria-hidden="true"><path d="M0 170 L45 110 L90 165 L140 95 L195 170 L240 130 V420 H0Z"/></svg><svg class="layer" id="near" viewBox="0 0 240 260" preserveAspectRatio="none" aria-hidden="true"><path d="M0 215 Q60 165 120 210 T240 195 V260 H0Z"/></svg><h2 id="head">High country</h2></header>
+<div class="sheet">
+<p class="text">The path leaves the village behind the old mill and climbs through pine for the first hour.</p>
+<p class="text">Above the trees the ground opens. The far ridge barely seems to move while the near slopes slide past.</p>
+<div class="band"><div class="stars" id="stars"></div></div>
+<p class="text">By noon you reach the col. Water is scarce here, so fill up at the last stream.</p>
+<p class="text">The descent is steeper than the climb. Take it slowly and keep the lake on your left.</p>
+<p class="text">The hut opens in June. Bring cash and a sleeping bag liner.</p>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+<div class="row"><span class="pic"></span><span class="lines"><i></i><i></i></span></div>
+</div>
+</div>
+    </div>
+  </div>
+  <p class="hint">Scroll or drag up and compare the sky, the hills and the text.</p>
+</main>
+<script>
+const SKY_RATE = 0.2;
+const FAR_RATE = 0.45;
+const NEAR_RATE = 0.75;
+const HEAD_RATE = 0.6;
+const BAND_RATE = 0.5;
+const FLING_TAU_MS = 325;
+const VELOCITY_WINDOW_MS = 80;
+
+const scroller = document.getElementById('scroller');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let drag = null;       // mouse drag in progress
+let flingRaf = 0;
+
+function stopFling() { cancelAnimationFrame(flingRaf); flingRaf = 0; }
+
+function fling(speed) {            // px per ms
+  let pos = scroller.scrollTop;
+  let last = performance.now();
+  function step(now) {
+    const dt = Math.max(0, now - last);
+    last = now;
+    const decay = Math.exp(-dt / FLING_TAU_MS);
+    pos += speed * FLING_TAU_MS * (1 - decay);
+    speed *= decay;
+    scroller.scrollTop = pos;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    flingRaf = Math.abs(speed) > 0.02 && pos > 0 && pos < max ? requestAnimationFrame(step) : 0;
+  }
+  flingRaf = requestAnimationFrame(step);
+}
+
+scroller.addEventListener('pointerdown', function (e) {
+  stopFling();
+  if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button')) return;
+  e.preventDefault();
+  scroller.setPointerCapture(e.pointerId);
+  scroller.classList.add('dragging');
+  drag = { id: e.pointerId, y: e.clientY, top: scroller.scrollTop, samples: [{ t: e.timeStamp, y: e.clientY }] };
+});
+scroller.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  scroller.scrollTop = drag.top - (e.clientY - drag.y);
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const recent = drag.samples.filter(function (s) { return e.timeStamp - s.t <= VELOCITY_WINDOW_MS; });
+  drag = null;
+  scroller.classList.remove('dragging');
+  if (e.type === 'pointerup' && !reduced.matches && recent.length > 1) {
+    const a = recent[0], b = recent[recent.length - 1];
+    if (b.t > a.t) fling((a.y - b.y) / (b.t - a.t));
+  }
+  scroller.dispatchEvent(new Event('scroll'));
+}
+scroller.addEventListener('pointerup', endDrag);
+scroller.addEventListener('pointercancel', endDrag);
+scroller.addEventListener('wheel', stopFling, { passive: true });
+scroller.addEventListener('keydown', stopFling);
+
+const layers = [['sky', SKY_RATE], ['far', FAR_RATE], ['near', NEAR_RATE], ['head', HEAD_RATE]]
+  .map(function (l) { return [document.getElementById(l[0]), l[1]]; });
+const stars = document.getElementById('stars');
+const band = stars.parentNode;
+
+function render() {
+  const still = reduced.matches;
+  const y = Math.max(0, scroller.scrollTop);   // ignore the rubber-band past the top
+  layers.forEach(function (l) {
+    // the page moves at rate 1, so push each layer back by the part it should not travel
+    l[0].style.transform = still ? '' : 'translateY(' + y * (1 - l[1]) + 'px)';
+  });
+  const fromCentre = band.parentNode.offsetTop + band.offsetTop + band.offsetHeight / 2 - y - scroller.clientHeight / 2;
+  stars.style.transform = still ? '' : 'translateY(' + -fromCentre * (1 - BAND_RATE) + 'px)';
+}
+scroller.addEventListener('scroll', render);
+reduced.addEventListener('change', render);
+render();
+</script>
+</body>
+</html>

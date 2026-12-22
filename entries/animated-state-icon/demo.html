@@ -1,0 +1,171 @@
+<!-- ponytail: icons are hand-drawn SVG moved with the Web Animations API, standing in for Lottie, Rive or WinUI AnimatedIcon files. Sync is faked with a timer -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icon that follows its state</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 260px; }
+.tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  height: 96px; border: 0; border-radius: 14px; background: var(--track); color: var(--text);
+  font: inherit; font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.tile:active { transform: scale(0.97); }
+.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tile svg { width: 40px; height: 40px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tile[aria-pressed="true"] svg { color: var(--accent); }
+.draw { stroke-dasharray: 1 2; stroke-dashoffset: 1.5; } /* past 1, so the round cap leaves no dot */
+.draw.on { stroke-dashoffset: 0; }
+#gear { transform-origin: 12px 12px; transition: transform 250ms cubic-bezier(0.2, 0, 0, 1); }
+#gearBtn:hover #gear { transform: rotate(var(--hover-deg)); }
+#gearBtn:active #gear { transform: rotate(calc(var(--hover-deg) * -1)); }
+#bell { transform-origin: 12px 3px; }
+#shackle { transition: transform var(--lock-ms) cubic-bezier(0.34, 1.56, 0.64, 1); }
+#lockBtn[aria-pressed="false"] #shackle { transform: translateY(-3px); }
+#arrows { transform-origin: 12px 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .tile, #gear, #shackle { transition: none; }
+  .tile:active, #gearBtn:hover #gear, #gearBtn:active #gear { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="row">
+      <button class="tile" id="bellBtn" type="button" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g id="bell"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21a2 2 0 0 0 4 0"/></g>
+          <path class="draw" id="slash" pathLength="1" d="M3 3 21 21"/>
+        </svg>
+        <span id="bellText">Alerts on</span>
+      </button>
+      <button class="tile" id="lockBtn" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path id="shackle" d="M8 14V8a4 4 0 0 1 8 0v3"/>
+          <rect x="5" y="11" width="14" height="10" rx="2" style="fill: var(--track)"/>
+          <path d="M12 15v2"/>
+        </svg>
+        <span id="lockText">Unlocked</span>
+      </button>
+      <button class="tile" id="syncBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g id="arrows"><path d="M5 11a7 7 0 0 1 12-4l2 2M19 4v5h-5"/><path d="M19 13a7 7 0 0 1-12 4l-2-2M5 20v-5h5"/></g>
+          <path class="draw" id="check" pathLength="1" d="M5 13l5 5 9-11"/>
+        </svg>
+        <span id="syncText" aria-live="polite">Sync</span>
+      </button>
+      <button class="tile" id="gearBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g id="gear"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></g>
+        </svg>
+        <span>Settings</span>
+      </button>
+    </div>
+  </div>
+  <p class="hint">Tap each icon. Hover over Settings.</p>
+</main>
+<script>
+const SWING_MS = 700;
+const SWING_DEG = 22;
+const LOCK_MS = 320;
+const SLASH_MS = 220;
+const HOVER_DEG = 30;
+const SPIN_MS = 600;
+const SYNC_MS = 1800;
+const SYNC_TURN_MS = 900;
+const DONE_MS = 1200;
+
+const $ = function (id) { return document.getElementById(id); };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+document.documentElement.style.setProperty('--hover-deg', HOVER_DEG + 'deg');
+document.documentElement.style.setProperty('--lock-ms', LOCK_MS + 'ms');
+
+function play(el, frames, options) {
+  if (!reduced.matches) return el.animate(frames, options);
+}
+function draw(el, on) {
+  el.classList.toggle('on', on);
+  play(el, [{ strokeDashoffset: on ? 1 : 0 }, { strokeDashoffset: on ? 0 : 1.1 }], { duration: SLASH_MS, easing: 'ease-out' });
+}
+function flip(btn) {
+  const on = btn.getAttribute('aria-pressed') !== 'true';
+  btn.setAttribute('aria-pressed', on);
+  return on;
+}
+
+$('bellBtn').addEventListener('click', function () {
+  const on = flip(this);
+  $('bellText').textContent = on ? 'Alerts on' : 'Muted';
+  draw($('slash'), !on);
+  $('bell').getAnimations().forEach(function (a) { a.cancel(); });
+  if (on) {
+    play($('bell'), [1, -0.8, 0.55, -0.35, 0.15, 0].reduce(function (list, k) {
+      list.push({ transform: 'rotate(' + k * SWING_DEG + 'deg)' }); return list;
+    }, [{ transform: 'rotate(0deg)' }]), { duration: SWING_MS, easing: 'ease-in-out' });
+  }
+});
+
+$('lockBtn').addEventListener('click', function () {
+  $('lockText').textContent = flip(this) ? 'Locked' : 'Unlocked';
+});
+
+let syncing = false;
+$('syncBtn').addEventListener('click', function () {
+  if (syncing) return;
+  syncing = true;
+  $('syncText').textContent = 'Syncing';
+  const spin = play($('arrows'), [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: SYNC_TURN_MS, iterations: Infinity });
+  setTimeout(function () {
+    if (spin) spin.cancel();
+    $('arrows').style.opacity = 0;
+    draw($('check'), true);
+    $('syncText').textContent = 'Synced';
+    setTimeout(function () {
+      $('check').classList.remove('on');
+      $('arrows').style.opacity = 1;
+      $('syncText').textContent = 'Sync';
+      syncing = false;
+    }, DONE_MS);
+  }, SYNC_MS);
+});
+
+$('gearBtn').addEventListener('click', function () {
+  // Added on top of the hover angle, so it starts and ends wherever the gear rests.
+  play($('gear'), [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: SPIN_MS, composite: 'add', easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+});
+</script>
+</body>
+</html>
