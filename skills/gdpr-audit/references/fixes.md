@@ -132,13 +132,15 @@ Options: load only on the form after consent, or switch to a privacy-friendly al
 ## Headers (auto, except CSP rollout)
 
 ```
-Strict-Transport-Security: max-age=31536000
+Strict-Transport-Security: max-age=300
 X-Content-Type-Options: nosniff
 Referrer-Policy: strict-origin-when-cross-origin
 X-Frame-Options: SAMEORIGIN
 ```
 
-- For a site that is not live yet, leave headers to the site-launch skill if it is installed. Start HSTS with a short `max-age` (about 300 seconds) and lengthen it, for example to the value above, only after the domain and HTTPS work, because browsers remember it.
+- For a site that is not live yet, leave headers to the site-launch skill if it is installed. Start HSTS with a short `max-age` (about 300 seconds) and lengthen it, for example to `max-age=31536000`, only after the domain and HTTPS work, because browsers remember it.
+- A scan right after launch will flag the short HSTS value (SE-2). That is expected until it is lengthened.
+- If site-launch set `frame-ancestors` in a CSP, keep that and do not add a conflicting `X-Frame-Options`.
 - Only add `includeSubDomains` or `preload` to HSTS once the owner confirms every subdomain serves HTTPS, since it's hard to undo.
 - Start CSP as `Content-Security-Policy-Report-Only`, since a wrong CSP breaks the site. Enforcing it is **human**.
 - Cookie flags: add `Secure`, `HttpOnly` and `SameSite=Lax` where the app sets the cookie (SE-3). Test that login still works.

@@ -9,7 +9,7 @@ description: >
   "AEO", "GEO", "get cited by ChatGPT/Perplexity", "fix the meta tags/schema on our homepage/pricing
   page", even if they don't say SEO. Not for auditing a whole site or a URL with no source code (use
   an audit skill such as seo-geo-aeo), not for cookie/consent/GDPR work (gdpr-audit), not for
-  load speed (page-speed) or sign-up and pricing blocks (conversion-blocks), and not for blog content
+  load speed (page-speed) or more sign-ups or pricing blocks (conversion-blocks), and not for blog content
   strategy or keyword research.
 ---
 

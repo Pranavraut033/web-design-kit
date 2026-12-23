@@ -1,9 +1,9 @@
 ---
 name: conversion-blocks
 description: >
-  Build the parts of a marketing page where the visitor acts, each with every state: pricing table,
+  Build or improve the parts of a marketing page where the visitor acts, each with every state: pricing table,
   FAQ, waitlist or newsletter sign-up, contact form, download or buy button, and testimonials from
-  real sourced quotes. Use when the user says "add a pricing section", "make a waitlist form",
+  real sourced quotes. Use when the user says "get more sign-ups", "add a pricing section", "make a waitlist form",
   "the contact form does nothing", "add an FAQ", "put a buy button in the hero", "show testimonials",
   or when marketing-website reaches these sections. Not for general component libraries, tokens or
   restyling an app (ui-builder), and not for writing the words themselves (page-copy).

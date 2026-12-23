@@ -6,8 +6,7 @@ description: >
   they lack: art direction from named reference sites, one signature moment, scroll storytelling, an
   ambition check and a final browser check. Use whenever the user asks for a marketing site, landing
   page, product page, homepage, launch page or portfolio page, says about such a page "make it look
-  like an Awwwards site", "premium", "not like a template" or "wow", or wants an existing marketing
-  page redone, even if they name none of the other skills. Has a fast mode ("fast", "quick draft")
+  like an Awwwards site", "premium", "not like a template" or "wow", or wants an existing one redone or fixed ("my homepage looks off"), even if they name none of the other skills. Has a fast mode ("fast", "quick draft")
   that builds a first version and lists the passes it skipped. Not for app screens or dashboards
   (ui-builder), nor for one pass only on an existing page: copy, one section, media, motion, speed,
   accessibility, search, privacy and launch each have their own skill.
@@ -33,11 +32,16 @@ All ship in the same bundle, so the names are `web-design-kit:<name>`; on anothe
 the plain name or `<name>:<name>`. If one is not installed, say so in one line, do that step
 from the short fallback given, and carry on. Never edit another skill's files.
 
+**The owner's existing words.** On a rebuild, existing copy, title, description and alt text
+are never replaced or removed until the owner has seen current and proposed side by side and
+said yes. This holds in every step, in fast mode, and when a fallback runs instead of a skill.
+
 **Serving the page.** Several steps need the page over http, not as a file. Start a static
-server once, before step 4 ends (on the owner's machine through the `sp` panel; elsewhere
-`python3 -m http.server --bind 127.0.0.1` in the folder that will be published, never a
-folder that also holds reports or drafts), and stop or unregister it when you finish if
-you started it for this run. If you are not allowed a server, say which checks that rules out.
+server once the page exists, by the end of step 5: `python3 -m http.server 8765 --bind 127.0.0.1`
+in the folder that will be published, never a folder that also holds reports or drafts. On
+the owner's machine follow their own rule for local servers. Stop it when you finish, and
+remove anything you registered for it. If you are not allowed a server, say which checks
+that rules out.
 
 **Searching the web.** Any sub-skill may search. Queries use general words (the category,
 the kind of product). Never put the product's name, the client or an unreleased idea into a
@@ -53,23 +57,22 @@ are in fast mode and what it leaves out.
 
 | Step | Fast mode |
 |---|---|
-| 1 Brief and references | Keep, shortened: five-line brief, **one** reference, the signature moment. Do not wait for a yes unless a library, font or outside service is needed |
+| 1 Brief and references | Keep, shortened: five-line brief, **one** reference (the usual two or three do not apply), the signature moment. Do not wait for a yes; open decisions are listed, not blocked on |
 | 2 Look | Keep: `brand-first-design` with one or two searches, tokens only |
 | 3 Words | Write the copy yourself from the brief; no `page-copy` run |
 | 4 Pictures and sound | Owner's real assets only, sized and compressed; no generation |
 | 5 Build | Keep, with the ambition check |
 | 6 Tidy | Skip the skill; keep one set of tokens while building |
-| 7 Motion | The signature moment plus press and hover feedback, with reduced-motion versions |
-| 8 Access, 9 Speed | Skip the skills; do their one-line fallbacks |
-| 10 Found | Title, description, one `h1`; no `rank-and-cite` run |
+| 7 Motion | Build the signature moment plus press and hover feedback by hand, with reduced-motion versions; no `ui-interactions` run |
+| 8 Access, 9 Speed | Skip the skills. Tab through once, check focus is visible and text contrast; check no console errors and no requests to other hosts |
+| 10 Found | Write a title and description yourself (listed as awaiting approval), one `h1`; no `rank-and-cite` run |
 | 11 Privacy | No audit. Add no outside requests, no cookies, no analytics |
-| 12 Final check | Keep: desktop and phone, use the signature moment, reduced motion, console |
+| 12 Final check | Keep: desktop and phone, use the signature moment, reduced motion, JavaScript off, console, other hosts |
 | 13 Go live | Never in fast mode |
 
 Fast mode drops depth, never safety: the honesty rule, no invented facts, `[NEEDS:` gaps,
 asking before a dependency or outside service, and never removing an existing service all
-still hold. On a rebuild, existing text, title and description are never replaced or removed
-until the owner has seen current and proposed side by side and said yes. The report must list every pass that was skipped, say plainly that no
+still hold, and so does the existing-words rule above. The report must list every pass that was skipped, say plainly that no
 accessibility, speed, search or privacy pass was run, and offer to finish: on "finish it",
 run steps 3, 4 and 6 to 11 in full on the page as built, then step 12 again, and say that
 the look and references stay at fast depth unless the owner asks to redo steps 1 and 2.
@@ -96,7 +99,7 @@ Then set the direction. Read `references/award-craft.md` first.
   to someone else. It is the product doing its real thing, live, at a scale that owns the
   screen. An effect from a catalogue is a way to build it, never the idea itself.
   With no access to the real product or its screenshots, the moment is an **illustration**:
-  label it for the owner, invent no features, screens, data or results, and make sure the
+  label it as an illustration **on the page** and for the owner, invent no features, screens, data or results, and make sure the
   headline and title claim nothing that only the drawing shows.
 - **Plan the scroll story**: which element is carried from one screen into the next (the
   product visual growing, pinning, changing state as the copy advances). A page of separate
@@ -122,6 +125,9 @@ signature moment from step 1. It does not replace it.
 **Type is half the look.** A display face that renders as a plain system font fails its
 default test. Choose a real, freely licensed face, check the licence allows web use, and
 store the files with the site (asking first, per step 1). Check in the browser that it loads.
+With no yes for a font (owner away), do not download one: choose a system font stack with
+real character on purpose (a serif, mono or condensed stack, not the default sans), check how
+it renders, and list the web font as an open decision. That counts as waiting, not as passing.
 Fallback: pick an anchor from the product's world, derive a palette from it, check contrast
 by calculation, avoid the default cream, purple-gradient and system-font-only looks.
 
@@ -209,7 +215,8 @@ Run it on the page. It applies technical fixes itself and **shows copy changes a
 approval**. Keep that stop. Any new wording that would **replace** an existing title,
 description, share text or alt text is a copy change, whoever wrote it: show current and
 proposed, do not apply. The same holds for anything `page-copy` marked "not approved" or
-`a11y-audit` listed as pending. Filling in what is missing is fine.
+`a11y-audit` listed as pending. Filling in a missing title or description is fine. Alt text
+that says what an image shows is the owner's to approve unless `a11y-audit` already did that.
 With no public address yet, leave the canonical link, `og:url`
 and share-image address as marked gaps for step 13.
 Fallback: one clear title and description, one h1, valid structured data matching the text.
@@ -247,7 +254,8 @@ Look at the served page yourself. Screenshots, not source reading.
 - The memory test: can you state the signature moment in one sentence after looking away?
 
 If a check fails, fix it and check again. After any copy change approved in step 10 or
-privacy change approved in step 11, repeat this step and run gdpr-audit's own re-scan.
+privacy change approved in step 11, repeat this step, run gdpr-audit's own re-scan, and
+re-run `a11y-audit` and `page-speed` on anything that was added.
 
 ### 13. *Optional:* go live with `site-launch`
 

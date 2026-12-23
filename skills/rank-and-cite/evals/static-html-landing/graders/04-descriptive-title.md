@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The title is no longer 'Home' and mentions what TallyFox does (time tracking / invoicing)
+A new title that mentions what TallyFox does (time tracking / invoicing) is either applied or shown to the user as a proposed replacement for 'Home'

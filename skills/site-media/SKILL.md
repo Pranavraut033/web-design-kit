@@ -1,6 +1,6 @@
 ---
 name: site-media
-description: Plan, source, make and prepare the pictures, video and sound of a marketing page - product screenshots, device frames, hero image or looping video, scroll image sequences, cut-outs, 3D model files, illustrations, icons, social share image, favicons, UI sounds - with a licence line for each. Use for "make the hero video", "we need an OG image", "add favicons", "compress these images", "cut out this product", "find a free photo", "add a click sound". Not for motion built in code (ui-interactions), brand colours and type (brand-first-design), meta tags (rank-and-cite), load-speed audits (page-speed), or a whole page (marketing-website).
+description: Plan, source, make and prepare the pictures, video and sound of a marketing page - product screenshots, device frames, hero image or looping video, scroll image sequences, cut-outs, 3D model files, illustrations, icons, social share image, favicons, UI sounds - with a licence line for each. Use for "make the hero video", "we need an OG image", "our link preview has no picture", "add favicons", "compress these images", "cut out this product", "find a free photo", "add a click sound". Not for motion built in code (ui-interactions), brand colours and type (brand-first-design), meta tags (rank-and-cite), load-speed audits (page-speed), or a whole page (marketing-website).
 ---
 
 # Site media
