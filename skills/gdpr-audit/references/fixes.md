@@ -138,6 +138,7 @@ Referrer-Policy: strict-origin-when-cross-origin
 X-Frame-Options: SAMEORIGIN
 ```
 
+- For a site that is not live yet, leave headers to the site-launch skill if it is installed. Start HSTS with a short `max-age` (about 300 seconds) and lengthen it, for example to the value above, only after the domain and HTTPS work, because browsers remember it.
 - Only add `includeSubDomains` or `preload` to HSTS once the owner confirms every subdomain serves HTTPS, since it's hard to undo.
 - Start CSP as `Content-Security-Policy-Report-Only`, since a wrong CSP breaks the site. Enforcing it is **human**.
 - Cookie flags: add `Secure`, `HttpOnly` and `SameSite=Lax` where the app sets the cookie (SE-3). Test that login still works.
@@ -148,7 +149,7 @@ If the repo has accounts: an export endpoint (RT-15, RT-20), account deletion th
 
 ## Drafts only (legal)
 
-Notice text, lawful bases, retention periods, cookie tables, Impressum. Fill from the scan and the owner's answers, using `[OWNER TO CONFIRM]` for the rest. Start with `DRAFT: needs legal review`.
+Notice text, lawful bases, retention periods, cookie tables, Impressum. Fill from the scan and the owner's answers, marking the rest `[NEEDS: what is missing]`, for example `[NEEDS: owner to confirm the retention period]`. Start with `DRAFT: needs legal review`.
 
 **Observed vendor table for a draft** can be generated straight from `vendors` in `scan.json`.
 

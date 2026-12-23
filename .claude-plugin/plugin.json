@@ -1,8 +1,8 @@
 {
   "name": "web-design-kit",
   "displayName": "Web Design Kit",
-  "description": "Six skills for building marketing websites: one conductor (marketing-website) plus brand, components, 145 UI interactions with demos, search and AI answers, and a GDPR audit.",
-  "version": "0.2.0",
+  "description": "Fifteen skills for building marketing websites: one conductor (marketing-website, with a fast mode) plus brand, copy, media, components, 145 UI interactions with demos, accessibility, speed, search, privacy, legal drafts and launch.",
+  "version": "0.3.1",
   "author": { "name": "Pranav Raut", "url": "https://github.com/Pranavraut033" },
   "homepage": "https://github.com/Pranavraut033/web-design-kit",
   "repository": "https://github.com/Pranavraut033/web-design-kit",

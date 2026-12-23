@@ -1,21 +1,34 @@
 # Web design kit
 
-Six agent skills for building marketing websites, by Pranav Raut, plus the collection of 145
-UI interactions (microinteractions) one of them reads. Each interaction has an agreed name, a
-short written entry with its numbers, and a demo you can press, drag and hover.
+Fifteen agent skills for building marketing websites, by Pranav Raut, plus the collection of
+145 UI interactions (microinteractions) one of them reads. Each interaction has an agreed
+name, a short written entry with its numbers, and a demo you can press, drag and hover.
 
 ## The skills
 
-Call `/marketing-website` and it runs the others in order. Each also works on its own.
+Call `/marketing-website` and it runs the others in order. Add `--fast` for a quick first
+version that lists the passes it skipped. Each skill also works on its own.
 
-| Skill | What it does |
-|---|---|
-| `marketing-website` | The conductor: brief and reference sites, then the five below in order, then a browser check |
-| `brand-first-design` | Researches a theme, palette and type for the product instead of default looks |
-| `ui-builder` | Tokens, reusable components, every state, keyboard and contrast |
-| `ui-interactions` | Picks motion by name from the 145 entries and builds it in your stack |
-| `rank-and-cite` | Makes one page easy for Google and AI answer engines to find and quote |
-| `gdpr-audit` | Scans a site for GDPR and cookie issues, reports, fixes only on your go |
+| Step | Skill | What it does |
+|---|---|---|
+| all | `marketing-website` | The conductor: brief, reference sites, one signature moment, then the skills below in order, then a browser check |
+| 1 | `reference-sites` | Keeps your library of reference sites and picks ones that fit a brief |
+| 2 | `brand-first-design` | Researches a theme, palette and type for the product |
+| 3 | `page-copy` | Headline, section copy, button and form text, as a draft for approval |
+| 4 | `site-media` | Screenshots, hero image or video, share image, favicons, sounds, each with a licence line |
+| 5 | `conversion-blocks` | Pricing, FAQ, sign-up and contact forms, buy button, testimonials |
+| 6 | `ui-builder` | Tokens, reusable components, every state |
+| 7 | `ui-interactions` | Picks motion by name from the 145 entries and builds it in your stack |
+| 8 | `a11y-audit` | Keyboard, names, contrast, zoom, motion, mapped to WCAG 2.2 |
+| 9 | `page-speed` | Measures loading, fixes the heaviest things, shows before and after |
+| 10 | `rank-and-cite` | Makes the page easy for Google and AI answer engines to find and quote |
+| 11 | `privacy-analytics` | Whether and how to count visits with the least data |
+| 11 | `gdpr-audit` | Scans for GDPR and cookie issues, reports, fixes only on your go |
+| 11 | `legal-pages-de` | Drafts an imprint and privacy notice for a site run from Germany, for legal review |
+| 13 | `site-launch` | Host, deploy, domain, HTTPS, checks on the live address |
+
+Every skill stops for your yes before it spends money, adds an outside service, deploys, or
+replaces your words. None of them will say a site is compliant, accessible or award-winning.
 
 ## What is here
 
@@ -23,7 +36,7 @@ Call `/marketing-website` and it runs the others in order. Each also works on it
 |---|---|
 | `entries/<id>/` | `entry.md` (what it is, when to use it, numbers, reduced-motion version) and `demo.html` (one self-contained file) |
 | `index.html` | The showcase page with every demo, built from the entries |
-| `skills/` | The six skills, one folder each |
+| `skills/` | The fifteen skills, one folder each |
 | `tests/gdpr-audit/` | Tests and evals for the GDPR scanner |
 | `research/master-list.md` | The wider list of 310 interactions, built or not, with sources |
 | `site/`, `tools/` | The page template and the scripts that build and check everything |

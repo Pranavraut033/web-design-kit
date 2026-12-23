@@ -1,6 +1,10 @@
 ---
 name: "brand-first-design"
-description: "Use before any visual design work (sites, app UI, dashboards, slides, posters): research a brand theme and palette instead of falling back on default Claude aesthetics."
+description: >
+  Use when a new design has no settled brand, or the user asks for a palette, fonts or a brand
+  direction (sites, app UI, dashboards, slides, posters): research a brand theme and palette instead of
+  falling back on default Claude aesthetics. Not for building a whole marketing page (marketing-website)
+  or for polishing or adding to a UI that already has a look (ui-builder, conversion-blocks).
 ---
 
 # Brand-First Design (the "de-Claude" pass)

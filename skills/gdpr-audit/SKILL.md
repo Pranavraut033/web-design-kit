@@ -1,6 +1,6 @@
 ---
 name: gdpr-audit
-description: Audit any website for GDPR, ePrivacy and UK PECR issues with a repeatable browser scan (no action, reject, accept), show how personal data is used, then plan and apply fixes only after the user says go. Use whenever the user asks for a GDPR audit, privacy or cookie compliance check, cookie banner review, or asks things like "is my site GDPR compliant", "does my banner work", "what trackers fire before consent", "do I need a cookie banner", "check my privacy policy against GDPR", "Datenschutz check", "fix our cookie consent", even if they only give a URL or a repo and don't say "audit". Not for general security audits or for answering a pure legal question with no site involved.
+description: Audit any website for GDPR, ePrivacy and UK PECR issues with a repeatable browser scan (no action, reject, accept), show how personal data is used, then plan and apply fixes only after the user says go. Use whenever the user asks for a GDPR audit, privacy or cookie compliance check, cookie banner review, or asks things like "is my site GDPR compliant", "does my banner work", "what trackers fire before consent", "do I need a cookie banner", "check my privacy policy against GDPR", "Datenschutz check", "fix our cookie consent", "add Google Analytics or Tag Manager with consent", even if they only give a URL or a repo and don't say "audit". Not for general security audits or for answering a pure legal question with no site involved. Not for drafting an imprint or privacy notice from scratch (legal-pages-de).
 ---
 
 # GDPR Audit
@@ -157,7 +157,7 @@ Show the plan and wait for approval. With no repo (URL only), stop here and offe
 - Work on a new branch, one finding per small diff, matching the project's existing style.
 - Don't commit, push or deploy unless asked.
 - A working banner needs some words on it. Keep them minimal and factual, list them in your message as provisional, and flag them for legal review. Button labels and vendor names are fine to write; full notices are not.
-- Don't edit live legal pages. Write drafts to `gdpr-audit-reports/<host>-<date>/drafts/`, with `DRAFT: needs legal review` at the top. Use only facts seen in the scan or given by the owner, and put `[OWNER TO CONFIRM]` wherever the facts aren't known. Never invent retention periods, legal bases or company details.
+- Don't edit live legal pages. Write drafts to `gdpr-audit-reports/<host>-<date>/drafts/`, with `DRAFT: needs legal review` at the top. Use only facts seen in the scan or given by the owner, and put `[NEEDS: what is missing]` wherever the facts aren't known, for example `[NEEDS: owner to confirm the retention period]`. Never invent retention periods, legal bases or company details.
 - Default to Basic Consent Mode. Advanced sends pings before consent, so it is the owner's decision after legal input.
 - A click-to-load button moves an embed's cookies to after the click. Say what the click sends on the button, and flag whether that counts as valid consent as a question for legal review.
 

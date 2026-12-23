@@ -46,7 +46,7 @@ Take the first that does the job:
    - Three.js (or React Three Fiber in a React project) for 3D.
    - Rive or Lottie for designed vector animation.
 
-Whatever you pick: ask before installing it (the skill's step 4), then ship it from the
+Whatever you pick: ask before installing it (the skill's step 5), then ship it from the
 site's own files. Do not add a script, font or media tag that points at another company's
 server. That keeps the privacy step clean and removes a point of failure. Outside services
 the owner already uses or the page's job needs are the owner's decision, not yours.
@@ -71,7 +71,8 @@ pages sharing parts.
 - Scrolling keeps its normal distance and direction. Pinned sections are short and never trap
   the keyboard.
 - Nothing is available only on hover. Everything works by keyboard with a visible focus ring.
-- Autoplaying video is muted, has `playsinline`, and is decoration only. No sound without a
+- Looping video is muted, has `playsinline`, does not start for reduced-motion visitors, and
+  is decoration only. No sound without a
   click.
 
 ## Fonts, images, video
@@ -80,8 +81,9 @@ pages sharing parts.
   Preload only the one the hero needs (https://web.dev/articles/font-best-practices).
   Check the font's licence allows web use.
 - Images: AVIF or WebP with a fallback, sized for the layout, lazy below the first screen.
-- Replace animated GIFs with video: `autoplay loop muted playsinline`
-  (https://web.dev/articles/replace-gifs-with-videos).
+- Replace animated GIFs with video: `loop muted playsinline`, started by a small script only
+  when reduced motion is off, with a pause button (see `site-media`). The format advice is
+  from https://web.dev/articles/replace-gifs-with-videos.
 
 ## Before calling it done
 

@@ -32,12 +32,13 @@ markup and metadata, animations and transitions (smooth, stable frame rate, sens
 accessibility (keyboard, focus, contrast, nothing available only on hover, content readable
 without JavaScript, a pause control for motion that runs on its own for more than 5 seconds).
 
-Steps 4 to 9 of the skill cover this list. Do not skip them for a "design" page.
+Steps 5 to 12 of the skill cover this list. Do not skip them for a "design" page.
 
 ## Observed in recent winners (small sample, six product pages, 2025 to 2026)
 
-- **A story told by scrolling** in all six: each screen makes one point, and motion carries
-  an element from one screen into the next.
+- **A story told by scrolling**: all six are tagged or described that way. In the ones
+  looked at closely, each screen makes one point and an element is carried from one screen
+  into the next. Open them in a live browser before leaning on this.
 - **3D or WebGL** in five of six. Common, not required; the one without it still won.
 - **A custom hero** tied to the product, not a stock layout.
 - **A loader** in about half. The good ones track real loading, end exactly on the first

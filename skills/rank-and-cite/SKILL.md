@@ -4,12 +4,13 @@ description: >
   Optimize ONE marketing or landing page in the current repo for Google Search and AI answer engines
   (Google AI Overviews / AI Mode, ChatGPT Search, Perplexity, Claude) by editing the page's source in
   whatever stack it uses, then rendering it to confirm every fix landed. Covers meta/title/canonical,
-  headings, Open Graph, JSON-LD structured data, answer-first copy, and AI-crawler access. Use whenever
-  the user says "SEO this page", "optimize this landing page", "make this page show up in AI answers",
+  headings, Open Graph tags (the share image itself is made by site-media), JSON-LD structured data, answer-first copy, and AI-crawler access. Use whenever
+  the user says "SEO this page", "optimize this landing page for search", "make this page show up in AI answers",
   "AEO", "GEO", "get cited by ChatGPT/Perplexity", "fix the meta tags/schema on our homepage/pricing
   page", even if they don't say SEO. Not for auditing a whole site or a URL with no source code (use
-  an audit skill such as seo-geo-aeo), not for cookie/consent/GDPR work (gdpr-audit), and not for
-  blog content strategy or keyword research.
+  an audit skill such as seo-geo-aeo), not for cookie/consent/GDPR work (gdpr-audit), not for
+  load speed (page-speed) or sign-up and pricing blocks (conversion-blocks), and not for blog content
+  strategy or keyword research.
 ---
 
 # SEO + AEO for one page
@@ -62,13 +63,16 @@ Each item names the evidence you saw (file:line or the rendered tag), why it mat
 Skip checks that pass. Say in one line that they passed.
 
 ### 4. Fix
-- **Technical fixes** (title, meta description, canonical, robots, OG/Twitter tags, heading levels,
-  alt text, JSON-LD): apply directly. They're low-risk and easy to review in the diff.
+- **Technical fixes** (canonical, robots, non-text OG/Twitter tags, heading levels, JSON-LD): apply
+  directly. They're low-risk and easy to review in the diff.
+- **Title, meta description, Open Graph text (Twitter text too) and alt text:** apply directly only
+  where they are missing and no other skill has listed them as pending or not approved. Show any change
+  to existing or owner-approved text next to the current text and wait for approval.
 - **Copy changes** (headline, opening line, new Q&A section, rewritten paragraphs): this is the
   brand's voice. Show the proposed text next to the current text and wait for approval before
   editing. Keep their tone. Make it clearer, not generically "SEO".
 - Don't invent facts: prices, stats, customer counts, awards, ratings. If a claim would help but
-  you don't have the number, leave a placeholder marked for the user and say so.
+  you don't have the number, leave a placeholder written `[NEEDS: what is missing]` and say so.
 - Structured data must describe what's visible on the page. Don't add `AggregateRating` without real
   visible reviews, or a `Product` price that isn't shown.
 
