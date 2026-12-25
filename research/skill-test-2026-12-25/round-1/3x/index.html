@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchrest: today's repairs</title>
+<meta name="theme-color" content="#E6EDEA">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='7' width='26' height='18' rx='9' fill='%2314211D' stroke='%23EB4620' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="bar">
+  <p class="wordmark">Benchrest</p>
+  <h1 class="today" id="today"></h1>
+  <button class="btn btn-primary" id="add" type="button">
+    <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add a job
+  </button>
+</header>
+
+<section class="late" id="late" aria-labelledby="late-title"></section>
+
+<p class="unsaved" id="unsaved" role="alert" hidden>This browser is not letting Benchrest save. Changes will be lost when you close the page.</p>
+
+<nav class="switch" id="switch" aria-label="Stages"></nav>
+
+<main class="board" id="board" data-view="waiting">
+  <section class="stage" data-stage="waiting" aria-labelledby="h-waiting"></section>
+  <section class="stage stage-stand" data-stage="stand" aria-labelledby="h-stand"></section>
+  <section class="stage" data-stage="parts" aria-labelledby="h-parts"></section>
+  <section class="stage" data-stage="ready" aria-labelledby="h-ready"></section>
+</main>
+
+<p class="keys" id="keys">Arrow keys go between jobs. <kbd>Enter</kbd> opens one. <kbd>M</kbd> moves it.</p>
+
+<div class="menu" id="menu" popover="auto" role="menu" aria-label="Move job to"></div>
+
+<dialog class="sheet" id="job" aria-labelledby="job-title"></dialog>
+<dialog class="sheet" id="new" aria-labelledby="new-title"></dialog>
+
+<div class="toast-slot" id="toast-slot">
+  <div class="toast" id="toast" inert>
+    <span id="toast-text"></span>
+    <button type="button" class="btn-undo" id="undo">Undo</button>
+    <button type="button" class="btn-icon" id="toast-close" aria-label="Dismiss message"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <p class="sr-only" id="live" role="status"></p>
+</div>
+
+<svg width="0" height="0" class="sprite" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+  <symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+  <symbol id="i-move" viewBox="0 0 20 20"><path d="M3 10h13M11.5 5.5 16 10l-4.5 4.5"/></symbol>
+  <symbol id="i-late" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 6v4.5l3 1.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 20 20"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 20 20"><path d="M10 3.5 17.5 16h-15zM10 8.5v3.2M10 13.9v.1"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 20 20"><path d="M4 3.5h3l1.5 4L6.7 9a9 9 0 0 0 4.3 4.3l1.5-1.8 4 1.5v3a1.5 1.5 0 0 1-1.5 1.5A12.5 12.5 0 0 1 2.5 5 1.5 1.5 0 0 1 4 3.5z"/></symbol>
+</svg>
+
+<script src="bikes.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

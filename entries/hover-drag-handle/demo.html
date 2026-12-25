@@ -1,0 +1,324 @@
+<!-- ponytail: one flat list; no plus button beside the grip, a short three-item menu, no nesting, no auto-scroll, and the lifted row stops at the edge of the stage -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hover drag handle</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root { --dim-opacity: 0.4; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* A row slides home from the pointer; its empty right part must not widen the page. */
+main { overflow-x: clip; }
+.stage { position: relative; }
+/* The rows reach into the stage padding, so the space left of the text belongs to the row. */
+.list { list-style: none; align-self: stretch; margin: 0 -20px; padding: 0; counter-reset: step; }
+.item { display: flex; align-items: center; height: 44px; font-size: 15px; counter-increment: step; }
+.text { padding: 2px 6px; border-radius: 6px; }
+.item .text::before { content: counter(step) ". "; color: var(--muted); }
+.item.marked .text { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+.item.dragging { opacity: var(--dim-opacity); }
+.grip {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 10px; background: none; color: var(--muted);
+  opacity: 0; pointer-events: none; cursor: grab;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--fade-ms) ease-out;
+}
+.item.active .grip, .grip:focus-visible { opacity: 1; pointer-events: auto; }
+.grip:hover { color: var(--text); }
+.grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; }
+.dragging .grip { cursor: grabbing; }
+.dots {
+  width: 10px; height: 15px;
+  background: radial-gradient(circle, currentColor 1.4px, transparent 1.7px) 0 0 / 5px 5px;
+}
+.preview {
+  position: absolute; left: 0; top: 0; z-index: 1; height: 44px; padding-right: 10px;
+  display: flex; align-items: center; font-size: 15px; white-space: nowrap; pointer-events: none;
+  background: var(--surface); border-radius: 10px;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--text) 25%, transparent);
+}
+.preview .dots { margin: 0 17px; color: var(--muted); }
+.line {
+  position: absolute; left: 48px; right: 24px; z-index: 2; height: 2px; margin-top: -1px;
+  border-radius: 1px; background: var(--accent); pointer-events: none;
+}
+.menu {
+  position: absolute; left: 44px; z-index: 3; width: 150px; padding: 4px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--text) 20%, transparent);
+}
+.menu button {
+  display: block; width: 100%; height: 44px; padding: 0 12px; text-align: left;
+  border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 15px; cursor: pointer;
+}
+.menu button:hover, .menu button:focus { background: var(--track); }
+.menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.menu button:disabled { background: none; opacity: 0.45; cursor: default; }
+[hidden] { display: none !important; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .grip { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <ol class="list" id="list" aria-label="Recipe steps">
+      <li class="item"><button class="grip" type="button"><span class="dots"></span></button><span class="text">Boil the water</span></li>
+      <li class="item"><button class="grip" type="button"><span class="dots"></span></button><span class="text">Chop the onion</span></li>
+      <li class="item"><button class="grip" type="button"><span class="dots"></span></button><span class="text">Fry the garlic</span></li>
+      <li class="item"><button class="grip" type="button"><span class="dots"></span></button><span class="text">Add the tomatoes</span></li>
+      <li class="item"><button class="grip" type="button"><span class="dots"></span></button><span class="text">Stir in the pasta</span></li>
+    </ol>
+    <div class="line" id="line" hidden></div>
+    <div class="preview" id="preview" aria-hidden="true" hidden><span class="dots"></span><span class="text" id="previewText"></span></div>
+    <div class="menu" id="menu" role="menu" aria-label="Step actions" hidden>
+      <button type="button" role="menuitem" tabindex="-1" data-do="up">Move up</button>
+      <button type="button" role="menuitem" tabindex="-1" data-do="down">Move down</button>
+      <button type="button" role="menuitem" tabindex="-1" data-do="mark">Highlight</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Point at a row, or tap it, then drag the dots. Click the dots for a menu. Keyboard: Tab to the dots, then arrow keys.</p>
+</main>
+<script>
+const FADE_MS = 140;
+const START_PX = 4;
+const OUTSIDE_PX = 24;
+const SETTLE_MS = 180;
+
+const stage = document.getElementById('stage');
+const list = document.getElementById('list');
+const line = document.getElementById('line');
+const preview = document.getElementById('preview');
+const previewText = document.getElementById('previewText');
+const menu = document.getElementById('menu');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+list.style.setProperty('--fade-ms', FADE_MS + 'ms');
+
+let active = null;     // the one row that shows its grip
+let press = null;      // pointer down on a grip: { item, id, x, y, dx, dy }
+let drag = null;       // { item, from, gap }, gap null = outside the list
+let dragged = false;   // swallow the click that follows a drag
+let menuFor = null;
+let closedFor = null;  // row whose menu this same press has just closed
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function items() { return Array.from(list.children); }
+function grip(item) { return item.querySelector('.grip'); }
+function name(item) { return item.querySelector('.text').textContent; }
+
+items().forEach(function (item) {
+  grip(item).setAttribute('aria-label', 'Move ' + name(item));
+  grip(item).setAttribute('aria-haspopup', 'menu');
+  grip(item).setAttribute('aria-expanded', 'false');
+});
+
+function setActive(item) {
+  if (press || menuFor || item === active) return;
+  if (active) active.classList.remove('active');
+  active = item;
+  if (active) active.classList.add('active');
+}
+
+// Apply a change, then slide every row from where it was seen to where it now belongs.
+function settle(change, item, from) {
+  const old = new Map(items().map(function (el) { return [el, el.getBoundingClientRect()]; }));
+  if (from) old.set(item, from);
+  items().forEach(function (el) { el.getAnimations().forEach(function (a) { a.cancel(); }); });
+  change();
+  if (reduced.matches) return;
+  items().forEach(function (el) {
+    const a = old.get(el), b = el.getBoundingClientRect();
+    const x = a.left - b.left, y = a.top - b.top;
+    if (!x && !y) return;
+    el.animate([{ transform: 'translate(' + x + 'px,' + y + 'px)' }, { transform: 'none' }],
+      { duration: SETTLE_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+  });
+}
+
+function moveTo(item, to, from) {
+  const all = items();
+  const was = all.indexOf(item);
+  settle(function () {
+    if (to === was) return;
+    const focused = document.activeElement === grip(item);
+    list.insertBefore(item, all[to > was ? to + 1 : to] || null);
+    if (focused) grip(item).focus({ preventScroll: true });
+  }, item, from);
+  status.textContent = name(item) + (to === was ? ': still step ' : ': now step ') + (to + 1) + ' of ' + all.length;
+}
+
+function step(item, by) {
+  moveTo(item, clamp(items().indexOf(item) + by, 0, list.children.length - 1));
+}
+
+function track(e) {
+  const s = stage.getBoundingClientRect();
+  const x = e.clientX - s.left - stage.clientLeft;
+  const y = e.clientY - s.top - stage.clientTop;
+  preview.style.transform = 'translate(' +
+    clamp(x - press.dx, 0, stage.clientWidth - preview.offsetWidth) + 'px,' +
+    clamp(y - press.dy, 0, stage.clientHeight - preview.offsetHeight) + 'px)';
+  const inside = x > list.offsetLeft - OUTSIDE_PX && x < list.offsetLeft + list.offsetWidth + OUTSIDE_PX &&
+    y > list.offsetTop - OUTSIDE_PX && y < list.offsetTop + list.offsetHeight + OUTSIDE_PX;
+  drag.gap = inside ? items().filter(function (el) { return el.offsetTop + el.offsetHeight / 2 < y; }).length : null;
+  line.hidden = !inside;
+  if (inside) line.style.top = list.offsetTop + drag.gap * list.children[0].offsetHeight + 'px';
+}
+
+function endDrag(keep) {
+  const d = drag;
+  const from = preview.getBoundingClientRect();
+  drag = null;
+  press = null;
+  line.hidden = true;
+  preview.hidden = true;
+  d.item.classList.remove('dragging');
+  if (keep && d.gap !== null) return moveTo(d.item, d.gap > d.from ? d.gap - 1 : d.gap, from);
+  settle(function () {}, d.item, from);
+  status.textContent = name(d.item) + ': put back';
+}
+
+function openMenu(item) {
+  const all = items();
+  menuFor = item;
+  grip(item).setAttribute('aria-expanded', 'true');
+  menu.querySelector('[data-do=up]').disabled = item === all[0];
+  menu.querySelector('[data-do=down]').disabled = item === all[all.length - 1];
+  menu.querySelector('[data-do=mark]').textContent = item.classList.contains('marked') ? 'Remove highlight' : 'Highlight';
+  menu.hidden = false;
+  menu.style.top = Math.min(item.offsetTop + item.offsetHeight - 4, stage.clientHeight - menu.offsetHeight - 8) + 'px';
+  menu.querySelector('button:enabled').focus({ preventScroll: true });
+}
+
+function closeMenu(refocus) {
+  if (!menuFor) return;
+  const item = menuFor;
+  menuFor = null;
+  menu.hidden = true;
+  grip(item).setAttribute('aria-expanded', 'false');
+  if (refocus) grip(item).focus({ preventScroll: true });
+}
+
+document.addEventListener('pointermove', function (e) {
+  if (e.pointerType !== 'touch') setActive(e.target.closest('.item'));
+});
+document.documentElement.addEventListener('pointerleave', function (e) {
+  if (e.pointerType !== 'touch') setActive(null);
+});
+document.addEventListener('pointerdown', function (e) {
+  closedFor = null;
+  if (menu.contains(e.target)) return;
+  closedFor = menuFor;
+  closeMenu(false);
+  setActive(e.target.closest('.item'));
+});
+
+list.addEventListener('pointerdown', function (e) {
+  const g = e.target.closest('.grip');
+  if (!g || e.button !== 0 || press) return;
+  const item = g.parentNode;
+  const r = item.getBoundingClientRect();
+  dragged = false;
+  press = { item: item, id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top };
+  g.setPointerCapture(e.pointerId);
+});
+list.addEventListener('pointermove', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (!drag) {
+    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < START_PX) return;
+    dragged = true;
+    drag = { item: press.item, from: items().indexOf(press.item), gap: null };
+    drag.item.classList.add('dragging');
+    previewText.textContent = name(drag.item);
+    preview.hidden = false;
+    status.textContent = '';
+  }
+  track(e);
+});
+function release(e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (drag) endDrag(e.type === 'pointerup');
+  press = null;
+}
+list.addEventListener('pointerup', release);
+list.addEventListener('pointercancel', release);
+list.addEventListener('contextmenu', function (e) { if (e.target.closest('.grip')) e.preventDefault(); });
+
+list.addEventListener('click', function (e) {
+  const g = e.target.closest('.grip');
+  if (!g || (e.detail > 0 && (dragged || closedFor === g.parentNode))) return;
+  openMenu(g.parentNode);
+});
+list.addEventListener('keydown', function (e) {
+  if (press || !e.target.closest('.grip')) return;
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  step(e.target.closest('.item'), e.key === 'ArrowUp' ? -1 : 1);
+});
+
+menu.addEventListener('click', function (e) {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const item = menuFor;
+  closeMenu(true);
+  if (b.dataset.do === 'mark') {
+    status.textContent = name(item) + (item.classList.toggle('marked') ? ': highlighted' : ': highlight removed');
+  } else {
+    step(item, b.dataset.do === 'up' ? -1 : 1);
+  }
+});
+menu.addEventListener('keydown', function (e) {
+  if (e.key === 'Tab') return closeMenu(true);
+  if (e.key === 'Escape') { e.preventDefault(); return closeMenu(true); }
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  const all = Array.from(menu.querySelectorAll('button:enabled'));
+  const i = all.indexOf(document.activeElement) + (e.key === 'ArrowUp' ? -1 : 1);
+  all[(i + all.length) % all.length].focus();
+});
+addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || !drag) return;
+  e.preventDefault();
+  grip(drag.item).blur();  // the key press would leave a focus ring on a grip held by the pointer
+  endDrag(false);
+});
+</script>
+</body>
+</html>

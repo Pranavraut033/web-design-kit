@@ -1,0 +1,311 @@
+<!-- ponytail: each column holds one block; no dragging of the edge between columns, no stacking on phones, and the whole block can be dragged, not only its handle -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag to split</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { overflow: hidden; }
+.page { position: relative; width: 100%; }
+.block {
+  position: absolute; display: flex; align-items: center; gap: 4px; padding: 0 6px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  font-size: 14px; white-space: nowrap; cursor: grab;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.block.narrow { flex-direction: column; justify-content: center; gap: 0; padding: 0; font-size: 12px; }
+.block.lifted { opacity: 0.35; }
+.block.ghost {
+  left: 0; top: 0; z-index: 2; opacity: 0.8; pointer-events: none;
+  border-color: var(--muted);
+}
+.handle {
+  flex: none; display: grid; place-items: center; width: 28px; height: 44px; padding: 0;
+  border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: inherit;
+  touch-action: none;
+}
+.block.narrow .handle { height: 26px; }
+.handle::before {
+  content: ""; width: 12px; height: 18px;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 2px) 0 0 / 6px 6px;
+}
+.handle:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.guide {
+  position: absolute; z-index: 3; border-radius: 2px; background: var(--accent); pointer-events: none;
+}
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="page" id="page"><div class="guide" id="guide" hidden></div></div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint" id="hint">Drag a block to the left or right edge of another. Drop above or below for full width. Or focus a handle and use the arrow keys.</p>
+</main>
+<script>
+const ROW_PX = 56;
+const GAP_PX = 10;
+const LEFT_ZONE_PX = 10;   // small, so dragging straight down by the handles only reorders
+const RIGHT_ZONE = 0.25;   // share of the block's width
+const OUTSIDE_PX = 40;
+const DRAG_START_PX = 4;
+const GHOST_PX = 130;
+const NARROW_PX = 90;
+const SETTLE_MS = 220;
+const NAMES = ['Flights', 'Hotel', 'Food', 'Bags'];
+
+const page = document.getElementById('page');
+const guide = document.getElementById('guide');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const PITCH = ROW_PX + GAP_PX;
+const blocks = {};
+let rows = NAMES.map(function (name) { return [name]; });  // each row is a list of columns
+let drag = null;
+let raf = 0;
+
+page.style.height = NAMES.length * PITCH - GAP_PX + 'px';
+NAMES.forEach(function (name) {
+  const el = document.createElement('div');
+  el.className = 'block';
+  el.dataset.name = name;
+  el.innerHTML = '<button class="handle" type="button" aria-describedby="hint" aria-label="Move ' + name + '"></button><span>' + name + '</span>';
+  page.append(el);
+  blocks[name] = el;
+});
+
+function columnWidth(row) {
+  return (page.clientWidth - (row.length - 1) * GAP_PX) / row.length;
+}
+
+function boxOf(el) {
+  const p = page.getBoundingClientRect(), b = el.getBoundingClientRect();
+  return { left: b.left - p.left + 'px', top: b.top - p.top + 'px', width: b.width + 'px' };
+}
+
+function snapshot() {
+  const from = {};
+  NAMES.forEach(function (name) { from[name] = boxOf(blocks[name]); });
+  return from;
+}
+
+// Put every block in its place. With `from`, glide there from those boxes.
+function layout(from) {
+  const order = rows.flat();
+  const current = Array.from(page.querySelectorAll('.block'), function (el) { return el.dataset.name; });
+  if (order.join() !== current.join()) {  // keep tab order the same as what is seen
+    const focused = document.activeElement;
+    order.forEach(function (name) { page.append(blocks[name]); });
+    if (page.contains(focused)) focused.focus({ preventScroll: true });
+  }
+  rows.forEach(function (row, r) {
+    const w = columnWidth(row);
+    row.forEach(function (name, c) {
+      const el = blocks[name];
+      const to = { left: c * (w + GAP_PX) + 'px', top: r * PITCH + 'px', width: w + 'px' };
+      el.getAnimations().forEach(function (a) { a.cancel(); });
+      Object.assign(el.style, to, { height: ROW_PX + 'px' });
+      el.classList.toggle('narrow', w < NARROW_PX);
+      if (from && !reduced.matches) {
+        el.animate([from[name], to], { duration: SETTLE_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+      }
+    });
+  });
+}
+
+function move(name, ref, side) {
+  rows = rows.map(function (row) { return row.filter(function (n) { return n !== name; }); })
+    .filter(function (row) { return row.length; });  // no empty column or row stays behind
+  const r = rows.findIndex(function (row) { return row.includes(ref); });
+  if (side === 'above') rows.splice(r, 0, [name]);
+  else if (side === 'below') rows.splice(r + 1, 0, [name]);
+  else rows[r].splice(rows[r].indexOf(ref) + (side === 'right' ? 1 : 0), 0, name);
+}
+
+function sayPlace(name) {
+  const r = rows.findIndex(function (row) { return row.includes(name); });
+  const row = rows[r];
+  status.textContent = row.length > 1
+    ? name + ': column ' + (row.indexOf(name) + 1) + ' of ' + row.length
+    : name + ': full width, row ' + (r + 1) + ' of ' + rows.length;
+}
+
+// Where a drop at x, y (inside the page) would land, or null.
+function findTarget(name, x, y) {
+  if (x < -OUTSIDE_PX || x > page.clientWidth + OUTSIDE_PX ||
+      y < -OUTSIDE_PX || y > page.clientHeight + OUTSIDE_PX) return null;
+  const r = Math.max(0, Math.min(rows.length - 1, Math.floor(y / PITCH)));
+  const row = rows[r], w = columnWidth(row), top = r * PITCH;
+  const c = Math.max(0, Math.min(row.length - 1, Math.floor((x + GAP_PX / 2) / (w + GAP_PX))));
+  const left = c * (w + GAP_PX);
+  if (y >= top && y <= top + ROW_PX) {
+    if (row[c] === name) return null;
+    if (x < left + LEFT_ZONE_PX) return { ref: row[c], side: 'left', x: left - GAP_PX / 2, y: top };
+    if (x > left + w * (1 - RIGHT_ZONE)) return { ref: row[c], side: 'right', x: left + w + GAP_PX / 2, y: top };
+  }
+  const ref = row.find(function (n) { return n !== name; });
+  if (!ref) return null;
+  return y < top + ROW_PX / 2
+    ? { ref: ref, side: 'above', y: top - GAP_PX / 2 }
+    : { ref: ref, side: 'below', y: top + ROW_PX + GAP_PX / 2 };
+}
+
+function showTarget(t) {
+  const old = drag.target;
+  drag.target = t;
+  guide.hidden = !t;
+  if (t) {
+    const upright = t.side === 'left' || t.side === 'right';
+    Object.assign(guide.style, upright
+      ? { left: t.x - 1.5 + 'px', top: t.y + 'px', width: '3px', height: ROW_PX + 'px' }
+      : { left: 0, top: t.y - 1.5 + 'px', width: '100%', height: '3px' });
+  }
+  if ((old && old.ref + old.side) === (t && t.ref + t.side)) return;
+  status.textContent = !t ? 'Let go to leave it where it was'
+    : t.side === 'left' || t.side === 'right' ? 'New column, ' + t.side + ' of ' + t.ref
+    : 'Full width, ' + t.side + ' ' + t.ref;
+}
+
+function lift() {
+  const w = Math.min(GHOST_PX, drag.el.offsetWidth);
+  drag.grabX = Math.min(drag.grabX, w - 20);
+  drag.ghost = drag.el.cloneNode(true);
+  drag.ghost.className += ' ghost';
+  drag.ghost.inert = true;
+  Object.assign(drag.ghost.style, { left: 0, top: 0, width: w + 'px' });
+  drag.ghost.removeAttribute('data-name');
+  page.append(drag.ghost);
+  drag.el.classList.add('lifted');
+}
+
+function draw() {
+  raf = 0;
+  if (!drag) return;
+  if (!drag.ghost) {
+    if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < DRAG_START_PX) return;
+    lift();
+  }
+  const p = page.getBoundingClientRect();
+  const x = drag.x - p.left, y = drag.y - p.top;
+  drag.ghost.style.transform = 'translate(' + (x - drag.grabX) + 'px,' + (y - drag.grabY) + 'px)';
+  showTarget(findTarget(drag.name, x, y));
+}
+
+function finish(drop) {
+  if (!drag) return;
+  cancelAnimationFrame(raf);
+  if (drop) draw();
+  raf = 0;
+  const d = drag;
+  drag = null;
+  if (!d.ghost) return;
+  const from = snapshot();
+  from[d.name] = boxOf(d.ghost);
+  d.ghost.remove();
+  d.el.classList.remove('lifted');
+  guide.hidden = true;
+  if (drop && d.target) {
+    move(d.name, d.target.ref, d.target.side);
+    sayPlace(d.name);
+  } else {
+    status.textContent = d.name + ' stays where it was';
+  }
+  layout(from);
+}
+
+page.addEventListener('pointerdown', function (e) {
+  const el = e.target.closest('.block');
+  if (!el || drag || e.button !== 0) return;
+  el.setPointerCapture(e.pointerId);
+  const b = el.getBoundingClientRect();
+  drag = {
+    name: el.dataset.name, el: el, pointer: e.pointerId, ghost: null,
+    target: undefined,  // not null, so that the first "no target" is said too
+    startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
+    grabX: e.clientX - b.left, grabY: e.clientY - b.top
+  };
+});
+page.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (!raf) raf = requestAnimationFrame(draw);
+});
+page.addEventListener('pointerup', function (e) {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  finish(true);
+});
+page.addEventListener('pointercancel', function (e) {
+  if (drag && e.pointerId === drag.pointer) finish(false);
+});
+page.addEventListener('contextmenu', function (e) { if (drag) e.preventDefault(); });
+document.addEventListener('keydown', function (e) {
+  if (drag && e.key === 'Escape') { e.preventDefault(); finish(false); }
+});
+
+// Keyboard: left and right make or change columns, up and down go back to full width or reorder.
+page.addEventListener('keydown', function (e) {
+  const el = e.target.closest('.block');
+  if (!el || drag || !e.key.startsWith('Arrow') || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.preventDefault();
+  const name = el.dataset.name;
+  const r = rows.findIndex(function (row) { return row.includes(name); });
+  const row = rows[r], c = row.indexOf(name), alone = row.length === 1;
+  let ref, side;
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    const up = e.key === 'ArrowUp';
+    side = up ? 'above' : 'below';
+    ref = alone ? (rows[up ? r - 1 : r + 1] || [])[0] : row.find(function (n) { return n !== name; });
+  } else {
+    side = e.key === 'ArrowLeft' ? 'left' : 'right';
+    const beside = rows[r - 1] || rows[r + 1] || [];
+    if (alone) ref = side === 'left' ? beside[0] : beside[beside.length - 1];
+    else ref = row[side === 'left' ? c - 1 : c + 1];
+  }
+  if (!ref) return;
+  const from = snapshot();
+  move(name, ref, side);
+  layout(from);
+  sayPlace(name);
+});
+
+addEventListener('resize', function () { layout(); });
+layout();
+</script>
+</body>
+</html>

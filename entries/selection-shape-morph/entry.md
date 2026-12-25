@@ -4,6 +4,7 @@ name: Shape change on selection
 also_called: shape morph buttons, shape morphing toggle buttons and chips
 tier: official
 sources: https://developer.android.com/jetpack/androidx/releases/compose-material3
+originated: Material Design=https://android-developers.googleblog.com/2025/08/introducing-material-3-expressive-for-wear-os.html?hl=en
 component: button, chip
 behaviour: tap
 motion: shape morph

@@ -1,0 +1,234 @@
+<!-- ponytail: the upload is a timer of random length, nothing is sent; at most three toasts at once so they fit the stage; Retry always works -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Promise toast</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage {
+  position: relative; overflow: hidden; overflow: clip;
+  height: 280px; justify-content: flex-start; padding: 20px 16px;
+}
+button {
+  min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px;
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.actions { display: flex; gap: 8px; width: 100%; }
+.actions button {
+  flex: 1; background: var(--track); color: var(--text);
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.actions button:first-child { background: var(--accent); color: var(--on-accent); }
+.actions button:active { transform: scale(0.97); }
+.actions button[aria-disabled="true"] { opacity: 0.5; cursor: default; transform: none; }
+
+/* Every toast has the same fixed width, so new text cannot make it jump. */
+.toast {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; height: 52px;
+  display: flex; align-items: center; gap: 12px; padding: 0 4px 0 14px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+  opacity: 0; transform: translateY(64px);
+  transition: transform var(--move-ms) cubic-bezier(0.2, 0, 0, 1), opacity var(--move-ms) linear,
+    border-color var(--morph-ms) linear, background-color var(--morph-ms) linear;
+}
+.toast.error {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg));
+}
+.toast p { flex: 1; min-width: 0; margin: 0; font-size: 14px; }
+.toast button { background: transparent; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.icon { position: relative; flex: none; width: 22px; height: 22px; }
+.icon svg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+  opacity: 0; transform: scale(0.5);
+  transition: opacity var(--morph-ms) linear, transform var(--morph-ms) cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.icon .tick { stroke: var(--accent); }
+.icon .warn { stroke: var(--danger); }
+.pending .spin, .success .tick, .error .warn { opacity: 1; transform: none; }
+.spin circle { stroke: var(--track); }
+.spin path { stroke: var(--accent); }
+.spin g { transform-origin: 12px 12px; animation: turn 800ms linear infinite; }
+.toast:not(.pending) .spin g { animation-play-state: paused; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: 0.4; } }
+.sr {
+  position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actions button { transition: none; }
+  .actions button:active { transform: none; }
+  .toast { transition: opacity 100ms linear; }
+  .icon svg { transform: none; transition: opacity 100ms linear; }
+  .spin g { animation: pulse 1600ms ease-in-out infinite; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="actions">
+      <button id="good" type="button">Upload</button>
+      <button id="bad" type="button">Upload that fails</button>
+    </div>
+    <p class="sr" id="live" aria-live="polite"></p>
+  </div>
+  <p class="hint">Start an upload and watch its message change in place. Start several: each keeps its own state.</p>
+</main>
+<template id="tpl">
+  <div class="toast pending">
+    <span class="icon" aria-hidden="true">
+      <svg class="spin" viewBox="0 0 24 24"><g><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/></g></svg>
+      <svg class="tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+      <svg class="warn" viewBox="0 0 24 24"><path d="M12 4L2.5 20h19zM12 10v4M12 17v.01"/></svg>
+    </span>
+    <p></p>
+  </div>
+</template>
+<script>
+const WORK_MIN_MS = 1800;
+const WORK_MAX_MS = 5000;
+const SUCCESS_MS = 4000;
+const ERROR_MS = 6000;
+const MOVE_MS = 220;
+const MORPH_MS = 200;
+const MAX_TOASTS = 3;
+const STEP_PX = 60;
+
+const stage = document.getElementById('stage');
+const tpl = document.getElementById('tpl');
+const live = document.getElementById('live');
+const good = document.getElementById('good');
+const bad = document.getElementById('bad');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+stage.style.setProperty('--move-ms', MOVE_MS + 'ms');
+stage.style.setProperty('--morph-ms', MORPH_MS + 'ms');
+
+let toasts = [];  // newest first; the newest sits at the bottom
+let count = 0;
+
+function layout() {
+  toasts.forEach(function (t, i) {
+    t.el.style.opacity = 1;
+    t.el.style.transform = 'translateY(' + -i * STEP_PX + 'px)';
+  });
+  const full = toasts.length === MAX_TOASTS && toasts.every(function (t) { return t.state === 'pending'; });
+  good.setAttribute('aria-disabled', full);
+  bad.setAttribute('aria-disabled', full);
+}
+
+function upload(works, name) {
+  if (toasts.length === MAX_TOASTS) {
+    const finished = toasts.filter(function (t) { return t.state !== 'pending'; }).pop();
+    if (!finished) { live.textContent = 'Three uploads are running. Wait for one to end.'; return; }
+    close(finished);
+  }
+  const el = tpl.content.firstElementChild.cloneNode(true);
+  const t = { el: el, text: el.querySelector('p'), state: 'pending', timer: 0, hover: false };
+  name = name || 'Photo ' + (++count);
+  t.text.textContent = 'Uploading ' + name.toLowerCase() + '…';
+  live.textContent = t.text.textContent;
+
+  // A move, not pointerenter: a toast that appears under a resting pointer is not being hovered.
+  el.addEventListener('pointermove', function (e) {
+    if (e.pointerType === 'mouse' && !t.hover) { t.hover = true; clock(t); }
+  });
+  el.addEventListener('pointerleave', function () { t.hover = false; clock(t); });
+  el.addEventListener('focusin', function () { clock(t); });
+  el.addEventListener('focusout', function () { setTimeout(clock, 0, t); });
+
+  stage.append(el);
+  toasts.unshift(t);
+  el.offsetWidth;  // apply the start position before it rises
+  layout();
+  // Only the end of the work changes the toast; while it is pending it has no time limit.
+  setTimeout(finish, WORK_MIN_MS + Math.random() * (WORK_MAX_MS - WORK_MIN_MS), t, works, name);
+}
+
+function finish(t, works, name) {
+  t.state = works ? 'success' : 'error';
+  t.el.classList.replace('pending', t.state);
+  t.text.textContent = name + (works ? ' uploaded' : ' did not upload');
+  live.textContent = t.text.textContent;
+  if (!reduced.matches) {
+    t.text.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+      { duration: MORPH_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+  }
+  if (!works) {
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Retry';
+    retry.setAttribute('aria-label', 'Retry ' + name.toLowerCase());
+    retry.addEventListener('click', function () { close(t); upload(true, name); });
+    t.el.append(retry);
+  }
+  layout();
+  clock(t);
+}
+
+// The countdown starts only after the work ends, and starts over after a hover or focus.
+function clock(t) {
+  clearTimeout(t.timer);
+  if (t.state === 'pending' || t.state === 'closed') return;
+  if (t.hover || t.el.contains(document.activeElement)) return;
+  t.timer = setTimeout(close, t.state === 'error' ? ERROR_MS : SUCCESS_MS, t);
+}
+
+function close(t) {
+  if (t.state === 'closed') return;
+  t.state = 'closed';
+  clearTimeout(t.timer);
+  if (t.el.contains(document.activeElement)) good.focus({ preventScroll: true });
+  t.el.inert = true;
+  t.el.style.opacity = 0;
+  toasts = toasts.filter(function (o) { return o !== t; });
+  layout();
+  setTimeout(function () { t.el.remove(); }, MOVE_MS);
+}
+
+good.addEventListener('click', function () { upload(true); });
+bad.addEventListener('click', function () { upload(false); });
+
+// A held Enter key repeats the press, and the focus has moved on by then; one press is one action.
+document.querySelector('.stage').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && e.repeat) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+</script>
+</body>
+</html>

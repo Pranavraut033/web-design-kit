@@ -4,6 +4,7 @@ name: Expanding status capsule
 also_called: Dynamic Island morph
 tier: official
 sources: https://developer.apple.com/design/human-interface-guidelines/live-activities
+originated: Apple=https://www.apple.com/newsroom/2022/09/apple-debuts-iphone-14-pro-and-iphone-14-pro-max/
 component: status area
 behaviour: hold, none
 motion: morph

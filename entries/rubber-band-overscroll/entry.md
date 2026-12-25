@@ -4,6 +4,7 @@ name: Rubber-band overscroll
 also_called: rubber-banding, elastic scroll, bounce scroll
 tier: official
 sources: https://developer.apple.com/videos/play/wwdc2018/803/, https://developer.apple.com/documentation/uikit/uiscrollview/bounces
+originated: Apple=https://patents.google.com/patent/US7469381B2/en
 component: list
 behaviour: scroll
 motion: spring

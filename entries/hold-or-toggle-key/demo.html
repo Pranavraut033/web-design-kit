@@ -1,0 +1,205 @@
+<!-- ponytail: Space works only while focus is in the demo, and the preview is a short note. Left out: the voice dictation version of the same key -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold versus toggle key</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.stage:focus { outline: none; }
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.list { width: 100%; border-radius: 10px; }
+.item { height: 36px; padding: 0 10px; border-radius: 8px; line-height: 36px; font-size: 15px; cursor: pointer; }
+.item[aria-selected="true"] { background: var(--track); }
+.slot { width: 100%; height: 96px; border: 1px dashed var(--line); border-radius: 12px; }
+.preview {
+  height: 100%; margin: 0; padding: 12px; border-radius: 11px;
+  background: var(--track); font-size: 14px;
+}
+.preview strong { display: block; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+.key {
+  width: 180px; height: 48px; border: 1px solid var(--line); border-bottom-width: 4px; border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.key.on { border-color: var(--accent); }
+.key.down { transform: scale(var(--press-scale, 0.97)); background: var(--track); }
+.list:focus-visible, .key:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .key { transition: none; }
+  .key.down { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage" tabindex="-1">
+    <div class="list" id="list" role="listbox" tabindex="0" aria-label="To do" aria-describedby="how">
+      <div class="item" id="item-0" role="option">Book the train</div>
+      <div class="item" id="item-1" role="option">Pack a raincoat</div>
+      <div class="item" id="item-2" role="option">Water the plants</div>
+    </div>
+    <div class="slot" aria-live="polite">
+      <p class="preview" id="preview" hidden><strong id="preview-name"></strong><span id="preview-note"></span></p>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <button class="key" id="key" type="button">Space</button>
+  </div>
+  <p class="hint" id="how">Click a row, then tap or hold Space. Arrow keys move. On touch, use the key.</p>
+</main>
+<script>
+const HOLD_MS = 250;
+const PRESS_SCALE = 0.97;
+
+const NOTES = [
+  'Two seats by the window, leaving at 9:40.',
+  'Rain is likely on the second day.',
+  'A full can for the fern, half for the rest.'
+];
+
+const stage = document.getElementById('stage');
+const list = document.getElementById('list');
+const items = Array.from(document.querySelectorAll('.item'));
+const preview = document.getElementById('preview');
+const status = document.getElementById('status');
+const key = document.getElementById('key');
+
+key.style.setProperty('--press-scale', PRESS_SCALE);
+
+let current = 0;
+let open = false;
+let source = null;     // what is pressing now: 'space', 'pointer' or null
+let wasOpen = false;   // was the preview already on when this press began
+let downAt = 0;
+let holdTimer = 0;
+
+function render() {
+  items.forEach(function (el, i) { el.setAttribute('aria-selected', i === current); });
+  list.setAttribute('aria-activedescendant', items[current].id);
+  document.getElementById('preview-name').textContent = items[current].textContent;
+  document.getElementById('preview-note').textContent = NOTES[current];
+  preview.hidden = !open;
+  key.classList.toggle('on', open);
+  key.classList.toggle('down', source !== null);
+}
+
+function say(text) { status.textContent = text; }
+
+function press(from) {
+  if (source) return;
+  source = from;
+  wasOpen = open;
+  downAt = performance.now();
+  open = true;  // opens at once; whether it was a tap or a hold is decided on release
+  holdTimer = setTimeout(function () { say('Held: closes when you let go'); }, HOLD_MS);
+  render();
+}
+
+function release(from) {
+  if (source !== from) return;
+  const held = performance.now() - downAt >= HOLD_MS;
+  source = null;
+  clearTimeout(holdTimer);
+  open = !held && !wasOpen;
+  say(open ? 'Locked on: tap again to close' : 'Off');
+  render();
+}
+
+// An interrupted press is neither a tap nor a hold: go back to how it was before.
+function interrupt() {
+  if (!source) return;
+  source = null;
+  clearTimeout(holdTimer);
+  open = wasOpen;
+  say(open ? 'Locked on: tap again to close' : 'Off');
+  render();
+}
+
+function close() {
+  source = null;
+  clearTimeout(holdTimer);
+  open = false;
+  say('Off');
+  render();
+}
+
+stage.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === ' ') {
+    e.preventDefault();  // no page scroll, also not on the repeats
+    if (!e.repeat) press('space');
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    current = Math.max(0, Math.min(items.length - 1, current + (e.key === 'ArrowDown' ? 1 : -1)));
+    render();
+  } else if (e.key === 'Escape') {
+    close();
+  } else if (e.key === 'Enter' && e.repeat) {
+    e.preventDefault();  // a held Enter must not click the on-screen key again and again
+  }
+});
+stage.addEventListener('keyup', function (e) {
+  if (e.key !== ' ') return;
+  e.preventDefault();  // stops the browser from also clicking the on-screen key
+  release('space');
+});
+stage.addEventListener('focusout', function (e) {
+  if (source === 'space' && !stage.contains(e.relatedTarget)) interrupt();
+});
+window.addEventListener('blur', interrupt);
+
+key.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || source) return;
+  key.setPointerCapture(e.pointerId);
+  press('pointer');
+});
+key.addEventListener('pointerup', function () { release('pointer'); });
+key.addEventListener('pointercancel', interrupt);
+key.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+key.addEventListener('click', function (e) {
+  if (e.detail !== 0 || source) return;  // pointer presses are handled above; this is Enter or a screen reader
+  press('click');
+  release('click');
+});
+
+items.forEach(function (el, i) {
+  el.addEventListener('click', function () { current = i; render(); });
+});
+
+say('Off');
+render();
+</script>
+</body>
+</html>

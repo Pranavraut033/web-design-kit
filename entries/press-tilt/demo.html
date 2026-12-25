@@ -67,7 +67,7 @@ main {
       </button>
     </div>
   </div>
-  <p class="hint">Press and slide on the card. With the keyboard, hold Space, then use the arrow keys.</p>
+  <p class="hint">Press and slide on the card. Slide off and it springs flat; slide back to tilt it again. With the keyboard, hold Space, then use the arrow keys.</p>
 </main>
 <script>
 const MAX_TILT_DEG = 14;
@@ -85,6 +85,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 // Each value is target + err. The finger moves the target 1:1; only err is sprung.
 const axes = ['rx', 'ry', 'press'].map(function () { return { target: 0, err: 0, v: 0 }; });
 let pointer = null;    // id of the finger holding the card
+let off = false;       // that finger has slid off the card
 let key = false;
 let last = 0;
 let raf = 0;
@@ -100,8 +101,9 @@ function render() {
 function tick(now) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.032));
   last = now;
-  const k = held() ? PRESS_STIFFNESS : RELEASE_STIFFNESS;
-  const c = held() ? PRESS_DAMPING : RELEASE_DAMPING;
+  const pressed = held() && !off;
+  const k = pressed ? PRESS_STIFFNESS : RELEASE_STIFFNESS;
+  const c = pressed ? PRESS_DAMPING : RELEASE_DAMPING;
   const steps = Math.ceil(dt / 0.004) || 1;
   let moving = false;
   axes.forEach(function (a) {
@@ -143,6 +145,12 @@ function point(e) {
   return tiltFor(x / box.width * 2 - 1, y / box.height * 2 - 1);
 }
 
+// The captured pointer sends no leave event, so test its position against the same flat box.
+function isOver(e) {
+  const box = card.parentElement.getBoundingClientRect();
+  return e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+}
+
 function light(on) {
   shine.style.transition = 'opacity ' + REDUCED_FADE_MS + 'ms';
   shine.style.opacity = on ? 1 : 0;
@@ -157,12 +165,19 @@ card.addEventListener('pointerdown', function (e) {
 });
 card.addEventListener('pointermove', function (e) {
   if (e.pointerId !== pointer) return;
-  setTargets(point(e));
-  run();
+  if (isOver(e) === off) {   // crossed the edge: spring flat, or back into the tilt
+    off = !off;
+    light(!off);
+    springTo(off ? [0, 0, 0] : point(e));
+  } else if (!off) {
+    setTargets(point(e));
+    run();
+  }
 });
 function release(e) {
   if (e.pointerId !== pointer) return;
   pointer = null;
+  off = false;
   light(false);
   springTo([0, 0, 0]);
 }

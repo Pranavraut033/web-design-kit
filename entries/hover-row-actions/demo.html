@@ -1,0 +1,162 @@
+<!-- ponytail: two actions per row and no emoji reactions; opening a row only says so; a snoozed row returns after a few seconds instead of hours; deleted rows return with Reset -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hover actions</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root { --fade-ms: 120ms; --action-px: 44px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+button {
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.list {
+  list-style: none; margin: 0; padding: 0; width: 100%;
+  min-height: calc(4 * var(--action-px));
+}
+.row { display: flex; height: var(--action-px); border-radius: 10px; }
+.row[hidden] { display: none; }
+.title {
+  flex: 1; min-width: 0; padding: 0 10px; border-radius: 10px; font-size: 15px;
+  text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Opacity, not display: the space stays reserved and Tab can still reach the buttons. */
+.actions { display: flex; opacity: 0; transition: opacity var(--fade-ms) cubic-bezier(0.2, 0, 0, 1); }
+.actions button {
+  width: var(--action-px); height: var(--action-px); padding: 0; border-radius: 10px;
+  display: grid; place-items: center;
+}
+.actions svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.row:has(:focus-visible) { background: var(--track); }
+.row:has(:focus-visible) .actions, .list.touch .actions { opacity: 1; }
+@media (hover: hover) {
+  .row:hover { background: var(--track); }
+  .row:hover .actions { opacity: 1; }
+  .actions button:hover { background: var(--surface); }
+}
+@media (hover: none) { .actions { opacity: 1; } }
+.foot { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.status { margin: 0; padding-left: 10px; font-size: 14px; color: var(--muted); }
+.reset { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .actions { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <ul class="list" id="list"></ul>
+    <div class="foot">
+      <p class="status" id="status" aria-live="polite"></p>
+      <button class="reset" id="reset" type="button">Reset</button>
+    </div>
+  </div>
+  <p class="hint">Point at a row, or Tab into it, then snooze or delete it. On touch the buttons always show.</p>
+</main>
+<script>
+const SNOOZE_MS = 4000;
+const TASKS = ['Water plants', 'Book the train', 'Buy lemons', 'Call Grandma'];
+const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+
+const list = document.getElementById('list');
+const reset = document.getElementById('reset');
+const status = document.getElementById('status');
+
+function button(className, label, html, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = className;
+  b.innerHTML = html;
+  if (label) b.setAttribute('aria-label', label);
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+const rows = TASKS.map(function (task) {
+  const row = document.createElement('li');
+  const actions = document.createElement('span');
+  row.className = 'row';
+  actions.className = 'actions';
+  // The title and the actions are siblings, so pressing an action never opens the row.
+  row.append(button('title', '', task, function () { status.textContent = 'Opened: ' + task; }), actions);
+  actions.append(
+    button('', 'Snooze ' + task, CLOCK, function () {
+      take(row, 'Snoozed: ' + task);
+      row.timer = setTimeout(function () {
+        row.hidden = false;
+        status.textContent = task + ' is back';
+      }, SNOOZE_MS);
+    }),
+    button('', 'Delete ' + task, BIN, function () { take(row, 'Deleted: ' + task); })
+  );
+  list.append(row);
+  return row;
+});
+
+function take(row, message) {
+  row.hidden = true;
+  status.textContent = message;
+  const i = rows.indexOf(row);
+  const next = rows.slice(i).concat(rows.slice(0, i).reverse()).find(function (r) { return !r.hidden; });
+  (next ? next.firstChild : reset).focus({ preventScroll: true });
+}
+
+reset.addEventListener('click', function () {
+  rows.forEach(function (row) { clearTimeout(row.timer); row.hidden = false; });
+  status.textContent = 'List restored';
+});
+
+// Touch on a device that also has a mouse: the first tap only shows the buttons,
+// so it can never press one that was invisible.
+let swallow = false;
+list.addEventListener('pointerdown', function (e) {
+  swallow = e.pointerType === 'touch' && matchMedia('(hover: hover)').matches && !list.classList.contains('touch');
+  if (e.pointerType === 'touch') list.classList.add('touch');
+});
+list.addEventListener('pointermove', function (e) {
+  if (e.pointerType === 'mouse') list.classList.remove('touch');
+});
+list.addEventListener('click', function (e) {
+  if (swallow && e.detail > 0) e.stopPropagation();
+  swallow = false;
+}, true);
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ name: Hidden message reveal
 also_called: Invisible Ink
 tier: official
 sources: https://support.apple.com/guide/iphone/format-text-and-animate-messages-iphe5c5af4d4/ios
+popularised: Apple=https://www.bustle.com/life/invisible-ink-imessage-gossip-popularity
 component: message bubble
 behaviour: swipe
 motion: particles, blur

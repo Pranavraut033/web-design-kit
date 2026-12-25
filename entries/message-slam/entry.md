@@ -4,6 +4,7 @@ name: Message bubble effects
 also_called: Slam, Loud, Gentle
 tier: official
 sources: https://support.apple.com/guide/iphone/format-text-and-animate-messages-iphe5c5af4d4/ios
+originated: Apple=https://www.macstories.net/stories/ios-10-the-macstories-review/11
 component: message bubble
 behaviour: tap
 motion: scale, shake
@@ -14,7 +15,7 @@ status: draft
 
 ## What it does
 
-A sent message arrives with a chosen effect. Slam drops it hard and jolts the messages around it. Loud swells and shakes it. Gentle shows it small and lets it grow slowly.
+A sent message arrives with a chosen effect. Slam drops it hard and jolts the messages around it. Loud swells and shakes it. Gentle shows a slightly large bubble with small text, holds a moment, then both settle to normal size.
 
 ## When to use
 
@@ -38,7 +39,8 @@ Starting values tuned by eye. None is taken from a platform source unless its ro
 | `LOUD_SCALE` | 1.7 | Peak size of the loud bubble |
 | `LOUD_SHAKE_DEG` | 5 | Shake angle of the loud bubble |
 | `GENTLE_MS` | 1800 | Length of the gentle effect |
-| `GENTLE_FROM_SCALE` | 0.4 | Size the gentle bubble starts at |
+| `GENTLE_BUBBLE_SCALE` | 1.15 | Size the gentle bubble starts at |
+| `GENTLE_TEXT_SCALE` | 0.5 | Size its text starts at, relative to the bubble |
 | `FADE_MS` | 150 | Fade time under reduced motion |
 
 ## Reduced motion

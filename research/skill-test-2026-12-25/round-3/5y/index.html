@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rota: this week</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Rota</h1>
+    <p id="week"></p>
+  </div>
+  <div class="tools">
+    <span class="sample">Sample data</span>
+    <button type="button" data-act="print">Print</button>
+    <button type="button" data-act="reset">Reset week</button>
+  </div>
+</header>
+<main>
+  <section class="todo" aria-labelledby="todo-h">
+    <h2 id="todo-h"></h2>
+    <ul id="gaps"></ul>
+  </section>
+  <section aria-label="Week by person" class="wide"><table id="grid"></table></section>
+  <section aria-label="Week by day" class="narrow">
+    <div id="days" class="days"></div>
+    <div id="day"></div>
+  </section>
+  <section class="away" aria-labelledby="away-h">
+    <h2 id="away-h">Away this week</h2>
+    <ul id="away"></ul>
+  </section>
+</main>
+<dialog id="sheet" aria-labelledby="sheet-h"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Rota needs JavaScript to show the week.</noscript>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,344 @@
+<!-- ponytail: the other answers are a made-up count and average and nothing is saved; left out the author's list of who answered what; the Reset button is only for trying the demo again -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emoji slider</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.card {
+  width: 100%; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg);
+  user-select: none; -webkit-user-select: none;
+}
+.question { margin: 0; font-weight: 600; text-align: center; }
+/* Room above the bar for the floating copy, below it for the average. */
+.bar { position: relative; height: 10px; margin: 92px 18px 46px; border-radius: 5px; background: var(--track); }
+.fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 5px; background: var(--accent); }
+.thumb {
+  position: absolute; top: -17px; z-index: 1; width: 44px; height: 44px; margin-left: -22px; border-radius: 50%;
+  font-size: 34px; line-height: 44px; text-align: center; cursor: grab;
+  touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.thumb[aria-disabled="true"] { cursor: default; }
+.thumb:focus-visible, .stage button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.face { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+.copy {
+  position: absolute; bottom: 30px; line-height: 1.1; white-space: nowrap;
+  transform-origin: center bottom; pointer-events: none;
+}
+.copy span { display: block; }
+.average { position: absolute; top: -8px; z-index: 2; opacity: 0; pointer-events: none; }
+.average::before {
+  content: ""; position: absolute; left: -3px; top: 0; width: 6px; height: 26px;
+  border: 1px solid var(--surface); border-radius: 3px; background: var(--text);
+}
+.average span {
+  position: absolute; left: 0; top: 34px; transform: translateX(-50%); padding: 2px 8px;
+  border-radius: 8px; background: var(--text); color: var(--surface); font-size: 12px; white-space: nowrap;
+}
+
+.tools { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+.picks { display: flex; gap: 4px; }
+.stage button {
+  height: 44px; border: 2px solid transparent; border-radius: 12px; background: none; color: var(--text);
+  font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.picks button { width: 44px; padding: 0; font-size: 22px; }
+.picks button[aria-pressed="true"] { border-color: var(--accent); }
+.stage .reset { padding: 0 8px; border: 1px solid var(--line); font-size: 14px; }
+.reset:disabled { opacity: 0.45; cursor: default; }
+.status { min-height: 3em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .face { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="card">
+      <p class="question" id="question">How ready are you for the trip?</p>
+      <div class="bar" id="bar">
+        <div class="fill" id="fill"></div>
+        <div class="copy" id="copy" aria-hidden="true"><span id="copyFace"></span></div>
+        <div class="thumb" id="thumb" role="slider" tabindex="0" aria-labelledby="question" aria-describedby="status"
+          aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="face" id="face" aria-hidden="true"></span></div>
+        <div class="average" id="average" aria-hidden="true"><span id="averageLabel"></span></div>
+      </div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <div class="tools">
+      <div class="picks" id="picks" role="group" aria-label="Author's emoji">
+        <button type="button" aria-label="Heart eyes" aria-pressed="true">😍</button>
+        <button type="button" aria-label="Fire" aria-pressed="false">🔥</button>
+        <button type="button" aria-label="Laughing" aria-pressed="false">😂</button>
+      </div>
+      <button class="reset" id="reset" type="button" disabled>Reset</button>
+    </div>
+  </div>
+  <p class="hint">Drag the emoji and let go. Arrow keys, then Enter, also work.</p>
+</main>
+<script>
+const START_PERCENT = 10;
+const OTHERS_COUNT = 48;
+const OTHERS_AVERAGE_PERCENT = 62;
+const PRESS_SCALE_PERCENT = 90;
+const COPY_MIN_PX = 26;
+const COPY_MAX_PX = 64;
+const TILT_PER_SPEED_DEG = 0.08;
+const MAX_TILT_DEG = 22;
+const STIFFNESS = 300;
+const DAMPING = 15;
+const TAP_SLOP_PX = 4;
+const KEY_STEP_PERCENT = 5;
+const FLY_MS = 450;
+const FLY_PX = 70;
+const AVERAGE_DELAY_MS = 450;
+const AVERAGE_IN_MS = 220;
+const SHAKE_MS = 300;
+const SHAKE_PX = 5;
+
+const bar = document.getElementById('bar');
+const fill = document.getElementById('fill');
+const thumb = document.getElementById('thumb');
+const face = document.getElementById('face');
+const copy = document.getElementById('copy');
+const copyFace = document.getElementById('copyFace');
+const average = document.getElementById('average');
+const averageLabel = document.getElementById('averageLabel');
+const status = document.getElementById('status');
+const resetBtn = document.getElementById('reset');
+const picks = Array.from(document.querySelectorAll('#picks button'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+copy.style.fontSize = COPY_MAX_PX + 'px';
+
+const pos = { x: START_PERCENT, v: 0, target: START_PERCENT };   // percent of the bar
+const press = { x: 100, v: 0, target: 100 };                     // thumb size in percent
+const tilt = { x: 0, v: 0, target: 0 };                          // degrees
+const grown = { x: 0, v: 0, target: 0 };                         // floating copy in px, 0 = hidden
+
+let pointer = null;    // id of the dragging pointer
+let grabX = 0, grabPos = 0, moved = false;
+let keying = false;    // arrows used, not yet submitted
+let locked = false;
+let prevX = START_PERCENT;
+let last = 0, raf = 0;
+let flyAnim = null, averageAnim = null, averageTimer = 0;
+
+function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }
+
+function step(s, dt) {
+  if (reduced.matches) { s.x = s.target; s.v = 0; return false; }
+  s.v += (-STIFFNESS * (s.x - s.target) - DAMPING * s.v) * dt;
+  s.x += s.v * dt;
+  if (Math.abs(s.x - s.target) < 0.01 && Math.abs(s.v) < 0.01) { s.x = s.target; s.v = 0; return false; }
+  return true;
+}
+
+function render() {
+  const x = clamp(pos.x, 0, 100);
+  fill.style.width = x + '%';
+  thumb.style.left = x + '%';
+  copy.style.left = x + '%';
+  face.style.transform = 'rotate(' + tilt.x + 'deg) scale(' + press.x / 100 + ')';
+  copy.style.transform = 'translateX(-50%) rotate(' + tilt.x + 'deg) scale(' + Math.max(0, grown.x) / COPY_MAX_PX + ')';
+  thumb.setAttribute('aria-valuenow', Math.round(pos.target));
+  thumb.setAttribute('aria-valuetext', Math.round(pos.target) + ' percent');
+}
+
+function tick(now) {
+  const dt = clamp((now - last) / 1000, 0.001, 0.032);
+  last = now;
+  let busy = false;
+  if (pointer === null) busy = step(pos, dt) || busy;
+  const speed = (pos.x - prevX) / dt;
+  prevX = pos.x;
+  tilt.target = clamp(speed * TILT_PER_SPEED_DEG, -MAX_TILT_DEG, MAX_TILT_DEG);
+  if (reduced.matches) tilt.target = 0;
+  if (Math.abs(speed) > 0.01) busy = true;
+  if (pointer !== null || keying) {
+    grown.target = COPY_MIN_PX + (COPY_MAX_PX - COPY_MIN_PX) * clamp(pos.x, 0, 100) / 100;
+  }
+  busy = step(press, dt) || busy;
+  busy = step(tilt, dt) || busy;
+  busy = step(grown, dt) || busy;
+  render();
+  raf = busy ? requestAnimationFrame(tick) : 0;
+}
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function letGo() {
+  pointer = null;
+  keying = false;
+  press.target = 100;
+}
+
+function cancel() {
+  letGo();
+  pos.target = START_PERCENT;
+  grown.target = 0;
+  run();
+}
+
+function submit() {
+  const answer = Math.round(pos.target);
+  letGo();
+  locked = true;
+  thumb.setAttribute('aria-disabled', 'true');
+  resetBtn.disabled = false;
+  status.textContent = 'Answer locked in';
+  if (reduced.matches) {
+    grown.x = grown.target = 0;
+  } else {
+    flyAnim = copyFace.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: 'translateY(' + -FLY_PX * COPY_MAX_PX / Math.max(COPY_MIN_PX, grown.x) + 'px)', opacity: 0 }
+    ], { duration: FLY_MS, easing: 'ease-in', fill: 'forwards' });
+    flyAnim.onfinish = function () {
+      grown.x = grown.v = grown.target = 0;
+      render();
+    };
+  }
+  averageTimer = setTimeout(function () { showAverage(answer); }, AVERAGE_DELAY_MS);
+  run();
+}
+
+function showAverage(answer) {
+  const all = Math.round((OTHERS_AVERAGE_PERCENT * OTHERS_COUNT + answer) / (OTHERS_COUNT + 1));
+  average.style.left = all + '%';
+  averageLabel.textContent = 'Average ' + all + '%';
+  averageAnim = average.animate([
+    { opacity: 0, transform: reduced.matches ? 'none' : 'translateY(8px)' },
+    { opacity: 1, transform: 'none' }
+  ], { duration: reduced.matches ? 150 : AVERAGE_IN_MS, easing: 'ease-out', fill: 'forwards' });
+  status.textContent = 'You answered ' + answer + '%. The average of ' + (OTHERS_COUNT + 1) + ' answers is ' + all + '%.';
+}
+
+function refuse() {
+  if (reduced.matches) return;
+  thumb.animate([0, -1, 1, -1, 1, 0].map(function (side) {
+    return { transform: 'translateX(' + side * SHAKE_PX + 'px)' };
+  }), { duration: SHAKE_MS });
+}
+
+function reset() {
+  clearTimeout(averageTimer);
+  if (flyAnim) flyAnim.cancel();
+  if (averageAnim) averageAnim.cancel();
+  flyAnim = averageAnim = null;
+  grown.x = grown.v = 0;
+  locked = false;
+  thumb.removeAttribute('aria-disabled');
+  resetBtn.disabled = true;
+  status.textContent = '';
+  cancel();
+}
+
+function setEmoji(pick) {
+  face.textContent = copyFace.textContent = pick.textContent;
+  picks.forEach(function (p) { p.setAttribute('aria-pressed', p === pick); });
+}
+
+thumb.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || pointer !== null) return;
+  if (locked) return refuse();
+  pointer = e.pointerId;
+  thumb.setPointerCapture(pointer);
+  grabX = e.clientX;
+  grabPos = pos.x = pos.target = clamp(pos.x, 0, 100);   // take over wherever it is now
+  pos.v = 0;
+  moved = keying;
+  keying = false;
+  press.target = PRESS_SCALE_PERCENT;
+  status.textContent = '';
+  run();
+});
+thumb.addEventListener('pointermove', function (e) {
+  if (e.pointerId !== pointer) return;
+  const dx = e.clientX - grabX;
+  if (Math.abs(dx) >= TAP_SLOP_PX) moved = true;
+  pos.x = pos.target = clamp(grabPos + dx / bar.clientWidth * 100, 0, 100);
+  run();
+});
+thumb.addEventListener('pointerup', function (e) {
+  if (e.pointerId !== pointer) return;
+  if (moved) return submit();
+  cancel();
+  status.textContent = 'Drag the emoji to answer';
+});
+thumb.addEventListener('pointercancel', function (e) { if (e.pointerId === pointer) cancel(); });
+thumb.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+thumb.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const to = {
+    ArrowRight: pos.target + KEY_STEP_PERCENT, ArrowUp: pos.target + KEY_STEP_PERCENT,
+    ArrowLeft: pos.target - KEY_STEP_PERCENT, ArrowDown: pos.target - KEY_STEP_PERCENT,
+    Home: 0, End: 100
+  }[e.key];
+  const enter = e.key === 'Enter' || e.key === ' ';
+  if (e.key === 'Escape' && !locked && (pointer !== null || keying)) {
+    cancel();
+    status.textContent = 'Cancelled';
+    return;
+  }
+  if (to === undefined && !enter) return;
+  e.preventDefault();
+  if (pointer !== null) return;
+  if (locked) { if (!e.repeat) refuse(); return; }
+  if (enter) { if (!e.repeat) submit(); return; }
+  keying = true;
+  pos.target = clamp(to, 0, 100);
+  status.textContent = '';
+  run();
+});
+thumb.addEventListener('blur', function () {
+  if (keying) cancel();
+});
+
+resetBtn.addEventListener('click', function () {
+  thumb.focus({ preventScroll: true });
+  reset();
+});
+picks.forEach(function (pick) {
+  pick.addEventListener('click', function () { setEmoji(pick); reset(); });
+});
+
+setEmoji(picks[0]);
+render();
+</script>
+</body>
+</html>

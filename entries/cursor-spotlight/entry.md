@@ -4,6 +4,7 @@ name: Cursor spotlight
 also_called: spotlight reveal, reveal highlight, magic card, glow follows cursor
 tier: official
 sources: https://learn.microsoft.com/en-us/windows/apps/develop/composition/input-driven-animations
+originated: Microsoft=https://www.thurrott.com/?p=116091
 component: card, grid
 behaviour: hover
 motion: glow, follow

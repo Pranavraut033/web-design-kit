@@ -1,0 +1,322 @@
+<!-- ponytail: the list is moved by script instead of native scrolling so one drag can scroll and reveal; the hidden row is a search field only, with no archive row or recent items -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pull down to reveal a hidden row</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.view {
+  position: relative; width: 100%; height: 240px;
+  overflow: hidden; overflow: clip;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
+}
+.view:focus-visible, .toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.content { position: relative; }
+.row {
+  position: absolute; left: 0; right: 0; bottom: 100%; height: var(--row-px);
+  padding: 6px 8px; background: var(--track);
+}
+.row input {
+  width: 100%; height: 44px; padding: 0 12px; font: inherit;
+  color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px;
+}
+.row input::placeholder { color: var(--muted); opacity: 1; }
+.row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+ul { list-style: none; margin: 0; padding: 0; }
+li {
+  height: 48px; padding: 0 14px; display: flex; align-items: center;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+li[hidden] { display: none; }
+.toggle {
+  min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="view" id="view" tabindex="0" role="group" aria-label="To-do list">
+      <div class="content" id="content">
+        <div class="row" id="row" inert>
+          <input id="search" type="text" placeholder="Search the list" aria-label="Search the list" autocomplete="off">
+        </div>
+        <ul id="list">
+          <li>Water the plants</li>
+          <li>Buy bread and milk</li>
+          <li>Return library books</li>
+          <li>Book the train</li>
+          <li>Fix the bike light</li>
+          <li>Wash the curtains</li>
+          <li>Plan Sunday lunch</li>
+          <li>Print the tickets</li>
+          <li>Sort the photos</li>
+          <li>Buy bike oil</li>
+          <li>Clean the fridge</li>
+          <li id="empty" hidden>No match</li>
+        </ul>
+      </div>
+    </div>
+    <button class="toggle" id="toggle" type="button" aria-expanded="false" aria-controls="row">Show search</button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">At the top of the list, drag down and let go. Scroll the list up to hide the row again.</p>
+</main>
+<script>
+const ROW_PX = 56;
+const REVEAL_PX = 28;
+const HIDE_PX = 14;
+const HIDE_FLICK_PX_PER_S = 300;
+const SLOP_PX = 4;
+const STRETCH_PX = 120;
+const KEY_STEP_PX = 48;
+const WHEEL_GAP_MS = 140;
+const STIFFNESS_PER_S2 = 400;
+const DAMPING_PER_S = 40;
+const FRICTION_PER_S = 4;
+
+const stage = document.getElementById('stage');
+const view = document.getElementById('view');
+const content = document.getElementById('content');
+const row = document.getElementById('row');
+const search = document.getElementById('search');
+const list = document.getElementById('list');
+const empty = document.getElementById('empty');
+const toggle = document.getElementById('toggle');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const items = Array.from(list.children).filter(function (li) { return li !== empty; });
+
+view.style.setProperty('--row-px', ROW_PX + 'px');
+
+let pos = 0;           // 0: first item at the top, ROW_PX: row fully open, below 0: scrolled
+let v = 0;
+let target = null;     // null while coasting
+let open = false;
+let canReveal = false; // only a gesture that starts at the top may open the row
+let drag = null;
+let raf = 0;
+let last = 0;
+let wheelTimer = 0;
+
+function minPos() { return Math.min(0, view.clientHeight - list.offsetHeight); }
+function rubber(d) { return (1 - 1 / (d * 0.55 / STRETCH_PX + 1)) * STRETCH_PX; }
+function unrubber(d) { return (1 / (1 - Math.min(d, STRETCH_PX - 1) / STRETCH_PX) - 1) * STRETCH_PX / 0.55; }
+function render() { content.style.transform = 'translateY(' + pos + 'px)'; }
+
+function stretch(raw, top) {
+  const min = minPos();
+  if (raw > top) return top + rubber(raw - top);
+  if (raw < min) return min - rubber(min - raw);
+  return raw;
+}
+function unstretch(p, top) {
+  const min = minPos();
+  if (p > top) return top + unrubber(p - top);
+  if (p < min) return min - unrubber(min - p);
+  return p;
+}
+
+function halt() { cancelAnimationFrame(raf); raf = 0; }
+
+function run() {
+  if (reduced.matches) {
+    halt();
+    if (target !== null) pos = target;
+    v = 0;
+    return render();
+  }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function tick(now) {
+  const dt = Math.min(0.032, Math.max(0, (now - last) / 1000));
+  last = now;
+  let moving = true;
+  if (target === null) {
+    v *= Math.exp(-FRICTION_PER_S * dt);
+    pos += v * dt;
+    if (pos > 0) target = 0;
+    else if (pos < minPos()) target = minPos();
+    else moving = Math.abs(v) > 5;
+  } else {
+    v += (-STIFFNESS_PER_S2 * (pos - target) - DAMPING_PER_S * v) * dt;
+    pos += v * dt;
+    if (Math.abs(pos - target) < 0.01 && Math.abs(v) < 0.01) { pos = target; moving = false; }
+  }
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+function moveTo(x) { target = x; run(); }
+
+function setOpen(next) {
+  if (open === next) return;
+  open = next;
+  if (!open && row.contains(document.activeElement)) view.focus({ preventScroll: true });
+  row.inert = !open;
+  toggle.setAttribute('aria-expanded', open);
+  toggle.textContent = open ? 'Hide search' : 'Show search';
+  status.textContent = open ? 'Search row shown'
+    : search.value ? 'Row hidden, search still on' : 'Search row hidden';
+}
+
+// Decide where the list rests once the finger or the wheel lets go.
+function settle() {
+  if (!open && canReveal && pos >= REVEAL_PX) setOpen(true);
+  else if (open && (pos <= ROW_PX - HIDE_PX || v < -HIDE_FLICK_PX_PER_S)) setOpen(false);
+  if (open) target = ROW_PX;
+  else if (pos > 0) target = 0;
+  else if (pos < minPos()) target = minPos();
+  else target = null;
+  run();
+}
+
+function filter() {
+  const q = search.value.trim().toLowerCase();
+  let shown = 0;
+  items.forEach(function (li) {
+    li.hidden = !li.textContent.toLowerCase().includes(q);
+    if (!li.hidden) shown++;
+  });
+  empty.hidden = shown > 0;
+  status.textContent = q ? shown + (shown === 1 ? ' match' : ' matches') : '';
+}
+
+function show() { setOpen(true); moveTo(ROW_PX); }
+function hide() {
+  if (search.value) { search.value = ''; filter(); }
+  setOpen(false);
+  moveTo(0);
+}
+
+view.addEventListener('pointerdown', function (e) {
+  if (drag || e.button !== 0) return;
+  if (e.target === search && e.pointerType === 'mouse') return;  // leave text selection alone
+  clearTimeout(wheelTimer); wheelTimer = 0;
+  halt();
+  v = 0;
+  canReveal = pos > -1;
+  drag = { id: e.pointerId, y: e.clientY, moved: false, from: pos, raw: 0, top: 0, lastY: e.clientY, lastT: e.timeStamp };
+});
+view.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.moved) {
+    if (Math.abs(e.clientY - drag.y) < SLOP_PX) return;
+    drag.moved = true;
+    drag.y = drag.lastY = e.clientY;
+    drag.lastT = e.timeStamp;
+    drag.top = (open || canReveal) ? ROW_PX : 0;
+    drag.raw = unstretch(pos, drag.top);
+    view.setPointerCapture(e.pointerId);
+    return;
+  }
+  const dt = (e.timeStamp - drag.lastT) / 1000;
+  if (dt > 0) v = 0.7 * (e.clientY - drag.lastY) / dt + 0.3 * v;
+  drag.lastY = e.clientY;
+  drag.lastT = e.timeStamp;
+  pos = stretch(drag.raw + e.clientY - drag.y, drag.top);
+  render();
+});
+view.addEventListener('pointerup', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (e.timeStamp - drag.lastT > 80) v = 0;
+  drag = null;
+  settle();
+});
+function cancelDrag() {
+  if (!drag) return;
+  const from = drag.from;
+  drag = null;
+  v = 0;
+  moveTo(open ? ROW_PX : Math.min(0, Math.max(minPos(), from)));
+}
+view.addEventListener('pointercancel', cancelDrag);
+// On touch, a child loses its automatic capture when the view takes over; ignore that one.
+view.addEventListener('lostpointercapture', function (e) { if (e.target === view) cancelDrag(); });
+// A press that leaves before it became a drag has no capture, so end it here.
+view.addEventListener('pointerleave', function () { if (drag && !drag.moved) cancelDrag(); });
+
+view.addEventListener('wheel', function (e) {
+  if (drag || e.ctrlKey) return;
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+  if (!wheelTimer) canReveal = pos > -1;
+  const top = (open || canReveal) ? ROW_PX : 0;
+  const next = Math.max(minPos(), Math.min(top, pos - dy));
+  // At the ends the page scrolls on, but the gesture still counts as one until it pauses.
+  if (next === pos && !wheelTimer) return;
+  if (next !== pos) e.preventDefault();
+  halt();
+  v = 0;
+  pos = next;
+  render();
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(function () { wheelTimer = 0; settle(); }, WHEEL_GAP_MS);
+}, { passive: false });
+
+view.addEventListener('keydown', function (e) {
+  if (e.target !== view || drag) return;
+  const at = target !== null && raf ? target : pos;
+  let to;
+  if (e.key === 'ArrowUp') {
+    if (at > -1) { if (!e.repeat) show(); e.preventDefault(); return; }
+    to = at + KEY_STEP_PX;
+  } else if (e.key === 'ArrowDown') to = open ? 0 : at - KEY_STEP_PX;
+  else if (e.key === 'Home') to = 0;
+  else if (e.key === 'End') to = minPos();
+  else return;
+  e.preventDefault();
+  if (open && e.key === 'Home') return;
+  setOpen(false);
+  moveTo(Math.max(minPos(), Math.min(0, to)));
+});
+
+stage.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  if (drag) return cancelDrag();
+  if (open) { hide(); toggle.focus({ preventScroll: true }); }
+});
+
+toggle.addEventListener('click', function () {
+  if (open) return hide();
+  show();
+  search.focus({ preventScroll: true });
+});
+search.addEventListener('input', filter);
+</script>
+</body>
+</html>

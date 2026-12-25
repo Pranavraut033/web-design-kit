@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evenly · Today</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <span class="brand"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="2" y="6" width="20" height="4" rx="2"/><rect x="2" y="14" width="20" height="4" rx="2"/></svg>Evenly</span>
+  <span class="sample">Sample data <button type="button" id="reset">Reset</button></span>
+</header>
+
+<main>
+  <div class="intro">
+    <div>
+      <h1 id="date"></h1>
+      <p id="summary" aria-live="polite"></p>
+    </div>
+    <div class="meter" id="meter" role="progressbar" aria-label="Today's habits done" aria-valuemin="0"></div>
+  </div>
+
+  <div class="grid">
+    <section aria-labelledby="h-today" class="today">
+      <h2 id="h-today">Today</h2>
+      <ul id="habits"></ul>
+      <p id="resting" class="note"></p>
+      <form id="add">
+        <label for="name" class="sr">New habit name</label>
+        <input id="name" maxlength="40" placeholder="Add a daily habit" autocomplete="off" required>
+        <button>Add</button>
+      </form>
+    </section>
+
+    <div class="side">
+      <section aria-labelledby="h-streaks">
+        <h2 id="h-streaks">Streaks</h2>
+        <p class="note" style="margin:-10px 0 14px">Scheduled days done in a row.</p>
+        <table>
+          <thead><tr><th scope="col">Habit</th><th scope="col">Current</th><th scope="col">Best in 90 days</th></tr></thead>
+          <tbody id="streaks"></tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="h-month">
+        <div class="head">
+          <h2 id="h-month">Last 30 days</h2>
+          <label class="sr" for="filter">Show habit</label>
+          <select id="filter"></select>
+        </div>
+        <dl class="stats" id="stats"></dl>
+        <div class="cal" id="weekdays" aria-hidden="true"></div>
+        <div class="cal" id="cal"></div>
+        <p class="legend" aria-hidden="true">None <i style="--p:0"></i><i style="--p:.25"></i><i style="--p:.5"></i><i style="--p:.75"></i><i style="--p:1"></i> All</p>
+        <p id="detail" class="note" aria-live="polite">Select a day to see what was done.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Spline+Sans+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 20'%3E%3Cpath d='M1 16h9V5h15' fill='none' stroke='%23a50f3c' stroke-width='4'/%3E%3C/svg%3E">
+<title>Stackpilot: see which change raised your cloud bill</title>
+<meta name="description" content="Stackpilot watches your cloud bill and tells developers in Slack which change made it go up. 29 USD a month, 14-day trial.">
+</head><body>
+<header class="wrap"><a class="brand" href="index.html"><svg viewBox="0 0 26 20" aria-hidden="true"><path d="M1 16h9V5h15"/></svg>Stackpilot</a><a class="quiet" href="#price">29 USD a month</a></header>
+<main>
+<div class="wrap story">
+<section class="hero" data-day="21">
+<h1>Your cloud bill went up. <em>This change did it.</em></h1>
+<p class="lede">Stackpilot watches your cloud bill and tells developers in Slack which change made it go up.</p>
+<a class="btn" href="start.html">Start 14-day trial</a>
+<p class="terms">14-day trial. 29 USD a month.</p>
+</section>
+
+<div class="stage"><div class="pin">
+<figure aria-label="Illustration: daily cloud spend over 30 days with two rises">
+<p class="readout"><span id="when">Spend on Mar 21</span><b id="amount">$362/day</b></p>
+<div class="plot" id="plot">
+<svg viewBox="0 0 600 300" preserveAspectRatio="none" role="img" aria-label="Spend is about $212 a day until March 9, about $250 until March 21, then about $362."><path d="M0 225.6V225.6H20V229.2H40V223.2H60V226.8H80V224.4H100V228.0H120V225.6H140V224.4H160V178.8H180V181.2H200V177.6H220V180.0H240V176.4H260V182.4H280V178.8H300V180.0H320V177.6H340V181.2H360V178.8H380V180.0H400V45.6H420V46.8H440V43.2H460V45.6H480V48.0H500V44.4H520V45.6H540V46.8H560V43.2H580V45.6H600"/><path class="up" d="M160 224.4V178.8M400 180.0V45.6"/></svg>
+<span class="tag" style="left:26.67%;top:67.2%">+$38</span>
+<span class="tag" style="left:66.67%;top:37.6%">+$112</span>
+<div class="cursor" id="cursor" style="left:68.33%" aria-hidden="true"><i id="dot" style="top:15.2%"></i></div>
+</div>
+<div class="scrub"><input id="day" type="range" min="1" max="30" value="21" aria-valuetext="March 21, $362 a day"><label for="day">Drag through March to see each change</label></div>
+</figure>
+<div aria-live="polite">
+<article class="msg" data-msg="b">
+<p class="who"><b>Stackpilot</b> in #cloud-costs <span>Mar 21</span></p>
+<h2>Daily spend is up $112</h2>
+<dl><dt>Change</dt><dd>api deploy: autoscaling minimum 2 → 8</dd><dt>Service</dt><dd>Compute</dd><dt>Per day</dt><dd>$250 to $362</dd><dt>At this rate</dt><dd>about $3,360 more a month</dd></dl>
+</article>
+<article class="msg" data-msg="a" hidden>
+<p class="who"><b>Stackpilot</b> in #cloud-costs <span>Mar 9</span></p>
+<h2>Daily spend is up $38</h2>
+<dl><dt>Change</dt><dd>merge: move workers to a private subnet</dd><dt>Service</dt><dd>NAT gateway</dd><dt>Per day</dt><dd>$213 to $251</dd><dt>At this rate</dt><dd>about $1,140 more a month</dd></dl>
+</article>
+<article class="msg" data-msg="none" hidden><p class="who">#cloud-costs <span>Mar 1 to 8</span></p><h2>No rise yet</h2><p>Spend is holding near $212 a day. Drag further into the month.</p></article>
+</div>
+<p class="cap">Illustration with sample data</p>
+</div></div>
+
+<section class="step" data-day="8">
+<h3>It watches the bill</h3>
+<p>Cloud spend moves while everyone is busy shipping. Stackpilot keeps an eye on it, so nobody has to make a habit of opening the billing console.</p>
+<div class="mini"><svg viewBox="0 150 156 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 225.6V225.6H20V229.2H40V223.2H60V226.8H80V224.4H100V228.0H120V225.6H140V224.4H160V178.8H180V181.2H200V177.6H220V180.0H240V176.4H260V182.4H280V178.8H300V180.0H320V177.6H340V181.2H360V178.8H380V180.0H400V45.6H420V46.8H440V43.2H460V45.6H480V48.0H500V44.4H520V45.6H540V46.8H560V43.2H580V45.6H600"/><path class="up" d="M160 224.4V178.8M400 180.0V45.6"/></svg>About $212 a day, holding.</div>
+</section>
+<section class="step" data-day="21">
+<h3>The line steps up</h3>
+<p>A bigger total tells you that you are paying more. It leaves you to work out why, somewhere among everything the team changed.</p>
+<div class="mini"><svg viewBox="300 20 200 240" preserveAspectRatio="none" aria-hidden="true"><path d="M0 225.6V225.6H20V229.2H40V223.2H60V226.8H80V224.4H100V228.0H120V225.6H140V224.4H160V178.8H180V181.2H200V177.6H220V180.0H240V176.4H260V182.4H280V178.8H300V180.0H320V177.6H340V181.2H360V178.8H380V180.0H400V45.6H420V46.8H440V43.2H460V45.6H480V48.0H500V44.4H520V45.6H540V46.8H560V43.2H580V45.6H600"/><path class="up" d="M160 224.4V178.8M400 180.0V45.6"/></svg>$250 to $362 a day.</div>
+</section>
+<section class="step" data-day="21" data-hl>
+<h3>Slack gets the change</h3>
+<p>Stackpilot tells your developers which change made the bill go up, in Slack, where the people who can fix it are already talking.</p>
+<div class="mini">#cloud-costs<br>Up $112 a day: api deploy, autoscaling minimum 2 → 8.</div>
+</section>
+</div>
+
+<section class="ask" id="price"><div class="wrap">
+<h2>See which change raised your cloud bill.</h2>
+<div class="price"><p><strong>$29</strong>USD a month, with a 14-day trial</p><a class="btn" href="start.html">Start 14-day trial</a></div>
+</div></section>
+</main>
+<footer><div class="wrap">Stackpilot. The chart and messages on this page are an illustration with sample data.</div></footer>
+<script src="app.js"></script>
+</body></html>

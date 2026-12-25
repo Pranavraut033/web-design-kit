@@ -7,6 +7,8 @@ description: >
   "the contact form does nothing", "add an FAQ", "put a buy button in the hero", "show testimonials",
   or when marketing-website reaches these sections. Not for general component libraries, tokens or
   restyling an app (ui-builder), and not for writing the words themselves (page-copy).
+metadata:
+  author: Pranav Raut
 ---
 
 # Conversion blocks

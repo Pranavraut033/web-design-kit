@@ -1,0 +1,405 @@
+<!-- ponytail: one item is dragged at a time, with no picking of several first; there is no undo, only Reset; folders do not open -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag to merge</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+/* One colour per folder, so its recipes can be recognised after a merge. */
+:root { --c0: #c2570c; --c1: #3f8f3f; --c2: #b83280; --c3: #8a6d1b; --c4: #1f8a8a; --c5: #7a55c7; }
+@media (prefers-color-scheme: dark) {
+  :root { --c0: #f08a4b; --c1: #6cc06c; --c2: #ee7fb8; --c3: #d6b44c; --c4: #55c4c4; --c5: #ab8cf0; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { position: relative; overflow: hidden; }
+.grid {
+  position: relative; width: 100%; height: 248px; margin: 0; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 76px; gap: 10px;
+}
+.card {
+  position: relative; padding: 7px 10px; line-height: 1.35;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px; cursor: grab;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.name { display: block; font-size: 14px; font-weight: 500; }
+.count { display: inline-block; font-size: 12px; color: var(--muted); transform-origin: left center; }
+.dots { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 3px; }  /* all 16 recipes must fit in two rows at 300 px */
+.dots i { width: 6px; height: 6px; border-radius: 2px; }
+.more {
+  position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 12px; background: none; color: var(--muted);
+  font: inherit; cursor: pointer;
+}
+.card.lifted { opacity: 0.35; }
+.card.target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.card.ghost {
+  position: absolute; left: 0; top: 0; z-index: 2; opacity: 0.85; pointer-events: none;
+  border-color: var(--muted);
+}
+.card.ghost.merging { opacity: 0.55; }
+.guide {
+  position: absolute; z-index: 3; width: 3px; height: 76px; border-radius: 2px;
+  background: var(--accent); pointer-events: none;
+}
+.tag {
+  position: absolute; z-index: 4; transform: translate(-50%, -50%); padding: 2px 8px;
+  border-radius: 8px; background: var(--accent); color: var(--on-accent);
+  font-size: 12px; white-space: nowrap; pointer-events: none;
+}
+.foot { width: 100%; height: 44px; display: flex; align-items: center; gap: 12px; }
+.status { flex: 1; margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.btn {
+  min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.btn.main { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.btn:focus-visible, .more:focus-visible, .ask select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.more:focus-visible { outline-offset: -3px; }
+.ask {
+  position: absolute; z-index: 5; left: 16px; right: 16px; top: 50%; transform: translateY(-50%);
+  padding: 16px; background: var(--surface); border: 1px solid var(--muted); border-radius: 14px;
+}
+.ask h2 { margin: 0 0 6px; font-size: 16px; }
+.ask p { margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.ask select {
+  width: 100%; height: 44px; margin-bottom: 10px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--text); font: inherit;
+}
+.ask div { display: flex; justify-content: flex-end; gap: 8px; }
+.asking .grid, .asking .foot { opacity: 0.35; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <ul class="grid" id="grid" aria-label="Recipe folders"></ul>
+    <div class="foot" id="foot">
+      <p class="status" id="status" aria-live="polite"></p>
+      <button class="btn" id="reset" type="button">Reset</button>
+    </div>
+    <div class="ask" id="ask" role="dialog" aria-labelledby="askTitle" aria-describedby="askText" hidden>
+      <h2 id="askTitle"></h2>
+      <select id="into" aria-label="Merge into"></select>
+      <p id="askText"></p>
+      <div>
+        <button class="btn" id="no" type="button">Cancel</button>
+        <button class="btn main" id="yes" type="button">Move and delete</button>
+      </div>
+    </div>
+  </div>
+  <p class="hint" id="hint">Drag a folder onto the middle of another. Near an edge it reorders. Or use the dots button; arrow keys on it reorder.</p>
+</main>
+<script>
+const EDGE_ZONE = 0.22;    // share of the card on each side that reorders
+const OUTSIDE_PX = 40;
+const DRAG_START_PX = 4;
+const SETTLE_MS = 220;
+const MERGE_MS = 280;
+const BUMP_SCALE = 1.25;
+const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+const FOLDERS = [['Soups', 3], ['Salads', 2], ['Cakes', 4], ['Breads', 2], ['Pasta', 3], ['Drinks', 2]];
+
+const stage = document.getElementById('stage');
+const grid = document.getElementById('grid');
+const foot = document.getElementById('foot');
+const status = document.getElementById('status');
+const ask = document.getElementById('ask');
+const askTitle = document.getElementById('askTitle');
+const askText = document.getElementById('askText');
+const into = document.getElementById('into');
+const yes = document.getElementById('yes');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const guide = document.createElement('li');
+guide.className = 'guide'; guide.hidden = true; guide.setAttribute('aria-hidden', 'true');
+const tag = document.createElement('li');
+tag.className = 'tag'; tag.hidden = true; tag.setAttribute('aria-hidden', 'true');
+
+let recipes = {};      // folder name -> one colour number per recipe
+let drag = null;
+let asking = null;     // { from, to } while the question is open
+let raf = 0;
+
+function cards() { return Array.from(grid.querySelectorAll('[data-name]')); }
+function cardOf(name) { return grid.querySelector('[data-name="' + name + '"]'); }
+
+function fill(name) {
+  const card = cardOf(name);
+  card.querySelector('.count').textContent = recipes[name].length + ' recipes';
+  card.querySelector('.dots').innerHTML = recipes[name].map(function (c) {
+    return '<i style="background:var(--c' + c + ')"></i>';
+  }).join('');
+}
+
+function reset() {
+  recipes = {};
+  grid.replaceChildren(guide, tag);
+  FOLDERS.forEach(function (f, i) {
+    recipes[f[0]] = Array(f[1]).fill(i);
+    const card = document.createElement('li');
+    card.className = 'card';
+    card.dataset.name = f[0];
+    card.innerHTML = '<span class="name">' + f[0] + '</span><span class="count"></span><span class="dots"></span>' +
+      '<button class="more" type="button" aria-haspopup="dialog" aria-describedby="hint" aria-label="Merge ' + f[0] + ' into another folder">•••</button>';
+    grid.append(card);
+    fill(f[0]);
+  });
+}
+
+// Run a change, then glide every card from where it was seen to its new place.
+function glide(change, name, box) {
+  const from = new Map(cards().map(function (c) { return [c, c.getBoundingClientRect()]; }));
+  if (name) from.set(cardOf(name), box);
+  change();
+  cards().forEach(function (c) {
+    c.getAnimations().forEach(function (a) { a.cancel(); });
+    const a = from.get(c), b = c.getBoundingClientRect();
+    if (reduced.matches || (a.left === b.left && a.top === b.top)) return;
+    c.animate([
+      { transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px)' },
+      { transform: 'none' }
+    ], { duration: SETTLE_MS, easing: EASE });
+  });
+}
+
+/* The question */
+function describe() {
+  const a = asking.from, b = asking.to;
+  askText.textContent = 'The ' + recipes[a].length + ' recipes in ' + a + ' move to ' + b +
+    ', which will hold ' + (recipes[a].length + recipes[b].length) + '. ' + a + ' is deleted.';
+}
+
+function openAsk(from, to) {
+  const others = cards().map(function (c) { return c.dataset.name; }).filter(function (n) { return n !== from; });
+  if (!others.length) { status.textContent = 'Only one folder left'; return; }
+  asking = { from: from, to: to || others[0] };
+  into.hidden = !!to;
+  into.replaceChildren.apply(into, others.map(function (n) { return new Option(n); }));
+  askTitle.textContent = to ? 'Merge ' + from + ' into ' + to + '?' : 'Merge ' + from + ' into';
+  describe();
+  grid.inert = foot.inert = true;
+  stage.classList.add('asking');
+  ask.hidden = false;
+  (to ? yes : into).focus({ preventScroll: true });
+}
+
+function closeAsk(focusName) {
+  asking = null;
+  ask.hidden = true;
+  grid.inert = foot.inert = false;
+  stage.classList.remove('asking');
+  cardOf(focusName).querySelector('.more').focus({ preventScroll: true });
+}
+
+function cancelAsk() {
+  const name = asking.from;
+  closeAsk(name);
+  status.textContent = 'Cancelled, nothing changed';
+}
+
+function merge() {
+  const a = asking.from, b = asking.to;
+  const source = cardOf(a), target = cardOf(b);
+  const copy = makeGhost(source);
+  const x = source.offsetLeft, y = source.offsetTop;
+  closeAsk(b);
+  glide(function () { source.remove(); });
+  recipes[b] = recipes[b].concat(recipes[a]);
+  delete recipes[a];
+  fill(b);
+  status.textContent = a + ' merged. ' + b + ' holds ' + recipes[b].length + '.';
+  if (reduced.matches) return;
+  grid.append(copy);
+  copy.animate([
+    { transform: 'translate(' + x + 'px,' + y + 'px)' },
+    { transform: 'translate(' + target.offsetLeft + 'px,' + target.offsetTop + 'px) scale(0.3)', opacity: 0 }
+  ], { duration: MERGE_MS, easing: EASE, fill: 'forwards' }).onfinish = function () { copy.remove(); };
+  target.querySelector('.count').animate(
+    [{ transform: 'none' }, { transform: 'scale(' + BUMP_SCALE + ')' }, { transform: 'none' }],
+    { duration: MERGE_MS, delay: MERGE_MS / 2 });
+}
+
+/* Dragging */
+function makeGhost(card) {
+  const g = card.cloneNode(true);
+  g.className = 'card ghost';
+  g.removeAttribute('data-name');
+  g.inert = true;
+  g.style.width = card.offsetWidth + 'px';
+  g.style.height = card.offsetHeight + 'px';
+  return g;
+}
+
+// What a drop at x, y (inside the grid) would do, or null.
+function findTarget(x, y) {
+  const all = cards();
+  let best = null, bestGap = OUTSIDE_PX;
+  all.forEach(function (c) {
+    const dx = Math.max(c.offsetLeft - x, 0, x - c.offsetLeft - c.offsetWidth);
+    const dy = Math.max(c.offsetTop - y, 0, y - c.offsetTop - c.offsetHeight);
+    const gap = Math.hypot(dx, dy);
+    if (gap < bestGap) { best = c; bestGap = gap; }
+  });
+  if (!best || best === drag.card) return null;
+  const fx = (x - best.offsetLeft) / best.offsetWidth;
+  const fy = (y - best.offsetTop) / best.offsetHeight;
+  const middle = Math.min(fx, 1 - fx, fy, 1 - fy) >= EDGE_ZONE;
+  const act = middle ? 'merge' : fx < 0.5 ? 'before' : 'after';
+  const steps = all.indexOf(best) - all.indexOf(drag.card);
+  if ((act === 'before' && steps === 1) || (act === 'after' && steps === -1)) return null;  // already there
+  return { card: best, act: act };
+}
+
+function showTarget(t) {
+  const old = drag.target;
+  drag.target = t;
+  if ((old && old.card) === (t && t.card) && (old && old.act) === (t && t.act)) return;
+  const merging = !!t && t.act === 'merge';
+  if (old) old.card.classList.remove('target');
+  drag.ghost.classList.toggle('merging', merging);
+  tag.hidden = !merging;
+  guide.hidden = !t || merging;
+  if (!t) { status.textContent = ''; return; }
+  const c = t.card, name = c.dataset.name;
+  if (merging) {
+    c.classList.add('target');
+    tag.textContent = 'Merge into ' + name;
+    tag.style.left = c.offsetLeft + c.offsetWidth / 2 + 'px';
+    tag.style.top = c.offsetTop + 'px';
+    status.textContent = 'Let go to merge';
+  } else {
+    guide.style.left = (t.act === 'before' ? c.offsetLeft - 5 : c.offsetLeft + c.offsetWidth + 5) - 1.5 + 'px';
+    guide.style.top = c.offsetTop + 'px';
+    status.textContent = 'Move ' + t.act + ' ' + name;
+  }
+}
+
+function draw() {
+  raf = 0;
+  if (!drag) return;
+  if (!drag.ghost) {
+    if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < DRAG_START_PX) return;
+    drag.ghost = makeGhost(drag.card);
+    grid.append(drag.ghost);
+    drag.card.classList.add('lifted');
+  }
+  const g = grid.getBoundingClientRect();
+  const x = drag.x - g.left, y = drag.y - g.top;
+  drag.ghost.style.transform = 'translate(' + (x - drag.grabX) + 'px,' + (y - drag.grabY) + 'px)';
+  showTarget(findTarget(x, y));
+}
+
+function finish(drop) {
+  if (!drag) return;
+  cancelAnimationFrame(raf);
+  if (drop) draw();
+  raf = 0;
+  const d = drag;
+  if (!d.ghost) { drag = null; return; }
+  const t = drop ? d.target : null;
+  showTarget(null);
+  drag = null;
+  const box = d.ghost.getBoundingClientRect();
+  d.ghost.remove();
+  d.card.classList.remove('lifted');
+  const name = d.card.dataset.name;
+  glide(function () {
+    if (t && t.act !== 'merge') t.card[t.act](d.card);
+  }, name, box);
+  if (t && t.act === 'merge') openAsk(name, t.card.dataset.name);
+  else status.textContent = t ? name + ' moved' : 'Nothing changed';
+}
+
+grid.addEventListener('pointerdown', function (e) {
+  const card = e.target.closest('[data-name]');
+  if (!card || drag || e.button !== 0 || e.target.closest('.more')) return;
+  card.setPointerCapture(e.pointerId);
+  const b = card.getBoundingClientRect();
+  drag = {
+    card: card, pointer: e.pointerId, ghost: null, target: null,
+    startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
+    grabX: e.clientX - b.left, grabY: e.clientY - b.top
+  };
+});
+grid.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (!raf) raf = requestAnimationFrame(draw);
+});
+grid.addEventListener('pointerup', function (e) {
+  if (!drag || e.pointerId !== drag.pointer) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  finish(true);
+});
+grid.addEventListener('pointercancel', function (e) {
+  if (drag && e.pointerId === drag.pointer) finish(false);
+});
+grid.addEventListener('contextmenu', function (e) { if (drag) e.preventDefault(); });
+
+grid.addEventListener('click', function (e) {
+  const more = e.target.closest('.more');
+  if (more && !drag) openAsk(more.closest('.card').dataset.name);
+});
+grid.addEventListener('keydown', function (e) {
+  if (drag || !e.key.startsWith('Arrow') || !e.target.closest('.more')) return;
+  e.preventDefault();
+  const card = e.target.closest('.card'), all = cards(), i = all.indexOf(card);
+  const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+  const other = all[back ? i - 1 : i + 1];
+  if (!other) return;
+  glide(function () { other[back ? 'before' : 'after'](card); });
+  e.target.focus({ preventScroll: true });
+  status.textContent = card.dataset.name + ' is now ' + (back ? i : i + 2) + ' of ' + all.length;
+});
+
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  if (drag) { e.preventDefault(); finish(false); }
+  else if (asking) { e.preventDefault(); cancelAsk(); }
+});
+into.addEventListener('change', function () { asking.to = into.value; describe(); });
+yes.addEventListener('click', merge);
+document.getElementById('no').addEventListener('click', cancelAsk);
+document.getElementById('reset').addEventListener('click', function () {
+  finish(false);
+  reset();
+  status.textContent = 'Folders are back';
+});
+reset();
+</script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 ---
 name: privacy-analytics
 description: Decide whether and how to count visits on a marketing site with as little data as possible, then set it up. Compares no analytics, host or server logs, a self-hosted counter and hosted "cookieless" services, stops for the owner's choice, adds a few events for the page's one job, and passes the new data flow to the privacy steps. Use when the user says "add analytics", "count visitors", "privacy-friendly analytics", "without Google Analytics", "set up Plausible / Umami / GoatCounter", "track button clicks". Not for consent or banner work, including Google Analytics or Tag Manager (gdpr-audit), nor for SEO work on a page (rank-and-cite) or search-ranking reports.
+metadata:
+  author: Pranav Raut
 ---
 
 # Privacy analytics
@@ -19,6 +21,14 @@ Works alone or as the counting step of `marketing-website`.
   It depends on the country and on what the tool does. See steps 4 and 6.
 - Never invent facts: prices, retention periods, where data goes. Leave a gap
   marked `[NEEDS: what is missing]`.
+
+## On a Cloudflare site
+
+`rank-and-cite` prepares Cloudflare Web Analytics there by default (its `references/measure.md`). If that
+counter is there or on its way, do not compare options again or add a second one. Do step 2, the consent
+question in step 4, "Follow the consent choice" and the last STOP in step 5, then steps 6 and 7. A snippet the owner
+pasted counts as the choice of tool. If Cloudflare turned the counter on by itself, ask whether to keep it. Run
+the full comparison only if the owner wants events, another tool, or no counter.
 
 ## Workflow
 
@@ -125,7 +135,8 @@ marketing-website".
 
 ## When called by marketing-website
 
-Run at its privacy step, before `gdpr-audit`, and only if the owner wants to count visits. Hand back
+Run at its privacy step, before `gdpr-audit`: on a Cloudflare site the short path above by default, unless the
+owner said no counter; elsewhere only if the owner wants to count visits. Hand back
 the choice, the consent choice, whether test visits were approved, the events, the data flow entry
 and the open questions. It runs `gdpr-audit` next, so do not run it twice. It runs `legal-pages-de`
 only in some cases, so also hand back an open item: "Add this service to the privacy notice", with

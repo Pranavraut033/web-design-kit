@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent / "entries"
 KEYS = ["id", "name", "also_called", "tier", "sources", "component",
         "behaviour", "motion", "driver", "platform", "status"]
 ALLOWED = {
-    "tier": {"official", "standard", "award"},
+    "tier": {"official", "standard", "award", "product"},
     "driver": {"self-playing", "state-transition", "gesture-tracked", "scrubbed"},
     "status": {"draft", "verified"},
 }
@@ -60,6 +60,16 @@ def check(entry_id):
     if src and src != "unverified" and not all(
             s.strip().startswith("https://") for s in src.split(",")):
         errs.append("sources must be https URLs or 'unverified'")
+    started = [k for k in ("originated", "popularised") if k in meta]
+    for k in started:
+        if not re.fullmatch(r"[^=,]+=https://\S+", meta[k]):
+            errs.append(f"{k} must be one 'Name=https://proof-page'")
+    if len(started) > 1:
+        errs.append("use originated or popularised, not both")
+    if meta.get("tier") == "product" and not started:
+        errs.append("tier 'product' needs originated or popularised")
+    if "seen_in" in meta:
+        errs.append("seen_in is no longer used: being seen somewhere is not where it started")
     body = m.group(2)
     for h in HEADINGS:
         if not re.search(rf"^{re.escape(h)}\s*$", body, re.M):

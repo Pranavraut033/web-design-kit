@@ -1,0 +1,137 @@
+<!-- ponytail: opening a row only marks it and says so, there is no detail page. Left out: the invisible resize and rotate zones around a selected box in design tools -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expanded hit area</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root {
+  --icon-px: 18px;   /* what you see */
+  --hit-px: 44px;    /* what you can press */
+  --row-px: 56px;    /* taller than the hit area, so two areas never overlap */
+  --hover-ms: 120ms;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.list {
+  width: 100%; margin: 0; padding: 0; list-style: none;
+  border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
+.list li { position: relative; height: var(--row-px); }
+.list li + li { border-top: 1px solid var(--line); }
+.open {
+  position: absolute; inset: 0; width: 100%; padding: 0 12px 0 calc(var(--hit-px) + 8px);
+  border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; text-align: left;
+  cursor: pointer; transition: background-color var(--hover-ms) cubic-bezier(0.2, 0, 0, 1);
+}
+.open:hover, .open[aria-current="true"] { background: var(--track); }
+.tick {
+  position: absolute; z-index: 1; left: 4px; top: calc((100% - var(--hit-px)) / 2);
+  width: var(--hit-px); height: var(--hit-px); padding: 0;
+  display: grid; place-items: center; border: 0; background: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.icon {
+  width: var(--icon-px); height: var(--icon-px); display: grid; place-items: center;
+  border: 2px solid var(--muted); border-radius: 50%; color: transparent;
+  transition: border-color var(--hover-ms) cubic-bezier(0.2, 0, 0, 1), box-shadow var(--hover-ms) cubic-bezier(0.2, 0, 0, 1);
+}
+.icon svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; }
+/* The icon lights up from the edge of the hidden area, exactly where a press starts to count. */
+.tick:hover .icon { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tick[aria-pressed="true"] .icon { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.show .tick::after {
+  content: ""; position: absolute; inset: 0; border: 1px dashed var(--accent); pointer-events: none;
+}
+.open:focus-visible, .tick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.status { min-height: 3em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+.switch { min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .open, .icon { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <ul class="list" id="list" aria-label="To do">
+      <li>
+        <button class="tick" type="button" aria-pressed="false" aria-label="Done: Book the train"><span class="icon"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 5.5 4 8l4.5-6"/></svg></span></button>
+        <button class="open" type="button">Book the train</button>
+      </li>
+      <li>
+        <button class="tick" type="button" aria-pressed="false" aria-label="Done: Pack a raincoat"><span class="icon"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 5.5 4 8l4.5-6"/></svg></span></button>
+        <button class="open" type="button">Pack a raincoat</button>
+      </li>
+      <li>
+        <button class="tick" type="button" aria-pressed="false" aria-label="Done: Water the plants"><span class="icon"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 5.5 4 8l4.5-6"/></svg></span></button>
+        <button class="open" type="button">Water the plants</button>
+      </li>
+    </ul>
+    <label class="switch"><input type="checkbox" id="show"> Show the hidden area</label>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Press just outside a circle: it still ticks. Press the text to open the row.</p>
+</main>
+<script>
+const list = document.getElementById('list');
+const status = document.getElementById('status');
+
+function nearMiss(e, icon) {
+  if (e.detail === 0) return false;  // pressed with the keyboard
+  const r = icon.getBoundingClientRect();
+  return Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) > r.width / 2;
+}
+
+list.addEventListener('click', function (e) {
+  const button = e.target.closest('button');
+  if (!button) return;
+  const name = button.parentElement.querySelector('.open').textContent;
+  if (button.classList.contains('tick')) {
+    const done = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', done);
+    status.textContent = (nearMiss(e, button.querySelector('.icon')) ? 'Outside the circle, still counts. ' : '') +
+      name + (done ? ': done' : ': not done');
+  } else {
+    list.querySelectorAll('.open').forEach(function (b) { b.setAttribute('aria-current', b === button); });
+    status.textContent = 'Opened: ' + name;
+  }
+});
+
+document.getElementById('show').addEventListener('change', function (e) {
+  list.classList.toggle('show', e.target.checked);
+});
+</script>
+</body>
+</html>

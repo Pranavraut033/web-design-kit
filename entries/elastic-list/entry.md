@@ -4,6 +4,7 @@ name: Elastic list
 also_called: springy list spacing
 tier: standard
 sources: unverified
+popularised: Apple=https://www.objc.io/issues/5-ios7/collection-views-and-uidynamics/
 component: list
 behaviour: scroll
 motion: spring

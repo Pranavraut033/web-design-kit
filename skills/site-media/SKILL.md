@@ -1,6 +1,8 @@
 ---
 name: site-media
 description: Plan, source, make and prepare the pictures, video and sound of a marketing page - product screenshots, device frames, hero image or looping video, scroll image sequences, cut-outs, 3D model files, illustrations, icons, social share image, favicons, UI sounds - with a licence line for each. Use for "make the hero video", "we need an OG image", "our link preview has no picture", "add favicons", "compress these images", "cut out this product", "find a free photo", "add a click sound". Not for motion built in code (ui-interactions), brand colours and type (brand-first-design), meta tags (rank-and-cite), load-speed audits (page-speed), or a whole page (marketing-website).
+metadata:
+  author: Pranav Raut
 ---
 
 # Site media
@@ -41,10 +43,10 @@ licence.
 1. **Free libraries.** Check the licence on the file's own page, not only the site's summary.
    See `references/sources-and-licences.md`.
 2. **Generation**, only for what is still missing.
-   - With the `backlot` gateway skill, if installed: call it and name the job (find or make an image,
-     a clip, a cut-out, an upscale, a 3D model, a sound). Follow the skill it routes to. Its gates
-     stay: search its library first, show prompts before generating, every paid call shows the cost
-     and waits for a yes, and the owner picks the take. Where its rules are stricter, they win.
+   - With a media-generation skill, if one is installed: call it and name the job (find or make an
+     image, a clip, a cut-out, an upscale, a 3D model, a sound). Always: search its library first,
+     show prompts before generating, show the cost of every paid call and wait for a yes, and let
+     the owner pick the take. Where its own rules are stricter, they win.
    - Without it, or if it reports it is unavailable: use libraries, code-drawn SVG or CSS art, the
      owner's own recording, and ffmpeg. Any other generator is a STOP, with its licence terms read
      and recorded first.

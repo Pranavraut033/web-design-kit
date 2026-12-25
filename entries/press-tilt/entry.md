@@ -14,7 +14,7 @@ status: draft
 
 ## What it does
 
-A card tips toward the point being pressed, as if pushed into the screen there. Sliding the finger moves the tilt with it. Letting go springs it flat.
+A card tips toward the point being pressed, as if pushed into the screen there. Sliding the finger moves the tilt with it. Letting go or sliding off the card springs it flat; sliding back on while still pressed tilts it again.
 
 ## When to use
 

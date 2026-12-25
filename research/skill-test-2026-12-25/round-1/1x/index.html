@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidewise: know when the path goes under</title>
+<meta name="description" content="A phone app for tidal coasts. See when a beach or causeway is safe to cross, and get an alert before the water cuts off your way back. iPhone and Android.">
+<meta name="theme-color" content="#F2DA94">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>document.documentElement.className = 'js';</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;0,800;1,500;1,800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<main id="main">
+<section class="hero" id="top">
+  <picture class="still"><source media="(max-width: 760px)" srcset="chart-tall.png"><img src="chart-wide.png" width="1575" height="900" alt="" fetchpriority="high"></picture>
+  <canvas class="chart" id="hero-chart" role="img" aria-label="Chart of an invented causeway between the mainland and an island. The sea covers or uncovers the path as you change the time below."></canvas>
+
+  <header class="nav">
+    <a class="logo" href="#top" aria-label="Tidewise, top of page"><i>Tide</i>wise</a>
+    <nav aria-label="Page"><a class="link" href="#price">Price</a><a class="btn btn-line" href="#get">Get the app</a></nav>
+  </header>
+
+  <div class="hero-copy">
+    <h1>Know when the path goes <i>under.</i></h1>
+    <p>A phone app for people who swim, forage or walk on tidal coasts. See when your beach or causeway is safe to cross, and get an alert before the water cuts off your way back.</p>
+    <div class="stores"><a class="btn" href="#get">Get it for iPhone</a><a class="btn" href="#get">Get it for Android</a></div>
+  </div>
+
+  <div class="status" id="hero-status" data-state="safe">
+    <strong data-f="verdict">Safe to cross</strong>
+    <span data-f="until">Path goes under at 13:04</span>
+    <span class="turn"><span data-f="turnl">Tide turns in</span> <b data-f="turn">1 h 30 min</b></span>
+  </div>
+
+  <div class="strip">
+    <div class="strip-in">
+      <label for="hero-time">Drag the time and watch the path</label>
+      <small>Invented place, sample tide</small>
+      <div class="dial" style="--p:.3205">
+        <svg viewBox="0 0 1300 100" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="dry" x="326.1" width="481.1" y="0" height="100"/>
+          <path class="sea" d="M0 6.6L20 8L40 9.8L60 12L80 14.6L100 17.5L120 20.8L140 24.3L160 28.1L180 32L200 36.2L220 40.4L240 44.8L260 49.2L280 53.5L300 57.8L320 62.1L340 66.2L360 70.1L380 73.7L400 77.1L420 80.3L440 83.1L460 85.5L480 87.6L500 89.2L520 90.5L540 91.3L560 91.6L580 91.6L600 91.1L620 90.1L640 88.7L660 86.9L680 84.7L700 82.2L720 79.3L740 76L760 72.5L780 68.8L800 64.8L820 60.7L840 56.4L860 52.1L880 47.7L900 43.3L920 39L940 34.8L960 30.7L980 26.8L1000 23.1L1020 19.7L1040 16.5L1060 13.7L1080 11.3L1100 9.2L1120 7.5L1140 6.2L1160 5.4L1180 5L1200 5.1L1220 5.6L1240 6.5L1260 7.9L1280 9.7L1300 11.8L1300 100L0 100Z"/><path class="curve" d="M0 6.6L20 8L40 9.8L60 12L80 14.6L100 17.5L120 20.8L140 24.3L160 28.1L180 32L200 36.2L220 40.4L240 44.8L260 49.2L280 53.5L300 57.8L320 62.1L340 66.2L360 70.1L380 73.7L400 77.1L420 80.3L440 83.1L460 85.5L480 87.6L500 89.2L520 90.5L540 91.3L560 91.6L580 91.6L600 91.1L620 90.1L640 88.7L660 86.9L680 84.7L700 82.2L720 79.3L740 76L760 72.5L780 68.8L800 64.8L820 60.7L840 56.4L860 52.1L880 47.7L900 43.3L920 39L940 34.8L960 30.7L980 26.8L1000 23.1L1020 19.7L1040 16.5L1060 13.7L1080 11.3L1100 9.2L1120 7.5L1140 6.2L1160 5.4L1180 5L1200 5.1L1220 5.6L1240 6.5L1260 7.9L1280 9.7L1300 11.8"/>
+          <line class="sill" x1="0" x2="1300" y1="63.3" y2="63.3"/>
+        </svg>
+        <output class="now" for="hero-time" data-f="clock">09:10</output>
+        <input type="range" id="hero-time" min="300" max="1080" step="5" value="550" aria-valuetext="09:10. Safe to cross. Path goes under at 13:04.">
+      </div>
+      <div class="hours" aria-hidden="true"><span style="left:7.7%">06:00</span><span style="left:23.1%">08:00</span><span style="left:38.5%">10:00</span><span style="left:53.8%">12:00</span><span style="left:69.2%">14:00</span><span style="left:84.6%">16:00</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="story" id="story" aria-labelledby="story-h">
+  <div class="stage">
+    <div class="story-copy">
+      <h2 id="story-h">The sea comes in <i>behind</i> you.</h2>
+      <ol class="steps">
+        <li class="on"><b>10:10</b><p>You walk out over dry sand. Tidewise says the causeway is safe to cross and counts down to the turn of the tide.</p></li>
+        <li><b>12:34</b><p>On the island nothing looks different. But the lowest stretch of the path is behind you, and it floods first. The alert comes now, while you can still use it.</p></li>
+        <li><b>13:04</b><p>The path went under at 13:04. You are already across, with dry boots.</p></li>
+      </ol>
+    </div>
+
+    <svg class="profile" id="profile" viewBox="0 0 1440 460" preserveAspectRatio="xMidYMax slice" role="img" aria-label="The same causeway seen from the side. The path dips in the middle, and the rising water fills the dip first.">
+      <defs>
+        <clipPath id="ground"><path d="M-600 -58.4L-590 -58.4L-580 -58.3L-570 -58.1L-560 -57.9L-550 -57.7L-540 -57.4L-530 -57L-520 -56.6L-510 -56.1L-500 -55.6L-490 -55.1L-480 -54.4L-470 -53.8L-460 -53.1L-450 -52.4L-440 -51.6L-430 -50.7L-420 -49.9L-410 -49L-400 -48L-390 -47L-380 -46L-370 -45L-360 -43.9L-350 -42.7L-340 -41.6L-330 -40.4L-320 -39.2L-310 -37.9L-300 -36.7L-290 -35.4L-280 -34.1L-270 -32.7L-260 -31.3L-250 -29.9L-240 -28.5L-230 -27.1L-220 -25.7L-210 -24.2L-200 -22.7L-190 -21.2L-180 -19.7L-170 -18.2L-160 -16.6L-150 -15.1L-140 -13.5L-130 -11.9L-120 -10.4L-110 -8.8L-100 -7.2L-90 -5.6L-80 -4L-70 -2.4L-60 -0.8L-50 1L-40 3.3L-30 5.9L-20 9L-10 12.5L0 16.3L10 20.6L20 25.2L30 30.2L40 35.5L50 41.2L60 47.2L70 54.3L80 62.8L90 72.4L100 82.7L110 93.2L120 103.5L130 113.1L140 121.7L150 128.8L160 134.9L170 140.6L180 146.1L190 151.4L200 156.4L210 161.3L220 166L230 170.6L240 175L250 179.4L260 183.8L270 188.1L280 192.4L290 196.8L300 201.2L310 205.8L320 210.4L330 215.2L340 220.2L350 225.4L360 230.7L370 236.2L380 241.6L390 247.1L400 252.4L410 257.7L420 262.7L430 267.5L440 272.1L450 276.2L460 280L470 283.3L480 286.3L490 288.8L500 290.9L510 292.7L520 294.1L530 295.2L540 296L550 296.6L560 296.8L570 296.8L580 296.5L590 295.8L600 294.9L610 293.7L620 292.1L630 290.2L640 287.9L650 285.3L660 282.4L670 279.2L680 275.9L690 272.4L700 268.7L710 264.9L720 260.8L730 256.5L740 252L750 247.2L760 242L770 236.6L780 230.9L790 224.8L800 218.1L810 210.8L820 202.9L830 194.5L840 185.8L850 176.8L860 167.8L870 158.7L880 149.8L890 141.1L900 132.8L910 124.8L920 116.6L930 108.2L940 99.8L950 91.5L960 83.4L970 75.7L980 68.6L990 62.1L1000 56.6L1010 52L1020 48.1L1030 44.5L1040 41.2L1050 38.2L1060 35.4L1070 32.8L1080 30.5L1090 28.4L1100 26.5L1110 24.9L1120 23.4L1130 22.2L1140 21.1L1150 20.2L1160 19.4L1170 18.8L1180 18.4L1190 18.2L1200 18.3L1210 18.6L1220 19.2L1230 20L1240 21L1250 22.1L1260 23.4L1270 24.7L1280 26.1L1290 27.6L1300 29.1L1310 30.5L1320 31.9L1330 33.2L1340 34.4L1350 35.4L1360 36.3L1370 37L1380 37.5L1390 37.7L1400 37.6L1410 37.4L1420 37.1L1430 36.7L1440 36.4L1450 36L1460 35.6L1470 35.1L1480 34.6L1490 34.1L1500 33.5L1510 32.9L1520 32.3L1530 31.6L1540 31L1550 30.3L1560 29.6L1570 28.9L1580 28.1L1590 27.4L1600 26.6L1610 25.8L1620 25L1630 24.2L1640 23.4L1650 22.5L1660 21.7L1670 20.8L1680 20L1690 19.2L1700 18.3L1710 17.5L1720 16.6L1730 15.8L1740 14.9L1750 14.1L1760 13.3L1770 12.5L1780 11.7L1790 10.9L1800 10.1L1810 9.3L1820 8.6L1830 7.9L1840 7.1L1850 6.5L1860 5.8L1870 5.1L1880 4.5L1890 3.9L1900 3.4L1910 2.8L1920 2.3L1930 1.9L1940 1.4L1950 1L1960 0.7L1970 0.3L1980 0L1990 -0.2L2000 -0.4L2010 -0.6L2020 -0.7L2030 -0.8L2040 -0.8L2040 900L-600 900Z"/></clipPath>
+        <pattern id="sand" width="220" height="160" patternUnits="userSpaceOnUse"><circle cx="136" cy="117" r="1.3"/><circle cx="205" cy="117" r="1.3"/><circle cx="9" cy="75" r="0.9"/><circle cx="142" cy="142" r="0.9"/><circle cx="83" cy="137" r="1.1"/><circle cx="119" cy="91" r="0.9"/><circle cx="159" cy="66" r="0.9"/><circle cx="199" cy="121" r="0.9"/><circle cx="166" cy="14" r="1.3"/><circle cx="135" cy="23" r="0.9"/><circle cx="211" cy="4" r="0.9"/><circle cx="208" cy="29" r="0.9"/><circle cx="65" cy="151" r="1.3"/><circle cx="190" cy="99" r="0.9"/><circle cx="204" cy="109" r="1.1"/><circle cx="67" cy="59" r="0.9"/><circle cx="203" cy="44" r="1.1"/><circle cx="67" cy="96" r="0.9"/><circle cx="131" cy="112" r="0.9"/><circle cx="69" cy="129" r="1.1"/><circle cx="152" cy="31" r="1.1"/><circle cx="154" cy="12" r="0.9"/><circle cx="206" cy="58" r="1.1"/><circle cx="7" cy="124" r="1.1"/><circle cx="84" cy="133" r="1.1"/><circle cx="13" cy="31" r="0.9"/><circle cx="28" cy="41" r="1.1"/><circle cx="77" cy="58" r="1.3"/><circle cx="57" cy="74" r="1.3"/><circle cx="163" cy="126" r="1.1"/><circle cx="11" cy="149" r="0.9"/><circle cx="48" cy="82" r="1.1"/><circle cx="199" cy="55" r="1.3"/><circle cx="120" cy="51" r="1.1"/><circle cx="69" cy="126" r="1.3"/><circle cx="35" cy="109" r="1.1"/><circle cx="38" cy="10" r="1.3"/><circle cx="117" cy="66" r="0.9"/><circle cx="161" cy="56" r="1.1"/><circle cx="101" cy="68" r="0.9"/><circle cx="213" cy="101" r="1.1"/><circle cx="75" cy="35" r="1.3"/><circle cx="124" cy="23" r="1.1"/><circle cx="26" cy="70" r="0.9"/><circle cx="16" cy="68" r="0.9"/><circle cx="100" cy="157" r="0.9"/><circle cx="212" cy="73" r="1.1"/><circle cx="150" cy="52" r="1.1"/><circle cx="65" cy="65" r="0.9"/><circle cx="27" cy="130" r="1.3"/><circle cx="208" cy="100" r="1.1"/><circle cx="189" cy="31" r="1.1"/><circle cx="61" cy="123" r="1.3"/><circle cx="80" cy="124" r="1.1"/><circle cx="152" cy="105" r="1.1"/><circle cx="81" cy="111" r="1.1"/><circle cx="182" cy="44" r="1.3"/><circle cx="156" cy="150" r="1.1"/><circle cx="142" cy="92" r="0.9"/><circle cx="105" cy="122" r="1.1"/><circle cx="147" cy="74" r="1.3"/><circle cx="142" cy="126" r="1.1"/><circle cx="62" cy="56" r="1.1"/><circle cx="78" cy="133" r="1.3"/><circle cx="99" cy="59" r="1.1"/><circle cx="114" cy="85" r="0.9"/><circle cx="46" cy="59" r="1.1"/><circle cx="64" cy="15" r="1.3"/><circle cx="159" cy="29" r="1.3"/><circle cx="114" cy="147" r="1.1"/><circle cx="136" cy="122" r="1.3"/><circle cx="61" cy="156" r="0.9"/><circle cx="37" cy="71" r="1.3"/><circle cx="42" cy="120" r="0.9"/><circle cx="138" cy="9" r="1.1"/><circle cx="213" cy="29" r="0.9"/><circle cx="27" cy="152" r="1.1"/><circle cx="44" cy="8" r="1.1"/><circle cx="78" cy="105" r="0.9"/><circle cx="129" cy="40" r="1.1"/><circle cx="3" cy="65" r="1.1"/><circle cx="186" cy="136" r="1.3"/><circle cx="181" cy="61" r="0.9"/><circle cx="121" cy="49" r="1.1"/><circle cx="120" cy="55" r="1.3"/><circle cx="66" cy="57" r="0.9"/><circle cx="93" cy="128" r="1.3"/><circle cx="118" cy="75" r="0.9"/><circle cx="131" cy="90" r="0.9"/><circle cx="210" cy="97" r="1.1"/><circle cx="179" cy="105" r="1.1"/><circle cx="26" cy="90" r="1.3"/><circle cx="118" cy="53" r="1.3"/><circle cx="83" cy="69" r="0.9"/><circle cx="109" cy="77" r="1.3"/><circle cx="84" cy="151" r="0.9"/><circle cx="131" cy="43" r="1.1"/><circle cx="109" cy="67" r="1.1"/><circle cx="205" cy="50" r="1.1"/><circle cx="34" cy="7" r="1.3"/><circle cx="136" cy="71" r="1.1"/><circle cx="12" cy="24" r="1.1"/><circle cx="6" cy="85" r="1.1"/><circle cx="55" cy="76" r="0.9"/><circle cx="56" cy="44" r="0.9"/><circle cx="157" cy="47" r="1.1"/><circle cx="133" cy="76" r="1.3"/><circle cx="188" cy="139" r="0.9"/><circle cx="6" cy="22" r="1.1"/><circle cx="117" cy="55" r="1.1"/><circle cx="159" cy="7" r="1.1"/><circle cx="80" cy="118" r="1.3"/><circle cx="31" cy="3" r="1.3"/><circle cx="101" cy="144" r="1.3"/><circle cx="120" cy="5" r="1.1"/><circle cx="130" cy="109" r="1.3"/><circle cx="142" cy="135" r="1.1"/><circle cx="105" cy="108" r="1.3"/><circle cx="45" cy="49" r="0.9"/><circle cx="68" cy="3" r="1.1"/></pattern>
+      </defs>
+      <g id="water" transform="translate(0 306)"><rect class="p-sea" x="-600" width="2640" height="600"/><rect class="p-sea2" x="-600" y="58" width="2640" height="600"/><rect class="p-sea3" x="-600" y="130" width="2640" height="600"/><line class="p-line" x1="-600" x2="2040"/></g>
+      <g clip-path="url(#ground)"><rect class="p-land" x="-600" y="-300" width="2640" height="900"/><rect class="p-dry" x="-600" y="129" width="2640" height="500"/><rect fill="url(#sand)" class="p-sand" x="-600" y="129" width="2640" height="500"/><path class="p-bed" d="M-600 -58.4L-590 -58.4L-580 -58.3L-570 -58.1L-560 -57.9L-550 -57.7L-540 -57.4L-530 -57L-520 -56.6L-510 -56.1L-500 -55.6L-490 -55.1L-480 -54.4L-470 -53.8L-460 -53.1L-450 -52.4L-440 -51.6L-430 -50.7L-420 -49.9L-410 -49L-400 -48L-390 -47L-380 -46L-370 -45L-360 -43.9L-350 -42.7L-340 -41.6L-330 -40.4L-320 -39.2L-310 -37.9L-300 -36.7L-290 -35.4L-280 -34.1L-270 -32.7L-260 -31.3L-250 -29.9L-240 -28.5L-230 -27.1L-220 -25.7L-210 -24.2L-200 -22.7L-190 -21.2L-180 -19.7L-170 -18.2L-160 -16.6L-150 -15.1L-140 -13.5L-130 -11.9L-120 -10.4L-110 -8.8L-100 -7.2L-90 -5.6L-80 -4L-70 -2.4L-60 -0.8L-50 1L-40 3.3L-30 5.9L-20 9L-10 12.5L0 16.3L10 20.6L20 25.2L30 30.2L40 35.5L50 41.2L60 47.2L70 54.3L80 62.8L90 72.4L100 82.7L110 93.2L120 103.5L130 113.1L140 121.7L150 128.8L160 134.9L170 140.6L180 146.1L190 151.4L200 156.4L210 161.3L220 166L230 170.6L240 175L250 179.4L260 183.8L270 188.1L280 192.4L290 196.8L300 201.2L310 205.8L320 210.4L330 215.2L340 220.2L350 225.4L360 230.7L370 236.2L380 241.6L390 247.1L400 252.4L410 257.7L420 262.7L430 267.5L440 272.1L450 276.2L460 280L470 283.3L480 286.3L490 288.8L500 290.9L510 292.7L520 294.1L530 295.2L540 296L550 296.6L560 296.8L570 296.8L580 296.5L590 295.8L600 294.9L610 293.7L620 292.1L630 290.2L640 287.9L650 285.3L660 282.4L670 279.2L680 275.9L690 272.4L700 268.7L710 264.9L720 260.8L730 256.5L740 252L750 247.2L760 242L770 236.6L780 230.9L790 224.8L800 218.1L810 210.8L820 202.9L830 194.5L840 185.8L850 176.8L860 167.8L870 158.7L880 149.8L890 141.1L900 132.8L910 124.8L920 116.6L930 108.2L940 99.8L950 91.5L960 83.4L970 75.7L980 68.6L990 62.1L1000 56.6L1010 52L1020 48.1L1030 44.5L1040 41.2L1050 38.2L1060 35.4L1070 32.8L1080 30.5L1090 28.4L1100 26.5L1110 24.9L1120 23.4L1130 22.2L1140 21.1L1150 20.2L1160 19.4L1170 18.8L1180 18.4L1190 18.2L1200 18.3L1210 18.6L1220 19.2L1230 20L1240 21L1250 22.1L1260 23.4L1270 24.7L1280 26.1L1290 27.6L1300 29.1L1310 30.5L1320 31.9L1330 33.2L1340 34.4L1350 35.4L1360 36.3L1370 37L1380 37.5L1390 37.7L1400 37.6L1410 37.4L1420 37.1L1430 36.7L1440 36.4L1450 36L1460 35.6L1470 35.1L1480 34.6L1490 34.1L1500 33.5L1510 32.9L1520 32.3L1530 31.6L1540 31L1550 30.3L1560 29.6L1570 28.9L1580 28.1L1590 27.4L1600 26.6L1610 25.8L1620 25L1630 24.2L1640 23.4L1650 22.5L1660 21.7L1670 20.8L1680 20L1690 19.2L1700 18.3L1710 17.5L1720 16.6L1730 15.8L1740 14.9L1750 14.1L1760 13.3L1770 12.5L1780 11.7L1790 10.9L1800 10.1L1810 9.3L1820 8.6L1830 7.9L1840 7.1L1850 6.5L1860 5.8L1870 5.1L1880 4.5L1890 3.9L1900 3.4L1910 2.8L1920 2.3L1930 1.9L1940 1.4L1950 1L1960 0.7L1970 0.3L1980 0L1990 -0.2L2000 -0.4L2010 -0.6L2020 -0.7L2030 -0.8L2040 -0.8" transform="translate(14 74)"/><path class="p-bed" d="M-600 -58.4L-590 -58.4L-580 -58.3L-570 -58.1L-560 -57.9L-550 -57.7L-540 -57.4L-530 -57L-520 -56.6L-510 -56.1L-500 -55.6L-490 -55.1L-480 -54.4L-470 -53.8L-460 -53.1L-450 -52.4L-440 -51.6L-430 -50.7L-420 -49.9L-410 -49L-400 -48L-390 -47L-380 -46L-370 -45L-360 -43.9L-350 -42.7L-340 -41.6L-330 -40.4L-320 -39.2L-310 -37.9L-300 -36.7L-290 -35.4L-280 -34.1L-270 -32.7L-260 -31.3L-250 -29.9L-240 -28.5L-230 -27.1L-220 -25.7L-210 -24.2L-200 -22.7L-190 -21.2L-180 -19.7L-170 -18.2L-160 -16.6L-150 -15.1L-140 -13.5L-130 -11.9L-120 -10.4L-110 -8.8L-100 -7.2L-90 -5.6L-80 -4L-70 -2.4L-60 -0.8L-50 1L-40 3.3L-30 5.9L-20 9L-10 12.5L0 16.3L10 20.6L20 25.2L30 30.2L40 35.5L50 41.2L60 47.2L70 54.3L80 62.8L90 72.4L100 82.7L110 93.2L120 103.5L130 113.1L140 121.7L150 128.8L160 134.9L170 140.6L180 146.1L190 151.4L200 156.4L210 161.3L220 166L230 170.6L240 175L250 179.4L260 183.8L270 188.1L280 192.4L290 196.8L300 201.2L310 205.8L320 210.4L330 215.2L340 220.2L350 225.4L360 230.7L370 236.2L380 241.6L390 247.1L400 252.4L410 257.7L420 262.7L430 267.5L440 272.1L450 276.2L460 280L470 283.3L480 286.3L490 288.8L500 290.9L510 292.7L520 294.1L530 295.2L540 296L550 296.6L560 296.8L570 296.8L580 296.5L590 295.8L600 294.9L610 293.7L620 292.1L630 290.2L640 287.9L650 285.3L660 282.4L670 279.2L680 275.9L690 272.4L700 268.7L710 264.9L720 260.8L730 256.5L740 252L750 247.2L760 242L770 236.6L780 230.9L790 224.8L800 218.1L810 210.8L820 202.9L830 194.5L840 185.8L850 176.8L860 167.8L870 158.7L880 149.8L890 141.1L900 132.8L910 124.8L920 116.6L930 108.2L940 99.8L950 91.5L960 83.4L970 75.7L980 68.6L990 62.1L1000 56.6L1010 52L1020 48.1L1030 44.5L1040 41.2L1050 38.2L1060 35.4L1070 32.8L1080 30.5L1090 28.4L1100 26.5L1110 24.9L1120 23.4L1130 22.2L1140 21.1L1150 20.2L1160 19.4L1170 18.8L1180 18.4L1190 18.2L1200 18.3L1210 18.6L1220 19.2L1230 20L1240 21L1250 22.1L1260 23.4L1270 24.7L1280 26.1L1290 27.6L1300 29.1L1310 30.5L1320 31.9L1330 33.2L1340 34.4L1350 35.4L1360 36.3L1370 37L1380 37.5L1390 37.7L1400 37.6L1410 37.4L1420 37.1L1430 36.7L1440 36.4L1450 36L1460 35.6L1470 35.1L1480 34.6L1490 34.1L1500 33.5L1510 32.9L1520 32.3L1530 31.6L1540 31L1550 30.3L1560 29.6L1570 28.9L1580 28.1L1590 27.4L1600 26.6L1610 25.8L1620 25L1630 24.2L1640 23.4L1650 22.5L1660 21.7L1670 20.8L1680 20L1690 19.2L1700 18.3L1710 17.5L1720 16.6L1730 15.8L1740 14.9L1750 14.1L1760 13.3L1770 12.5L1780 11.7L1790 10.9L1800 10.1L1810 9.3L1820 8.6L1830 7.9L1840 7.1L1850 6.5L1860 5.8L1870 5.1L1880 4.5L1890 3.9L1900 3.4L1910 2.8L1920 2.3L1930 1.9L1940 1.4L1950 1L1960 0.7L1970 0.3L1980 0L1990 -0.2L2000 -0.4L2010 -0.6L2020 -0.7L2030 -0.8L2040 -0.8" transform="translate(-22 158)"/></g>
+      <path class="p-top" d="M-600 -58.4L-590 -58.4L-580 -58.3L-570 -58.1L-560 -57.9L-550 -57.7L-540 -57.4L-530 -57L-520 -56.6L-510 -56.1L-500 -55.6L-490 -55.1L-480 -54.4L-470 -53.8L-460 -53.1L-450 -52.4L-440 -51.6L-430 -50.7L-420 -49.9L-410 -49L-400 -48L-390 -47L-380 -46L-370 -45L-360 -43.9L-350 -42.7L-340 -41.6L-330 -40.4L-320 -39.2L-310 -37.9L-300 -36.7L-290 -35.4L-280 -34.1L-270 -32.7L-260 -31.3L-250 -29.9L-240 -28.5L-230 -27.1L-220 -25.7L-210 -24.2L-200 -22.7L-190 -21.2L-180 -19.7L-170 -18.2L-160 -16.6L-150 -15.1L-140 -13.5L-130 -11.9L-120 -10.4L-110 -8.8L-100 -7.2L-90 -5.6L-80 -4L-70 -2.4L-60 -0.8L-50 1L-40 3.3L-30 5.9L-20 9L-10 12.5L0 16.3L10 20.6L20 25.2L30 30.2L40 35.5L50 41.2L60 47.2L70 54.3L80 62.8L90 72.4L100 82.7L110 93.2L120 103.5L130 113.1L140 121.7L150 128.8L160 134.9L170 140.6L180 146.1L190 151.4L200 156.4L210 161.3L220 166L230 170.6L240 175L250 179.4L260 183.8L270 188.1L280 192.4L290 196.8L300 201.2L310 205.8L320 210.4L330 215.2L340 220.2L350 225.4L360 230.7L370 236.2L380 241.6L390 247.1L400 252.4L410 257.7L420 262.7L430 267.5L440 272.1L450 276.2L460 280L470 283.3L480 286.3L490 288.8L500 290.9L510 292.7L520 294.1L530 295.2L540 296L550 296.6L560 296.8L570 296.8L580 296.5L590 295.8L600 294.9L610 293.7L620 292.1L630 290.2L640 287.9L650 285.3L660 282.4L670 279.2L680 275.9L690 272.4L700 268.7L710 264.9L720 260.8L730 256.5L740 252L750 247.2L760 242L770 236.6L780 230.9L790 224.8L800 218.1L810 210.8L820 202.9L830 194.5L840 185.8L850 176.8L860 167.8L870 158.7L880 149.8L890 141.1L900 132.8L910 124.8L920 116.6L930 108.2L940 99.8L950 91.5L960 83.4L970 75.7L980 68.6L990 62.1L1000 56.6L1010 52L1020 48.1L1030 44.5L1040 41.2L1050 38.2L1060 35.4L1070 32.8L1080 30.5L1090 28.4L1100 26.5L1110 24.9L1120 23.4L1130 22.2L1140 21.1L1150 20.2L1160 19.4L1170 18.8L1180 18.4L1190 18.2L1200 18.3L1210 18.6L1220 19.2L1230 20L1240 21L1250 22.1L1260 23.4L1270 24.7L1280 26.1L1290 27.6L1300 29.1L1310 30.5L1320 31.9L1330 33.2L1340 34.4L1350 35.4L1360 36.3L1370 37L1380 37.5L1390 37.7L1400 37.6L1410 37.4L1420 37.1L1430 36.7L1440 36.4L1450 36L1460 35.6L1470 35.1L1480 34.6L1490 34.1L1500 33.5L1510 32.9L1520 32.3L1530 31.6L1540 31L1550 30.3L1560 29.6L1570 28.9L1580 28.1L1590 27.4L1600 26.6L1610 25.8L1620 25L1630 24.2L1640 23.4L1650 22.5L1660 21.7L1670 20.8L1680 20L1690 19.2L1700 18.3L1710 17.5L1720 16.6L1730 15.8L1740 14.9L1750 14.1L1760 13.3L1770 12.5L1780 11.7L1790 10.9L1800 10.1L1810 9.3L1820 8.6L1830 7.9L1840 7.1L1850 6.5L1860 5.8L1870 5.1L1880 4.5L1890 3.9L1900 3.4L1910 2.8L1920 2.3L1930 1.9L1940 1.4L1950 1L1960 0.7L1970 0.3L1980 0L1990 -0.2L2000 -0.4L2010 -0.6L2020 -0.7L2030 -0.8L2040 -0.8"/>
+      <line class="p-hw" x1="150" x2="905" y1="129" y2="129"/><text class="p-label" x="530" y="118" text-anchor="middle">High water</text>
+      <g class="p-dip"><circle cx="560" cy="297" r="9"/><text x="560" y="338" text-anchor="middle">Lowest stretch, <tspan class="u">2.2</tspan> m</text></g>
+      <g id="walker" transform="translate(330 246)"><g id="walker-in"><circle cx="1" cy="-55" r="6.4"/><path d="M-5-47Q0-50 6-47L8-26 13-1H7L1.500-21-5-1H-11L-5-26Z"/><path d="M-6-46Q-14-45-13-35L-12-28-5-28Z"/></g></g>
+    </svg>
+
+    <div class="phone" id="phone" data-state="safe" role="img" aria-label="Illustration of the Tidewise app. It shows whether the crossing is safe, when the path goes under, and a countdown to the turn of the tide.">
+      <div class="screen">
+        <div class="bar"><span data-f="clock">10:10</span><span class="sig"><i></i><i></i><i></i></span></div>
+        <p class="place">Gannet Holm causeway</p>
+        <div class="verdict"><strong data-f="verdict">Safe to cross</strong><span data-f="until">Path goes under at 13:04</span></div>
+        <canvas id="phone-chart"></canvas>
+        <p class="count"><span data-f="turnl">Tide turns in</span><b data-f="turn">0 h 30 min</b></p>
+        <svg class="mini" viewBox="0 0 1300 100" preserveAspectRatio="none"><rect class="dry" x="326.1" width="481.1" y="0" height="100"/><path class="sea" d="M0 6.6L20 8L40 9.8L60 12L80 14.6L100 17.5L120 20.8L140 24.3L160 28.1L180 32L200 36.2L220 40.4L240 44.8L260 49.2L280 53.5L300 57.8L320 62.1L340 66.2L360 70.1L380 73.7L400 77.1L420 80.3L440 83.1L460 85.5L480 87.6L500 89.2L520 90.5L540 91.3L560 91.6L580 91.6L600 91.1L620 90.1L640 88.7L660 86.9L680 84.7L700 82.2L720 79.3L740 76L760 72.5L780 68.8L800 64.8L820 60.7L840 56.4L860 52.1L880 47.7L900 43.3L920 39L940 34.8L960 30.7L980 26.8L1000 23.1L1020 19.7L1040 16.5L1060 13.7L1080 11.3L1100 9.2L1120 7.5L1140 6.2L1160 5.4L1180 5L1200 5.1L1220 5.6L1240 6.5L1260 7.9L1280 9.7L1300 11.8L1300 100L0 100Z"/><path class="curve" d="M0 6.6L20 8L40 9.8L60 12L80 14.6L100 17.5L120 20.8L140 24.3L160 28.1L180 32L200 36.2L220 40.4L240 44.8L260 49.2L280 53.5L300 57.8L320 62.1L340 66.2L360 70.1L380 73.7L400 77.1L420 80.3L440 83.1L460 85.5L480 87.6L500 89.2L520 90.5L540 91.3L560 91.6L580 91.6L600 91.1L620 90.1L640 88.7L660 86.9L680 84.7L700 82.2L720 79.3L740 76L760 72.5L780 68.8L800 64.8L820 60.7L840 56.4L860 52.1L880 47.7L900 43.3L920 39L940 34.8L960 30.7L980 26.8L1000 23.1L1020 19.7L1040 16.5L1060 13.7L1080 11.3L1100 9.2L1120 7.5L1140 6.2L1160 5.4L1180 5L1200 5.1L1220 5.6L1240 6.5L1260 7.9L1280 9.7L1300 11.8"/></svg>
+        <i class="mini-now"></i>
+      </div>
+      <small class="cap" aria-hidden="true">Illustration, sample tide</small>
+    </div>
+  </div>
+</section>
+
+<section class="week" id="week" aria-labelledby="week-h">
+  <div class="wrap week-top">
+    <h2 id="week-h">Fine at eleven on Saturday. <i>Under water</i> by Wednesday.</h2>
+    <p>Tides run roughly 50 minutes later each day, so the hour that worked last time may not work this time. Pick when you want to set off.</p>
+  </div>
+  <div class="wrap">
+    <div class="sheet" id="sheet" style="--p:.375">
+      <div class="sheet-dial"><span></span><div class="lane"><output class="now" for="week-time" id="week-now">11:00</output><input type="range" id="week-time" min="300" max="1260" step="15" value="660" aria-label="Time you set off" aria-valuetext="11:00. Dry on 4 of 7 days."></div><span></span></div>
+      <ul>
+        <li data-w="496-784 1241-1529" class="ok"><span class="day"><abbr title="Saturday">Sat</abbr></span><div class="lane"><span class="dry" style="left:20.4%;width:30.1%"><b>08:16–13:04</b></span><span class="dry slim" style="left:98%;width:2%"></span></div><span class="yes">Dry</span></li>
+        <li data-w="546-834" class="ok"><span class="day"><abbr title="Sunday">Sun</abbr></span><div class="lane"><span class="dry" style="left:25.6%;width:30.1%"><b>09:06–13:54</b></span></div><span class="yes">Dry</span></li>
+        <li data-w="596-884" class="ok"><span class="day"><abbr title="Monday">Mon</abbr></span><div class="lane"><span class="dry" style="left:30.8%;width:30.1%"><b>09:56–14:44</b></span></div><span class="yes">Dry</span></li>
+        <li data-w="646-934" class="ok"><span class="day"><abbr title="Tuesday">Tue</abbr></span><div class="lane"><span class="dry" style="left:36%;width:30.1%"><b>10:46–15:34</b></span></div><span class="yes">Dry</span></li>
+        <li data-w="696-984" class=""><span class="day"><abbr title="Wednesday">Wed</abbr></span><div class="lane"><span class="dry" style="left:41.2%;width:30.1%"><b>11:36–16:24</b></span></div><span class="yes">Under</span></li>
+        <li data-w="746-1034" class=""><span class="day"><abbr title="Thursday">Thu</abbr></span><div class="lane"><span class="dry" style="left:46.4%;width:30.1%"><b>12:26–17:14</b></span></div><span class="yes">Under</span></li>
+        <li data-w="51-339 796-1084" class=""><span class="day"><abbr title="Friday">Fri</abbr></span><div class="lane"><span class="dry slim" style="left:0%;width:4.1%"></span><span class="dry" style="left:51.6%;width:30.1%"><b>13:16–18:04</b></span></div><span class="yes">Under</span></li>
+      </ul>
+      <div class="sheet-axis" aria-hidden="true"><span></span><div class="lane"><span style="left:6.3%">06:00</span><span style="left:25%">09:00</span><span style="left:43.8%">12:00</span><span style="left:62.5%">15:00</span><span style="left:81.3%">18:00</span><span style="left:100%">21:00</span></div><span></span></div>
+    </div>
+    <p class="key"><span><i class="k-dry"></i>Path is dry</span><span><i class="k-sea"></i>Path is <em>under</em></span><span class="key-note">Sample week for an invented causeway</span></p>
+  </div>
+</section>
+
+<section class="places" id="places" aria-labelledby="places-h">
+  <div class="wrap">
+    <h2 id="places-h">Swim, forage or walk. What gets cut off is the way&nbsp;back.</h2>
+    <div class="plates">
+      <figure class="plate p1"><div class="frame"><img src="chart-cove.png" width="840" height="630" alt="" loading="lazy"><canvas data-place="cove" role="img" aria-label="Chart of two coves joined by a strip of sand round a headland"></canvas></div>
+        <figcaption><h3>The cove you swim from</h3><p>You came round the headland on the sand. That sand goes long before the water reaches your towel.</p></figcaption></figure>
+      <figure class="plate p2"><div class="frame"><img src="chart-flats.png" width="840" height="630" alt="" loading="lazy"><canvas data-place="flats" role="img" aria-label="Chart of a sandbank with a low channel between it and the shore"></canvas></div>
+        <figcaption><h3>The flats you forage on</h3><p>Heads are down, buckets are filling. So is the channel between you and the shore.</p></figcaption></figure>
+      <figure class="plate p3"><div class="frame"><img src="chart-wide.png" width="1575" height="900" alt="" loading="lazy"><canvas data-place="causeway" role="img" aria-label="Chart of a causeway to an island"></canvas></div>
+        <figcaption><h3>The causeway you walk</h3><p>One low stretch decides for the whole path. The rest can look dry for a good while after.</p></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="offline" id="offline" aria-labelledby="off-h">
+  <div class="wrap">
+    <div class="off-copy">
+      <h2 id="off-h">Save the place at home. Open it where there’s no signal.</h2>
+      <p>Once a place is saved on your phone, Tidewise works offline.</p>
+      <small>Phone shown is an illustration.</small>
+    </div>
+    <div class="bigphone" role="img" aria-label="Illustration: a phone with no signal, still showing that the crossing is safe and when the path goes under">
+      <div class="screen">
+        <div class="bar"><span>11:20</span><span class="nosig">No signal</span></div>
+        <p class="place">Gannet Holm causeway</p>
+        <div class="verdict"><strong>Safe to cross</strong><span>Path goes under at 13:04</span></div>
+        <canvas id="off-chart"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="price" id="price" aria-labelledby="price-h">
+  <div class="wrap"><h2 id="price-h">Pay only when you need a third place.</h2></div>
+  <div class="plans">
+    <div class="plan wrap"><h3>Free</h3><p>2 saved places</p><svg class="marks" viewBox="0 0 900 96" preserveAspectRatio="xMinYMid slice" aria-hidden="true"><g transform="translate(16 38)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(62 58)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g></svg></div>
+    <div class="plan wrap"><h3>€3 <small>a month</small></h3><p>Unlimited saved places</p><svg class="marks" viewBox="0 0 900 96" preserveAspectRatio="xMinYMid slice" aria-hidden="true"><g transform="translate(14 33.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(16.6 63.6)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(53.6 24.7)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(50 75.5)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(86.8 24.9)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(86.2 73)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(120.4 18.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(116.4 74.6)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(152.3 14.2)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(152.2 69.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(187.3 30.8)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(180.1 70.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(220.3 28.1)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(217.8 71.7)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(253.2 33)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(248.4 66.4)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(285.5 20.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(279.4 65.5)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(314.9 19.5)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(319.4 71.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(350.6 32.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(344.5 65)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(382 24.2)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(380.8 63.2)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(418.2 14.2)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(413.3 66.6)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(449 33.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(447.6 62.6)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(479.7 19.2)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(479.3 68.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(512 24.7)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(514.5 64.1)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(550.2 23.1)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(549.8 73)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(580.7 24.4)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(579.5 74.2)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(616.5 21.7)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(614.4 64.5)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(646.3 20.7)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(644 67.6)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(681.2 32.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(675 77)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(707.7 21.9)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(708.4 60.7)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(749 17.8)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(745.7 62.2)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(777.1 26)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(774.2 79.3)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(814 32.6)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(814 79)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(845.9 19.1)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(839.1 64.5)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(872.7 13)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g><g transform="translate(877.6 64.1)" opacity="1"><circle r="8.500"/><circle class="in" r="2.600"/></g></svg></div>
+  </div>
+</section>
+
+<section class="get" id="get" aria-labelledby="get-h">
+  <canvas class="chart" id="get-chart" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <h2 id="get-h"><span>Get it before you&nbsp;set&nbsp;out.</span></h2>
+    <p>Save your first two places free.</p>
+    <div class="stores"><a class="btn" href="#get" data-needs="App Store address">Get it for iPhone</a><a class="btn" href="#get" data-needs="Google Play address">Get it for Android</a></div>
+    <small class="needs">[NEEDS: App Store and Google Play addresses]</small>
+  </div>
+</section>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <span class="logo"><i>Tide</i>wise</span>
+  <p>The places and times on this page are invented. Do not plan a crossing with them.</p>
+  <a class="link" href="#top">Back to top</a>
+</div></footer>
+
+<script src="map.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

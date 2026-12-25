@@ -1,0 +1,291 @@
+<!-- ponytail: a fixed 10-day window with one bar per row; left out: dragging a bar up or down to reorder rows, scrolling the timeline and the jump arrow for bars out of view. Nothing is saved to a server -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draggable timeline bar</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.timeline { width: 100%; user-select: none; -webkit-user-select: none; }
+.axis { display: grid; grid-template-columns: repeat(var(--days), 1fr); font-size: 12px; color: var(--muted); }
+.axis span { text-align: center; border-radius: 6px; }
+.axis span.on { background: var(--accent); color: var(--on-accent); }
+.row { margin-top: 8px; }
+.info { display: flex; justify-content: space-between; font-size: 13px; line-height: 20px; white-space: nowrap; }
+.dates { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dates .live { color: var(--accent); }
+.track {
+  position: relative; height: 44px; border-right: 1px solid var(--line);
+  background: linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / calc(100% / var(--days)) 100%;
+}
+.bar {
+  position: absolute; top: 0; height: 44px; cursor: grab; border-radius: 10px;
+  touch-action: pan-y; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.bar::before {
+  content: ""; position: absolute; inset: 5px 0; border-radius: 8px; background: var(--accent);
+}
+.bar:focus { outline: none; }
+.bar:focus-visible::before { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar.move { cursor: grabbing; }
+.bar.start, .bar.end { cursor: ew-resize; }
+.edge { position: absolute; top: 0; bottom: 0; width: 20px; cursor: ew-resize; touch-action: pan-y; }
+.edge.start { left: -14px; }
+.edge.end { right: -14px; }
+.edge::after {
+  content: ""; position: absolute; top: 15px; bottom: 15px; width: 2px;
+  border-radius: 1px; background: var(--on-accent);
+}
+.edge.start::after { right: 1px; }
+.edge.end::after { left: 1px; }
+@media (pointer: coarse) {
+  .edge { width: 30px; }
+  .edge.start { left: -24px; }
+  .edge.end { right: -24px; }
+}
+.foot { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+.undo {
+  flex: none; height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.undo:disabled { color: var(--muted); cursor: default; }
+.undo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bar { transition: none; }  /* the settle after release is made instant in the script */
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="timeline" id="timeline">
+      <div class="axis" id="axis" aria-hidden="true"></div>
+    </div>
+    <div class="foot">
+      <p class="status" id="status" aria-live="polite"></p>
+      <button class="undo" id="undo" type="button" disabled>Undo</button>
+    </div>
+  </div>
+  <p class="hint">Drag an edge to change one date, or the middle to move the bar. Keys: arrows move, Shift+arrows change the end, Esc cancels a drag.</p>
+</main>
+<script>
+const DAYS = 10;            // days shown
+const FIRST_DAY = 2;        // date in March of the first column
+const MIN_DAYS = 1;         // shortest bar
+const STIFFNESS = 400;      // settle spring, per second squared
+const DAMPING = 30;         // settle spring, per second
+
+const items = [
+  { name: 'Route', start: 1, len: 3 },
+  { name: 'Tickets', start: 3, len: 4 },
+  { name: 'Packing', start: 7, len: 2 }
+];
+
+const stage = document.getElementById('stage');
+const timeline = document.getElementById('timeline');
+const axis = document.getElementById('axis');
+const status = document.getElementById('status');
+const undoBtn = document.getElementById('undo');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const history = [];
+let drag = null;
+let raf = 0;
+let last = 0;
+
+timeline.style.setProperty('--days', DAYS);
+for (let i = 0; i < DAYS; i++) axis.append(Object.assign(document.createElement('span'), { textContent: FIRST_DAY + i }));
+
+// start and len are whole days (the dates). x and w are what is drawn, in days, and may be between two.
+items.forEach(function (it) {
+  it.x = it.start; it.w = it.len; it.vx = 0; it.vw = 0;
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = '<div class="info"><span>' + it.name + '</span><span class="dates" aria-hidden="true">' +
+    '<span class="from"></span> – <span class="to"></span>, <span class="len"></span></span></div>' +
+    '<div class="track"><div class="bar" role="slider" tabindex="0" aria-valuemin="' + FIRST_DAY + '" aria-valuemax="' +
+    (FIRST_DAY + DAYS - 1) + '" aria-label="' + it.name + '"><span class="edge start"></span><span class="edge end"></span></div></div>';
+  timeline.append(row);
+  it.track = row.querySelector('.track');
+  it.bar = row.querySelector('.bar');
+  it.from = row.querySelector('.from');
+  it.to = row.querySelector('.to');
+  it.length = row.querySelector('.len');
+  it.bar.addEventListener('pointerdown', function (e) { grab(it, e); });
+  it.bar.addEventListener('pointermove', move);
+  it.bar.addEventListener('pointerup', function (e) { if (drag && e.pointerId === drag.id) drop(); });
+  it.bar.addEventListener('pointercancel', function (e) { if (drag && e.pointerId === drag.id) cancel(); });
+  it.bar.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  it.bar.addEventListener('keydown', function (e) { key(it, e); });
+});
+
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+function date(i) { return FIRST_DAY + i + ' Mar'; }
+function days(n) { return n + (n === 1 ? ' day' : ' days'); }
+function describe(it) { return date(it.start) + ' to ' + date(it.start + it.len - 1) + ', ' + days(it.len); }
+
+function render() {
+  items.forEach(function (it) {
+    const mode = drag && drag.it === it ? drag.mode : '';
+    it.bar.style.left = it.x / DAYS * 100 + '%';
+    it.bar.style.width = it.w / DAYS * 100 + '%';
+    it.bar.className = 'bar ' + mode;
+    it.from.textContent = date(it.start);
+    it.to.textContent = date(it.start + it.len - 1);
+    it.length.textContent = days(it.len);
+    it.from.classList.toggle('live', mode === 'move' || mode === 'start');
+    it.to.classList.toggle('live', mode === 'move' || mode === 'end');
+    it.bar.setAttribute('aria-valuenow', FIRST_DAY + it.start);
+    it.bar.setAttribute('aria-valuetext', describe(it));
+  });
+  for (let i = 0; i < DAYS; i++) {
+    axis.children[i].classList.toggle('on', !!drag && i >= drag.it.start && i < drag.it.start + drag.it.len);
+  }
+  undoBtn.disabled = !history.length;
+}
+
+function spring(it, pos, vel, target, dt) {
+  it[vel] += (-STIFFNESS * (it[pos] - target) - DAMPING * it[vel]) * dt;
+  it[pos] += it[vel] * dt;
+  if (reduced.matches || (Math.abs(it[pos] - target) < 0.01 && Math.abs(it[vel]) < 0.01)) {
+    it[pos] = target; it[vel] = 0;
+    return false;
+  }
+  return true;
+}
+
+function tick(now) {
+  const dt = Math.min(0.032, (now - last) / 1000);
+  last = now;
+  let moving = false;
+  items.forEach(function (it) {
+    const mode = drag && drag.it === it ? drag.mode : '';
+    // the finger owns the edge it holds; everything else settles
+    if (mode !== 'move' && mode !== 'start') moving = spring(it, 'x', 'vx', it.start, dt) || moving;
+    if (mode !== 'end' && mode !== 'start') moving = spring(it, 'w', 'vw', it.len, dt) || moving;
+  });
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+function settle() {
+  render();
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function grab(it, e) {
+  if (e.button !== 0 || drag) return;
+  const edge = e.target.closest('.edge');
+  drag = {
+    it: it, id: e.pointerId, mode: !edge ? 'move' : edge.classList.contains('start') ? 'start' : 'end',
+    px: e.clientX, x: it.x, right: it.x + it.w, start: it.start, len: it.len
+  };
+  it.vx = it.vw = 0;
+  it.bar.setPointerCapture(e.pointerId);
+  it.bar.focus({ preventScroll: true });
+  status.textContent = '';
+  settle();
+}
+
+function move(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const it = drag.it;
+  const moved = (e.clientX - drag.px) / (it.track.clientWidth / DAYS);
+  const end = drag.start + drag.len;
+  if (drag.mode === 'move') {
+    it.x = clamp(drag.x + moved, 0, DAYS - it.len);
+    it.start = Math.round(it.x);
+  } else if (drag.mode === 'start') {
+    it.x = clamp(drag.x + moved, 0, end - MIN_DAYS);
+    it.w = end - it.x;
+    it.start = Math.round(it.x);
+    it.len = end - it.start;
+  } else {
+    const right = clamp(drag.right + moved, it.start + MIN_DAYS, DAYS);
+    it.w = right - it.x;
+    it.len = Math.round(right) - it.start;
+  }
+  render();
+}
+
+function save(it, start, len) {
+  if (it.start === start && it.len === len) return;
+  history.push({ it: it, start: start, len: len });
+  status.textContent = it.name + ': ' + describe(it);
+}
+
+function drop() {
+  const d = drag;
+  drag = null;
+  save(d.it, d.start, d.len);
+  settle();
+}
+
+function cancel() {
+  drag.it.start = drag.start;
+  drag.it.len = drag.len;
+  drag = null;
+  status.textContent = 'Cancelled, dates put back';
+  settle();
+}
+
+function key(it, e) {
+  const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  if (drag) return;
+  const start = it.start, len = it.len;
+  if (e.shiftKey) it.len = clamp(len + step, MIN_DAYS, DAYS - start);
+  else it.start = clamp(start + step, 0, DAYS - len);
+  save(it, start, len);
+  settle();
+}
+
+stage.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && drag) { e.preventDefault(); cancel(); }
+});
+
+undoBtn.addEventListener('click', function () {
+  if (drag || !history.length) return;
+  const h = history.pop();
+  h.it.start = h.start;
+  h.it.len = h.len;
+  status.textContent = 'Undone. ' + h.it.name + ': ' + describe(h.it);
+  if (!history.length) h.it.bar.focus({ preventScroll: true });  // the button is about to be disabled
+  settle();
+});
+
+render();
+</script>
+</body>
+</html>

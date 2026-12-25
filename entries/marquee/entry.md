@@ -4,6 +4,7 @@ name: Marquee
 also_called: ticker, seamless loop, text marquee
 tier: award
 sources: https://motion.dev/docs/react-ticker, https://www.awwwards.com/awwwards_collections/collections/text-marquee-effect/
+popularised: Internet Explorer=https://thehistoryoftheweb.com/blink-marquis-tag/
 component: text strip
 behaviour: none
 motion: loop

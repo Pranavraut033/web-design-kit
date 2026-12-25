@@ -1,0 +1,204 @@
+<!-- ponytail: launcher form only, with two layers (text, panel) and made-up results; no sub-pages, no arrow keys in the results, no block editor form -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layered Escape</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root { --in-ms: 200ms; --out-ms: 150ms; --closed-scale: 0.97; --shadow: rgba(0, 0, 0, 0.18); }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+button { font: inherit; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.desk {
+  position: relative; width: 100%; height: 236px;
+  display: flex; align-items: center; justify-content: center;
+}
+.open {
+  min-height: 44px; padding: 0 20px; border: 0; border-radius: 12px;
+  background: var(--accent); color: var(--on-accent); font-weight: 500;
+}
+.panel {
+  position: absolute; inset: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  box-shadow: 0 6px 20px var(--shadow);
+  opacity: 0; visibility: hidden; pointer-events: none; transform: scale(var(--closed-scale));
+  transition: opacity var(--out-ms) ease-out, transform var(--out-ms) ease-out, visibility 0s var(--out-ms);
+}
+.panel.shown {
+  opacity: 1; visibility: visible; pointer-events: auto; transform: none;
+  transition: opacity var(--in-ms) ease-out, transform var(--in-ms) cubic-bezier(0.2, 0, 0, 1), visibility 0s;
+}
+.field {
+  display: block; width: 100%; height: 48px; padding: 0 14px;
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  background: none; color: var(--text); font: inherit;
+}
+.field::placeholder { color: var(--muted); opacity: 1; }
+.field:focus-visible { outline-offset: -2px; border-radius: 12px 12px 0 0; }
+.results { padding: 4px 6px; }
+.result {
+  display: block; width: 100%; height: 44px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: none; text-align: left;
+}
+.result:hover, .result:first-child { background: var(--track); }
+.result:focus-visible { outline-offset: -2px; }
+.none { margin: 0; padding: 10px; color: var(--muted); font-size: 14px; }
+.esc {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: none; font-size: 14px; text-align: left;
+}
+.esc:active { background: var(--track); }
+.esc[aria-disabled="true"] { color: var(--muted); cursor: default; }
+kbd {
+  padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--track); color: var(--text); font: inherit; font-size: 13px;
+}
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --in-ms: 100ms; --out-ms: 100ms; --closed-scale: 1; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="desk">
+      <button class="open" id="open" type="button">Open launcher</button>
+      <div class="panel" id="panel" role="group" aria-label="Launcher">
+        <input class="field" id="field" type="text" aria-label="Search" placeholder="Search"
+          autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div class="results" id="results"></div>
+      </div>
+    </div>
+    <button class="esc" id="esc" type="button"><kbd>Esc</kbd> <span id="next"></span></button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Type something, then press Esc twice. On a touch screen, tap the Esc key.</p>
+</main>
+<script>
+// Durations and scale are CSS custom properties at the top of the style.
+const ITEMS = ['Packing list', 'Pancake recipe', 'Paint the fence', 'Train times', 'Tomato soup', 'Lemon cake'];
+const MAX_RESULTS = 4;
+
+const $ = function (id) { return document.getElementById(id); };
+const openBtn = $('open'), panel = $('panel'), field = $('field'), results = $('results');
+const esc = $('esc'), next = $('next'), statusLine = $('status');
+
+let isOpen = false;
+
+function render() {
+  const q = field.value.trim().toLowerCase();
+  const hits = ITEMS.filter(function (n) { return n.toLowerCase().includes(q); }).slice(0, MAX_RESULTS);
+  results.replaceChildren.apply(results, hits.map(function (name) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'result';
+    b.textContent = name;
+    b.addEventListener('click', function () { closePanel('Opened ' + name); });
+    return b;
+  }));
+  if (!hits.length) {
+    const p = document.createElement('p');
+    p.className = 'none';
+    p.textContent = 'No matches';
+    results.append(p);
+  }
+  renderNext();
+}
+
+function renderNext() {
+  next.textContent = !isOpen ? 'Nothing left to close' : field.value ? 'Next: clears the text' : 'Next: closes the panel';
+  esc.setAttribute('aria-disabled', !isOpen);
+}
+
+function openPanel() {
+  isOpen = true;
+  field.value = '';
+  openBtn.inert = true;
+  panel.inert = false;
+  panel.classList.add('shown');
+  statusLine.textContent = '';
+  render();
+}
+
+function closePanel(message) {
+  if (!isOpen) return;
+  isOpen = false;
+  openBtn.inert = false;
+  panel.inert = true;   // no focus into it while it fades
+  panel.classList.remove('shown');
+  openBtn.focus();
+  statusLine.textContent = message;
+  renderNext();
+}
+
+// One press, one layer. Returns false when there was nothing left to undo.
+function stepOut() {
+  if (!isOpen) return false;
+  if (field.value) {
+    field.value = '';
+    render();
+    field.focus();
+    statusLine.textContent = 'Text cleared, panel still open';
+  } else {
+    closePanel('Panel closed');
+  }
+  return true;
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || e.isComposing) return;
+  if (e.repeat) { if (isOpen) e.preventDefault(); return; }   // holding the key is still one press
+  if (stepOut()) { e.preventDefault(); e.stopPropagation(); }  // a used Escape goes no further
+});
+
+field.addEventListener('input', function () { statusLine.textContent = ''; render(); });
+field.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' || e.isComposing || e.repeat) return;
+  const first = results.querySelector('.result');
+  if (first) { e.preventDefault(); first.click(); }
+});
+openBtn.addEventListener('click', function () { openPanel(); field.focus(); });
+esc.addEventListener('click', stepOut);
+
+openPanel();
+field.value = 'pa';
+render();
+
+// A held Enter key repeats the press, and the focus has moved on by then; one press is one action.
+document.querySelector('.stage').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && e.repeat) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+</script>
+</body>
+</html>

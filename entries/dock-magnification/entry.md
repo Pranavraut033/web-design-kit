@@ -4,6 +4,7 @@ name: Dock magnification
 also_called: floating dock, icon magnify
 tier: official
 sources: https://support.apple.com/guide/mac-help/mchlp1119/mac
+popularised: Apple=https://www.microsoft.com/en-us/research/wp-content/uploads/2008/01/cockburn-ComputingSurveys09.pdf
 component: icon row
 behaviour: hover
 motion: scale

@@ -1,0 +1,334 @@
+<!-- ponytail: Undo reverses only the latest delete, there is no batch delete; nothing is sent to a server when the toast leaves -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toast with undo</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* The bottom padding is the toast's own space, so it never covers the list. */
+.stage {
+  position: relative; overflow: hidden; overflow: clip;
+  align-items: stretch; justify-content: flex-start; gap: 4px; padding: 12px 16px 84px;
+}
+button {
+  min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 500;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.head { display: flex; align-items: center; justify-content: space-between; }
+.head strong { font-weight: 600; }
+.head button { color: var(--muted); }
+.list { list-style: none; margin: 0; padding: 0; height: 180px; }
+.list li {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 45px; border-top: 1px solid var(--line);
+  animation: appear 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.list li[hidden] { display: none; }
+.list button { color: var(--accent); }
+@keyframes appear { from { opacity: 0; } }
+
+.slot {
+  position: absolute; left: 12px; right: 12px; bottom: 12px;
+  opacity: 0; transform: translateY(calc(100% + 12px));
+  transition: transform var(--out-ms) ease-in, opacity var(--out-ms) ease-in;
+}
+.slot.up {
+  opacity: 1; transform: none;
+  transition: transform var(--in-ms) cubic-bezier(0.2, 0, 0, 1), opacity var(--in-ms) linear;
+}
+.toast {
+  display: flex; align-items: center; min-height: 52px; padding: 4px 4px 4px 16px;
+  border-radius: 12px; background: var(--text); color: var(--surface);
+  touch-action: pan-y; user-select: none; -webkit-user-select: none;
+}
+.toast p { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.3; }
+.toast button:focus-visible { outline-color: var(--surface); }
+.toast .undo { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.toast .undo[hidden] { display: none; }
+.sr {
+  position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list li { animation: none; }
+  .slot { transform: none; transition: opacity 100ms linear; }
+  .slot.up { transition: opacity 100ms linear; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="head"><strong>To do</strong><button id="reset" type="button">Reset</button></div>
+    <ul class="list" id="list">
+      <li><span>Buy milk</span><button type="button" aria-label="Delete Buy milk">Delete</button></li>
+      <li><span>Water plants</span><button type="button" aria-label="Delete Water plants">Delete</button></li>
+      <li><span>Pack a bag</span><button type="button" aria-label="Delete Pack a bag">Delete</button></li>
+      <li><span>Book a train</span><button type="button" aria-label="Delete Book a train">Delete</button></li>
+    </ul>
+    <div class="slot" id="slot">
+      <div class="toast" id="toast" inert>
+        <p id="msg"></p>
+        <button class="undo" id="undo" type="button">Undo</button>
+        <button id="close" type="button" aria-label="Close message">✕</button>
+      </div>
+    </div>
+    <p class="sr" id="live" aria-live="polite"></p>
+  </div>
+  <p class="hint">Delete a task, then press Undo or wait. Swipe the message sideways to dismiss it. Ctrl or Cmd+Z also undoes.</p>
+</main>
+<script>
+const ACTION_MS = 6000;
+const PLAIN_MS = 4000;
+const IN_MS = 220;
+const OUT_MS = 150;
+const DRAG_SLOP_PX = 6;
+const SWIPE_PX = 80;
+const SWIPE_SPEED_PX_S = 500;
+const STIFFNESS = 400;
+const DAMPING = 30;
+
+const list = document.getElementById('list');
+const slot = document.getElementById('slot');
+const toast = document.getElementById('toast');
+const msg = document.getElementById('msg');
+const undoBtn = document.getElementById('undo');
+const resetBtn = document.getElementById('reset');
+const live = document.getElementById('live');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const rows = Array.from(list.children);
+
+slot.style.setProperty('--in-ms', IN_MS + 'ms');
+slot.style.setProperty('--out-ms', OUT_MS + 'ms');
+
+let phase = 'hidden';  // hidden, shown, out
+let next = null;       // message waiting for the current one to leave
+let undoable = null;   // the row that Undo brings back
+let left = 0;          // ms still to show
+let started = 0;
+let timer = 0;
+let hover = false;
+let press = null;      // the pointer on the toast
+let x = 0, v = 0, target = 0, raf = 0, last = 0;
+
+function nameOf(row) { return row.firstElementChild.textContent; }
+
+function focusRow(row) {
+  (row ? row.lastElementChild : resetBtn).focus({ preventScroll: true });
+}
+
+// --- one toast at a time ---
+function show(text, row) {
+  undoable = row;
+  next = { text: text, action: !!row };
+  live.textContent = text + (row ? '. Undo is available.' : '');
+  if (phase === 'hidden') rise();
+  else if (phase === 'shown') retract();
+}
+
+function rise() {
+  phase = 'shown';
+  msg.textContent = next.text;
+  undoBtn.hidden = !next.action;
+  left = next.action ? ACTION_MS : PLAIN_MS;
+  next = null;
+  toast.inert = false;
+  slot.offsetWidth;  // apply the resting position before the rise starts
+  slot.classList.add('up');
+  clock();
+}
+
+function leave() {
+  phase = 'out';
+  press = null;
+  clock();
+  if (toast.contains(document.activeElement)) focusRow(rows.find(function (r) { return !r.hidden; }));
+  toast.inert = true;
+}
+
+function retract() {
+  leave();
+  cancelAnimationFrame(raf); raf = 0;
+  slot.classList.remove('up');
+  setTimeout(gone, OUT_MS);
+}
+
+function gone() {
+  phase = 'hidden';
+  hover = false;
+  v = target = 0;
+  setX(0);
+  if (next) rise();
+}
+
+function dismiss() {
+  if (phase !== 'shown') return;
+  undoable = null;
+  retract();
+}
+
+// Runs the countdown, or pauses it while the toast is hovered, focused or held.
+function clock() {
+  clearTimeout(timer);
+  if (started) { left -= performance.now() - started; started = 0; }
+  if (phase !== 'shown' || hover || press || toast.contains(document.activeElement)) return;
+  started = performance.now();
+  timer = setTimeout(dismiss, Math.max(0, left));
+}
+
+// --- actions ---
+function undo() {
+  if (!undoable) return;
+  const row = undoable;
+  row.hidden = false;  // the row never left the list, so it is back in its old place
+  focusRow(row);
+  show('Restored “' + nameOf(row) + '”', null);
+}
+
+list.addEventListener('click', function (e) {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  const row = btn.parentElement;
+  const i = rows.indexOf(row);
+  row.hidden = true;
+  focusRow(rows.slice(i).concat(rows.slice(0, i).reverse()).find(function (r) { return !r.hidden; }));
+  show('Deleted “' + nameOf(row) + '”', row);
+});
+undoBtn.addEventListener('click', undo);
+document.getElementById('close').addEventListener('click', dismiss);
+// A held Enter key repeats the click, and the focus has moved on by then; one press is one action.
+document.getElementById('stage').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && e.repeat) e.preventDefault();
+});
+resetBtn.addEventListener('click', function () {
+  rows.forEach(function (r) { r.hidden = false; });
+  next = undoable = null;
+  dismiss();
+  live.textContent = 'List reset';
+});
+
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') {
+    if (press) { press = null; v = 0; settle(0); clock(); }
+    else dismiss();
+  } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && undoable) {
+    e.preventDefault();
+    if (!e.repeat) undo();
+  }
+});
+
+// --- swipe ---
+function setX(value) {
+  x = value;
+  toast.style.transform = x ? 'translateX(' + x + 'px)' : '';
+  toast.style.opacity = x ? Math.max(0, 1 - Math.abs(x) / toast.offsetWidth) : '';
+}
+
+function settle(to) {
+  target = to;
+  if (reduced.matches) {
+    if (to) flownOut(); else setX(0);
+    return;
+  }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); }
+}
+
+function step(now) {
+  const dt = Math.min(0.032, Math.max(0, (now - last) / 1000));
+  last = now;
+  v += (-STIFFNESS * (x - target) - DAMPING * v) * dt;
+  setX(x + v * dt);
+  if (target && Math.abs(x) >= toast.offsetWidth) { raf = 0; return flownOut(); }
+  if (Math.abs(x - target) < 0.01 && Math.abs(v) < 0.01) { raf = 0; v = 0; return setX(target); }
+  raf = requestAnimationFrame(step);
+}
+
+function flownOut() {
+  slot.style.transition = 'none';  // already out of sight: go back below the edge unseen
+  slot.classList.remove('up');
+  slot.offsetWidth;
+  slot.style.transition = '';
+  gone();
+}
+
+toast.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || press || phase !== 'shown') return;
+  cancelAnimationFrame(raf); raf = 0; v = 0;
+  press = { id: e.pointerId, from: e.clientX - x, startX: e.clientX, lastX: e.clientX, lastT: e.timeStamp, moved: false };
+  clock();
+});
+toast.addEventListener('pointermove', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (!e.buttons) return release(e);
+  if (!press.moved) {
+    if (Math.abs(e.clientX - press.startX) < DRAG_SLOP_PX) return;
+    press.moved = true;
+    toast.setPointerCapture(e.pointerId);
+  }
+  const dt = (e.timeStamp - press.lastT) / 1000;
+  if (dt > 0) v = (e.clientX - press.lastX) / dt;
+  press.lastX = e.clientX; press.lastT = e.timeStamp;
+  setX(e.clientX - press.from);
+});
+
+function release(e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (e.type === 'pointercancel' || e.timeStamp - press.lastT > 100) v = 0;
+  const flick = Math.abs(v) > SWIPE_SPEED_PX_S && v * x > 0;
+  const out = press.moved && e.type !== 'pointercancel' && (Math.abs(x) > SWIPE_PX || flick);
+  press = null;
+  if (out) {
+    undoable = null;
+    leave();
+    settle(Math.sign(x) * toast.offsetWidth * 1.4);
+  } else {
+    if (x) settle(0);
+    clock();
+  }
+}
+toast.addEventListener('pointerup', release);
+toast.addEventListener('pointercancel', release);
+
+// A move, not pointerenter: a toast that rises under a resting pointer is not being hovered.
+toast.addEventListener('pointermove', function (e) {
+  if (e.pointerType === 'mouse' && !hover) { hover = true; clock(); }
+});
+toast.addEventListener('pointerleave', function () { hover = false; clock(); });
+toast.addEventListener('focusin', clock);
+toast.addEventListener('focusout', function () { setTimeout(clock); });
+</script>
+</body>
+</html>

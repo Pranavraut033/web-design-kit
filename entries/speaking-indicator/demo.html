@@ -1,0 +1,189 @@
+<!-- ponytail: no real call, sound or microphone; two voices are generated loudness values, yours comes from the slider; no push-to-talk key -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speaking indicator</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 6px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.person { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; }
+.avatar { position: relative; width: 56px; height: 56px; margin: 14px 0; }
+.ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: var(--accent); opacity: 0; pointer-events: none;
+}
+.face {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%;
+  background: var(--track); color: var(--text); font-size: 20px; font-weight: 500;
+}
+.off {
+  position: absolute; right: -4px; bottom: -4px; width: 24px; height: 24px; display: none; place-items: center;
+  border-radius: 50%; background: var(--surface); border: 1px solid var(--line); color: var(--danger);
+}
+.muted .off { display: grid; }
+.off svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
+.left .avatar { opacity: 0.5; }
+button {
+  min-width: 72px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.person button { width: 100%; min-width: 0; max-width: 76px; padding: 0 4px; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.voice { width: 100%; display: flex; align-items: center; gap: 12px; font-size: 14px; white-space: nowrap; }
+.voice input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ring { transition: opacity 150ms; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <ul class="people" id="people"></ul>
+    <p class="status" id="status" aria-live="polite"></p>
+    <label class="voice">Your loudness <input id="loud" type="range" min="0" max="100" value="0"></label>
+    <button id="call" type="button">Leave call</button>
+  </div>
+  <p class="hint">Watch the rings follow the voices. Move the slider to talk yourself, louder or quieter.</p>
+</main>
+<script>
+const MAX_GROW = 0.45;
+const SYLLABLE_MS = 130;
+const ATTACK_MS = 50;
+const RELEASE_MS = 160;
+const STILL_SCALE = 1.2;
+const TURNS = [                       // loudness 0..1 of Mia and Leo
+  { voices: [0.9, 0], ms: 3200 },
+  { voices: [0, 0], ms: 900 },
+  { voices: [0, 0.45], ms: 3000 },
+  { voices: [0.8, 0.6], ms: 1800 },
+  { voices: [0.35, 0], ms: 2400 },
+  { voices: [0, 0], ms: 1500 },
+  { voices: [0, 1], ms: 2600 },
+  { voices: [0, 0], ms: 700 }
+];
+
+const list = document.getElementById('people');
+const status = document.getElementById('status');
+const loud = document.getElementById('loud');
+const call = document.getElementById('call');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// voice: how loud they talk now. target: the current syllable. level: what the ring shows.
+const people = ['Mia', 'Leo', 'You'].map(function (name) {
+  const el = document.createElement('li');
+  el.className = 'person';
+  el.innerHTML = '<span class="avatar" aria-hidden="true"><span class="ring"></span><span class="face"></span>' +
+    '<span class="off"><svg viewBox="0 0 24 24"><path d="M9 6a3 3 0 0 1 6 0v5M9 11a3 3 0 0 0 4 3M5 11a7 7 0 0 0 11 6M12 18v3M4 3l16 18"/></svg></span></span>' +
+    '<span class="name"></span><button type="button"></button>';
+  el.querySelector('.face').textContent = name[0];
+  el.querySelector('.name').textContent = name;
+  list.append(el);
+  const p = { name: name, el: el, ring: el.querySelector('.ring'), button: el.querySelector('button'),
+    voice: 0, target: 0, level: 0, muted: false };
+  p.button.addEventListener('click', function () { p.muted = !p.muted; update(); });
+  return p;
+});
+
+let inCall = true;
+let turn = 0, turnTimer = 0;
+let last = 0, nextSyllable = 0, raf = 0;
+
+function heard(p) { return inCall && !p.muted ? p.voice : 0; }
+
+function draw(p) {
+  if (reduced.matches) {
+    p.ring.style.transform = 'scale(' + STILL_SCALE + ')';
+    p.ring.style.opacity = heard(p) ? 0.3 + 0.6 * heard(p) : 0;
+  } else {
+    p.ring.style.transform = 'scale(' + (1 + MAX_GROW * p.level) + ')';
+    p.ring.style.opacity = p.level ? 0.55 : 0;
+  }
+}
+
+function tick(now) {
+  const dt = Math.max(0, now - last);
+  last = now;
+  const syllable = now >= nextSyllable;
+  if (syllable) nextSyllable = now + SYLLABLE_MS;
+  people.forEach(function (p) {
+    if (!heard(p)) p.target = 0;
+    else if (syllable) p.target = heard(p) * (0.4 + 0.6 * Math.random());
+    const ms = p.target > p.level ? ATTACK_MS : RELEASE_MS;
+    p.level += (p.target - p.level) * (1 - Math.exp(-dt / ms));
+    if (!p.target && p.level < 0.005) p.level = 0;
+    draw(p);
+  });
+  const moving = people.some(function (p) { return p.level || heard(p); });
+  raf = moving && !reduced.matches ? requestAnimationFrame(tick) : 0;
+}
+
+function update() {
+  people.forEach(function (p) {
+    p.el.classList.toggle('muted', p.muted);
+    p.el.classList.toggle('left', !inCall);
+    p.button.textContent = p.muted ? 'Unmute' : 'Mute';
+    p.button.setAttribute('aria-label', (p.muted ? 'Unmute ' : 'Mute ') + (p.name === 'You' ? 'yourself' : p.name));
+    p.button.disabled = !inCall;
+  });
+  loud.disabled = !inCall;
+  call.textContent = inCall ? 'Leave call' : 'Join again';
+  const names = people.filter(heard).map(function (p) { return p.name; });
+  const text = !inCall ? 'You left the call' : names.length ? 'Talking: ' + names.join(', ') : 'Nobody is talking';
+  if (status.textContent !== text) status.textContent = text;
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function nextTurn() {
+  const t = TURNS[turn++ % TURNS.length];
+  people[0].voice = t.voices[0];
+  people[1].voice = t.voices[1];
+  turnTimer = setTimeout(nextTurn, t.ms);
+  update();
+}
+
+loud.addEventListener('input', function () { people[2].voice = loud.value / 100; update(); });
+call.addEventListener('click', function () {
+  inCall = !inCall;
+  clearTimeout(turnTimer);
+  if (inCall) { turn = 0; nextTurn(); } else update();
+});
+reduced.addEventListener('change', update);
+
+nextTurn();
+</script>
+</body>
+</html>

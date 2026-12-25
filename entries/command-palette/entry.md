@@ -4,6 +4,7 @@ name: Command palette
 also_called: command bar
 tier: standard
 sources: unverified
+popularised: Sublime Text=https://techinch.com/blog/the-history-of-command-palettes
 component: dialog
 behaviour: key press, typing
 motion: fade, scale
@@ -14,7 +15,7 @@ status: draft
 
 ## What it does
 
-A shortcut opens a search box over the app. Typing filters a list of actions by name. Arrows move the highlight, Enter runs the action and the box closes.
+A shortcut opens a search box over the app. Typing filters a list of actions by name. The letters only have to appear in order, so "tfw" finds "Toggle full width"; unbroken matches and word starts come first. Arrows move the highlight, Enter runs the action and the box closes.
 
 ## When to use
 

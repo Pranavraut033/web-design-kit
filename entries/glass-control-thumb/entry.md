@@ -4,6 +4,7 @@ name: Glass thumb while dragging
 also_called: Liquid Glass controls, liquid switch
 tier: official
 sources: https://developer.apple.com/videos/play/wwdc2025/323/
+originated: Apple=https://developer.apple.com/videos/play/wwdc2025/323/
 component: toggle, slider, segmented control
 behaviour: drag
 motion: material change

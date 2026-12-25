@@ -1,4 +1,4 @@
-<!-- ponytail: the app window is a drawing and the commands only change that drawing; no fuzzy ranking, recent items or nested pages; the letters beside commands are labels, not working shortcuts; Ctrl or Cmd K works only while the demo has focus -->
+<!-- ponytail: the app window is a drawing and the commands only change that drawing; fuzzy matches are ranked in a few simple steps, not by a full score; no recent items or nested pages; the letters beside commands are labels, not working shortcuts; Ctrl or Cmd K works only while the demo has focus -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -89,15 +89,15 @@ main {
     <div class="app" id="app">
       <div class="bar"><span>Notes</span><button class="open" id="open" type="button" aria-haspopup="dialog">Search… &#8984;K</button></div>
       <div class="doc" id="doc"><i style="width:60%"></i><i style="width:90%"></i><i style="width:80%"></i><i style="width:85%"></i><i style="width:45%"></i></div>
-      <div class="scrim" id="scrim"></div>
-      <div class="panel" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="scrim"></div>
+      <div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Command palette">
         <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list" aria-label="Type a command" placeholder="Type a command" autocomplete="off" spellcheck="false">
         <ul class="list" id="list" role="listbox" aria-label="Commands"></ul>
       </div>
     </div>
     <p class="status" id="status" aria-live="polite"></p>
   </div>
-  <p class="hint">Press the search button or Ctrl/Cmd K. Type, use the arrows, press Enter. Esc closes.</p>
+  <p class="hint">Press the search button or Ctrl/Cmd K. Type a few letters, like "tfw", use the arrows, press Enter. Esc closes.</p>
 </main>
 <script>
 const IN_MS = 180;
@@ -106,7 +106,7 @@ const FROM_SCALE = 0.96;
 
 const app = document.getElementById('app');
 const openBtn = document.getElementById('open');
-const scrim = document.getElementById('scrim');
+const panel = document.getElementById('panel');
 const q = document.getElementById('q');
 const list = document.getElementById('list');
 const doc = document.getElementById('doc');
@@ -136,21 +136,38 @@ function mark() {
   Array.from(list.children).forEach(function (li, i) {
     if (shown.length) li.setAttribute('aria-selected', i === active);
   });
-  const li = shown.length ? list.children[active] : null;
-  if (li) {
-    q.setAttribute('aria-activedescendant', li.id);
-    // Scroll only the list, never the page around the demo.
-    const top = li.offsetTop - list.offsetTop;
-    if (top < list.scrollTop) list.scrollTop = top;
-    else if (top + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + li.offsetHeight - list.clientHeight;
-  } else q.removeAttribute('aria-activedescendant');
+  if (shown.length) q.setAttribute('aria-activedescendant', list.children[active].id);
+  else q.removeAttribute('aria-activedescendant');
+}
+
+// For the arrow keys only: under a pointer the list must not move by itself.
+function step(by) {
+  active = (active + by + shown.length) % shown.length;
+  mark();
+  // Scroll only the list, never the page around the demo.
+  const li = list.children[active], top = li.offsetTop - list.offsetTop;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (top + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + li.offsetHeight - list.clientHeight;
+}
+
+// 0 is the best match, -1 is none. Typed letters must appear in order; gaps are allowed.
+function rank(name, query) {
+  const words = query.split(/\s+/), text = words.join(' ');
+  const letters = Array.from(words.join('')).map(function (ch) { return ch.replace(/[^a-z0-9]/, '\\$&'); });
+  if (name.startsWith(text)) return 0;
+  if (name.includes(' ' + text)) return 1;
+  if (name.includes(text)) return 2;
+  // Every letter starts a word or follows the letter before it: "tfw", "tofu".
+  if (new RegExp('(?:^| )' + letters.join('(?:|.* )')).test(name)) return 3;
+  return new RegExp(letters.join('.*')).test(name) ? 4 : -1;
 }
 
 function filter() {
-  const words = q.value.toLowerCase().split(' ');
-  shown = commands.filter(function (c) {
-    return words.every(function (w) { return c.name.toLowerCase().includes(w); });
-  });
+  const query = q.value.toLowerCase().trim();
+  shown = commands.map(function (c) { return { c: c, rank: rank(c.name.toLowerCase(), query) }; })
+    .filter(function (m) { return m.rank >= 0; })
+    .sort(function (a, b) { return a.rank - b.rank; })   // equal ranks keep the list order
+    .map(function (m) { return m.c; });
   list.textContent = '';
   shown.forEach(function (c, i) {
     const li = document.createElement('li');
@@ -201,13 +218,21 @@ openBtn.addEventListener('click', open);
 // A held Enter must not reopen the palette after it ran a command.
 openBtn.addEventListener('keydown', function (e) { if (e.repeat && e.key === 'Enter') e.preventDefault(); });
 // Close on click, not press: a tap would otherwise land on the button under the scrim.
-scrim.addEventListener('click', function () { if (isOpen()) close(); });
+// A press that starts in the panel and ends outside (selecting text) does not close it.
+let pressedInside = false;
+const page = document.querySelector('main');
+page.addEventListener('pointerdown', function (e) { pressedInside = panel.contains(e.target); });
+page.addEventListener('click', function (e) {
+  if (!isOpen() || openBtn.contains(e.target)) return;   // that click has just opened it
+  if (pressedInside || panel.contains(e.target)) q.focus({ preventScroll: true });   // a tap on the empty row takes focus away
+  else close();
+});
 q.addEventListener('input', filter);
 q.addEventListener('keydown', function (e) {
   if (e.isComposing) return;
   const n = shown.length;
-  if (e.key === 'ArrowDown' && n) { active = (active + 1) % n; mark(); }
-  else if (e.key === 'ArrowUp' && n) { active = (active - 1 + n) % n; mark(); }
+  if (e.key === 'ArrowDown' && n) step(1);
+  else if (e.key === 'ArrowUp' && n) step(-1);
   else if (e.key === 'Enter') { if (!e.repeat) run(active); }
   else if (e.key !== 'Tab') return;   // Tab is held inside the modal palette
   e.preventDefault();

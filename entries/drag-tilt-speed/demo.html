@@ -1,0 +1,269 @@
+<!-- ponytail: a two-column board with four cards and no saving; only sideways speed tilts the card -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Velocity-based drag tilt</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0; --shadow: rgba(0, 0, 0, 0.22);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333; --shadow: rgba(0, 0, 0, 0.6);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 16px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  overflow: hidden;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.board { position: relative; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.board h2 { margin: 0 0 6px 6px; font-size: 14px; font-weight: 600; }
+.col { list-style: none; height: 252px; margin: 0; padding: 6px; border-radius: 12px; background: var(--bg); }
+.card, .gap { height: 52px; margin-bottom: 8px; border-radius: 10px; }
+.card {
+  display: flex; align-items: center; padding: 0 10px;
+  background: var(--surface); border: 1px solid var(--line); font-size: 14px;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.card.moving { position: absolute; left: 0; top: 0; z-index: 1; margin: 0; }
+.card.held { cursor: grabbing; box-shadow: 0 10px 22px var(--shadow); }
+.gap { border: 1px dashed var(--muted); background: var(--track); }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="board" id="board">
+      <section>
+        <h2 id="todo">To do</h2>
+        <ul class="col" aria-labelledby="todo">
+          <li class="card" tabindex="0" aria-describedby="hint">Pack boots</li>
+          <li class="card" tabindex="0" aria-describedby="hint">Print map</li>
+          <li class="card" tabindex="0" aria-describedby="hint">Buy snacks</li>
+        </ul>
+      </section>
+      <section>
+        <h2 id="done">Done</h2>
+        <ul class="col" aria-labelledby="done">
+          <li class="card" tabindex="0" aria-describedby="hint">Book train</li>
+        </ul>
+      </section>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint" id="hint">Drag a card from side to side, fast and slow, then stop while still holding it. Arrow keys move a focused card.</p>
+</main>
+<script>
+const TILT_PER_PX = 0.2;
+const TILT_FADE = 0.9;
+const MAX_TILT_DEG = 18;
+const LIFT_SCALE = 1.04;
+const STIFFNESS = 400;
+const DAMPING = 30;
+const SHIFT_MS = 160;
+
+const board = document.getElementById('board');
+const cols = Array.from(board.querySelectorAll('.col'));
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const gap = document.createElement('li');
+gap.className = 'gap';
+gap.setAttribute('aria-hidden', 'true');
+
+let drag = null;  // the one card that is held or on its way to its place
+let raf = 0;
+let last = 0;
+
+function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+
+// Run a change to the lists and slide every card except `skip` from its old place.
+function shift(change, skip) {
+  const cards = Array.from(board.querySelectorAll('.card')).filter(function (c) { return c !== skip; });
+  const before = cards.map(function (c) { return [c.offsetLeft, c.offsetTop]; });
+  change();
+  if (reduced.matches) return;
+  cards.forEach(function (c, i) {
+    const dx = before[i][0] - c.offsetLeft, dy = before[i][1] - c.offsetTop;
+    if (dx || dy) {
+      c.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }],
+        { duration: SHIFT_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+    }
+  });
+}
+
+function moveGap(col, before) {
+  let next = gap.nextElementSibling;
+  if (next === drag.card) next = next.nextElementSibling;
+  if (gap.parentNode === col && next === before) return;
+  shift(function () { col.insertBefore(gap, before); }, drag.card);
+}
+
+function aim() {
+  const w = drag.card.offsetWidth, h = drag.card.offsetHeight;
+  const col = cols[drag.x + w / 2 < board.clientWidth / 2 ? 0 : 1];
+  const others = Array.from(col.querySelectorAll('.card')).filter(function (c) { return c !== drag.card; });
+  const before = others.find(function (c) { return c.offsetTop + c.offsetHeight / 2 > drag.y + h / 2; });
+  moveGap(col, before || null);
+}
+
+function render() {
+  const scale = drag.held && !reduced.matches ? LIFT_SCALE : 1;
+  // The turn is around the held point, so that point stays under the pointer.
+  drag.card.style.transformOrigin = drag.gx + 'px ' + drag.gy + 'px';
+  drag.card.style.transform = 'translate(' + drag.x + 'px,' + drag.y + 'px) rotate(' + drag.tilt + 'deg) scale(' + scale + ')';
+}
+
+function tick(now) {
+  const dt = last ? clamp((now - last) / 1000, 0.001, 0.032) : 1 / 60;
+  last = now;
+  raf = 0;
+  drag.tilt *= Math.pow(TILT_FADE, dt * 60);
+  let moving;
+  if (drag.held) {
+    const w = drag.card.offsetWidth, h = drag.card.offsetHeight;
+    const x = clamp(drag.px - drag.gx, -w / 2, board.clientWidth - w / 2);
+    const y = clamp(drag.py - drag.gy, -h / 2, board.clientHeight - h / 2);
+    const dx = x - drag.x;
+    drag.x = x; drag.y = y;
+    // Distance per frame is speed; the fade above smooths it and brings the card upright when it stops.
+    if (!reduced.matches) drag.tilt = clamp(drag.tilt + dx * TILT_PER_PX, -MAX_TILT_DEG, MAX_TILT_DEG);
+    aim();
+    moving = dx !== 0;
+  } else {
+    const tx = gap.offsetLeft, ty = gap.offsetTop;
+    drag.vx += (-STIFFNESS * (drag.x - tx) - DAMPING * drag.vx) * dt; drag.x += drag.vx * dt;
+    drag.vy += (-STIFFNESS * (drag.y - ty) - DAMPING * drag.vy) * dt; drag.y += drag.vy * dt;
+    moving = Math.hypot(drag.x - tx, drag.y - ty) > 0.3 || Math.hypot(drag.vx, drag.vy) > 5;
+    if (reduced.matches || (!moving && Math.abs(drag.tilt) < 0.1)) return finish();
+  }
+  if (Math.abs(drag.tilt) < 0.05) drag.tilt = 0;
+  render();
+  if (!drag.held || moving || drag.tilt) raf = requestAnimationFrame(tick);
+}
+
+function wake() {
+  if (!raf) { last = 0; raf = requestAnimationFrame(tick); }
+}
+
+// Put the card back into the list where the gap is.
+function finish() {
+  cancelAnimationFrame(raf); raf = 0;
+  const card = drag.card;
+  const focused = document.activeElement === card;
+  card.classList.remove('moving', 'held');
+  card.removeAttribute('style');
+  gap.replaceWith(card);
+  drag = null;
+  if (focused) card.focus({ preventScroll: true });
+}
+
+board.addEventListener('pointerdown', function (e) {
+  const card = e.target.closest('.card');
+  if (!card || e.button !== 0 || (drag && drag.held)) return;
+  if (drag && drag.card !== card) finish();
+  const b = board.getBoundingClientRect();
+  if (!drag) {
+    const w = card.offsetWidth;
+    card.getAnimations().forEach(function (a) { a.cancel(); });
+    drag = { card: card, x: card.offsetLeft, y: card.offsetTop, vx: 0, vy: 0, tilt: 0 };
+    card.before(gap);
+    card.style.width = w + 'px';
+    card.classList.add('moving');
+  }
+  drag.held = true;
+  drag.id = e.pointerId;
+  drag.px = e.clientX - b.left; drag.py = e.clientY - b.top;
+  drag.gx = drag.px - drag.x; drag.gy = drag.py - drag.y;
+  drag.home = { col: gap.parentNode, next: gap.nextElementSibling };
+  card.classList.add('held');
+  card.setPointerCapture(e.pointerId);
+  render();
+  wake();
+});
+
+board.addEventListener('pointermove', function (e) {
+  if (!drag || !drag.held || e.pointerId !== drag.id) return;
+  const b = board.getBoundingClientRect();
+  drag.px = e.clientX - b.left; drag.py = e.clientY - b.top;
+  wake();
+});
+
+function release(cancelled) {
+  if (cancelled) {
+    moveGap(drag.home.col, drag.home.next === drag.card ? drag.card.nextElementSibling : drag.home.next);
+    status.textContent = drag.card.textContent + ' put back';
+  } else {
+    const col = gap.parentNode;
+    const place = Array.from(col.children).filter(function (c) { return c !== drag.card; }).indexOf(gap) + 1;
+    say(drag.card, col, place);
+  }
+  drag.held = false;
+  drag.vx = drag.vy = 0;
+  drag.card.classList.remove('held');
+  wake();
+}
+board.addEventListener('pointerup', function (e) {
+  if (drag && drag.held && e.pointerId === drag.id) release(false);
+});
+board.addEventListener('pointercancel', function (e) {
+  if (drag && drag.held && e.pointerId === drag.id) release(true);
+});
+
+function say(card, col, place) {
+  const title = document.getElementById(col.getAttribute('aria-labelledby')).textContent;
+  status.textContent = card.textContent + ': ' + title + ', place ' + place;
+}
+
+board.addEventListener('keydown', function (e) {
+  if (drag && drag.held) {
+    if (e.key === 'Escape') release(true);
+    if (e.key.startsWith('Arrow')) e.preventDefault();
+    return;
+  }
+  const card = e.target.closest('.card');
+  if (!card || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+  e.preventDefault();
+  if (drag) finish();
+  const from = card.parentNode;
+  const place = Array.from(from.children).indexOf(card);
+  let col = from, before;
+  if (e.key === 'ArrowUp') before = card.previousElementSibling;
+  if (e.key === 'ArrowDown') before = card.nextElementSibling && card.nextElementSibling.nextElementSibling;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    col = cols[e.key === 'ArrowLeft' ? 0 : 1];
+    if (col === from) return;
+    before = col.children[place] || null;
+  } else if (!(e.key === 'ArrowUp' ? card.previousElementSibling : card.nextElementSibling)) {
+    return;
+  }
+  shift(function () { col.insertBefore(card, before); });
+  card.focus({ preventScroll: true });
+  say(card, col, Array.from(col.children).indexOf(card) + 1);
+});
+</script>
+</body>
+</html>

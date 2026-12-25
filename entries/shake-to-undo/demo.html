@@ -36,8 +36,9 @@ main {
 .hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
 
 .stage { overflow: hidden; }
+/* Narrower on a small screen, so it stays inside the card at MAX_DRAG_PX. */
 .phone {
-  position: relative; overflow: hidden; width: 250px; height: 360px;
+  position: relative; overflow: hidden; width: min(250px, 100% - 8px); height: 360px;
   border: 1px solid var(--line); border-radius: 30px; background: var(--bg);
   touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
 }
@@ -56,7 +57,7 @@ main {
   opacity: 0; visibility: hidden; transition: opacity var(--out-ms, 150ms), visibility 0s var(--out-ms, 150ms);
 }
 .alert {
-  width: 200px; border-radius: 16px; background: var(--surface); text-align: center; overflow: hidden;
+  width: min(200px, 100% - 16px); border-radius: 16px; background: var(--surface); text-align: center; overflow: hidden;
   transform: scale(var(--from, 1.12)); transition: transform var(--out-ms, 150ms);
 }
 .shade.open { opacity: 1; visibility: visible; transition: opacity var(--in-ms, 220ms), visibility 0s; }
@@ -97,6 +98,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
           <p id="title">Undo Delete</p>
           <div class="choices">
             <button type="button" id="cancel">Cancel</button>
+            <button type="button" id="redo" hidden>Redo</button>
             <button type="button" id="undo">Undo</button>
           </div>
         </div>
@@ -105,7 +107,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     <button class="shake" id="shake" type="button">Shake</button>
     <p class="status" id="status" aria-live="polite">1 message deleted</p>
   </div>
-  <p class="hint">Drag the phone quickly left and right, or press Shake. Delete more to undo them one by one.</p>
+  <p class="hint">Drag the phone quickly left and right, or press Shake, to undo a delete. Shake again to redo it.</p>
 </main>
 <script>
 const SWING_PX = 18;
@@ -128,11 +130,14 @@ const list = document.getElementById('list');
 const shade = document.getElementById('shade');
 const cancel = document.getElementById('cancel');
 const undo = document.getElementById('undo');
+const redo = document.getElementById('redo');
+const title = document.getElementById('title');
 const shake = document.getElementById('shake');
 const status = document.getElementById('status');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 const deleted = [list.querySelector('.gone')];   // deleted rows, newest last
+const undone = [];                               // rows an undo brought back, newest last; a new delete clears it
 let drag = null;
 let x = 0, v = 0;
 let raf = 0;
@@ -153,12 +158,15 @@ function setOpen(on) {
   shade.classList.toggle('open', on);
   list.inert = on;
   shake.disabled = on;
-  if (on) undo.focus({ preventScroll: true });
+  if (on) (undo.hidden ? redo : undo).focus({ preventScroll: true });
 }
 
 function offer() {
   if (open) return;
-  if (!deleted.length) { status.textContent = 'Nothing to undo'; return; }
+  if (!deleted.length && !undone.length) { status.textContent = 'Nothing to undo'; return; }
+  undo.hidden = !deleted.length;
+  redo.hidden = !undone.length;
+  title.textContent = undo.hidden ? 'Redo Delete' : redo.hidden ? 'Undo Delete' : 'Undo or Redo Delete';
   setOpen(true);
 }
 
@@ -238,6 +246,7 @@ list.addEventListener('click', function (e) {
   if (item.classList.contains('gone')) return;   // second click while the row closes
   item.classList.add('gone');
   deleted.push(item);
+  undone.length = 0;
   status.textContent = deleted.length + (deleted.length === 1 ? ' message deleted' : ' messages deleted');
   shake.focus({ preventScroll: true });
 });
@@ -249,14 +258,31 @@ cancel.addEventListener('click', function () {
   shake.focus({ preventScroll: true });
 });
 undo.addEventListener('click', function () {
-  deleted.pop().classList.remove('gone');
+  if (!open) return;                             // second click while the alert fades
+  const item = deleted.pop();
+  item.classList.remove('gone');
+  undone.push(item);
   setOpen(false);
   status.textContent = 'Delete undone';
   shake.focus({ preventScroll: true });
 });
+redo.addEventListener('click', function () {
+  if (!open) return;
+  const item = undone.pop();
+  item.classList.add('gone');
+  deleted.push(item);
+  setOpen(false);
+  status.textContent = 'Delete redone';
+  shake.focus({ preventScroll: true });
+});
 shade.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') { e.preventDefault(); cancel.click(); }
-  else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === undo ? cancel : undo).focus(); }
+  else if (e.key === 'Tab') {
+    e.preventDefault();
+    const shown = [cancel, redo, undo].filter(function (b) { return !b.hidden; });
+    const i = shown.indexOf(document.activeElement);
+    shown[(i + (e.shiftKey ? shown.length - 1 : 1)) % shown.length].focus();
+  }
 });
 </script>
 </body>

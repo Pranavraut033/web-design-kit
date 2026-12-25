@@ -4,6 +4,7 @@ name: Tab bar minimize on scroll
 also_called: shrinking tab bar
 tier: official
 sources: https://developer.apple.com/videos/play/wwdc2025/323/
+originated: Apple=https://www.apple.com/newsroom/2025/06/apple-introduces-a-delightful-and-elegant-new-software-design/
 component: tab bar
 behaviour: scroll
 motion: resize

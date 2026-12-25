@@ -4,6 +4,7 @@ name: Pull to refresh
 also_called: swipe to refresh, pull down to refresh
 tier: official
 sources: https://developer.android.com/reference/kotlin/androidx/compose/material3/pulltorefresh/PullToRefreshDefaults, https://developer.apple.com/design/human-interface-guidelines/progress-indicators, https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/pull-to-refresh
+originated: Tweetie=https://www.imore.com/hall-fame-loren-brichter-and-tweetie
 component: list
 behaviour: drag
 motion: spring

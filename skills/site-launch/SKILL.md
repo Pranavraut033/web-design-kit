@@ -1,6 +1,8 @@
 ---
 name: site-launch
 description: Take a finished local marketing site live and check it there. Pre-flight checks, choosing a static host with the owner, deploy, custom domain and DNS, HTTPS and redirects, security and caching headers, checks on the live URL, rollback. Use when the user says "launch the site", "put this online", "deploy my landing page", "connect my domain", "go live", "set up HTTPS" or "publish to GitHub Pages / Cloudflare Pages / Netlify / Vercel". Not for building or designing the page (marketing-website) or for the privacy audit itself (gdpr-audit).
+metadata:
+  author: Pranav Raut
 ---
 
 # Site launch
@@ -58,7 +60,8 @@ while the site has:
 - a gap marked `[NEEDS: what is missing]` or any other unfilled placeholder (search the folder to
   be uploaded for `[NEEDS:`, and read its pages for other bracketed notes);
 - a form that is not connected;
-- a privacy notice that does not name the host and, if there is a form, who receives its data.
+- a privacy notice that does not name the host, any visit counter and, if there is a form, who
+  receives its data.
 
 For the notice, have `gdpr-audit` or `legal-pages-de` write or update the draft after steps 2 and
 3, also when the site has none yet. With neither installed, hand the owner the list of what it must
@@ -130,7 +133,10 @@ again. The `includeSubDomains` and `preload` rule from step 4 still holds.
 
 ### 9. Owner tasks
 Hand these over; do not do them for the owner:
-- Add the site to Google Search Console, verify it, submit the sitemap. Keep the verification record.
+- Google Search Console, and on Cloudflare the visit counter: the owner does the dashboard clicks, you do the
+  code, following `rank-and-cite` step 7. That means one more deploy through the step 4 gate (STOP), then
+  checks 2 and 4 of step 8 again. Without that skill, the owner adds the site as a URL-prefix property (the
+  site's address, not the sitemap's), verifies it and submits the sitemap. Keep the verification record online.
 - Verify the domain with the host if it offers that (GitHub Pages does).
 - Turn on two-factor sign-in for the host and domain accounts; note the domain renewal date.
 - Look at real-visitor speed data once there is enough traffic.

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchrest</title>
+<meta name="theme-color" content="#c4d0c7">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 5h20v22H10L2 19v-6z' fill='%231c4a38'/%3E%3Ccircle cx='11' cy='16' r='3.4' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <p class="brand">Benchrest</p>
+    <h1 id="date"></h1>
+    <label class="find">
+      <span class="vh">Find a job by tag, name, phone or bike</span>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m12.7 12.7 4.8 4.8"/></svg>
+      <input id="q" type="search" placeholder="Find a job" autocomplete="off" spellcheck="false">
+      <kbd aria-hidden="true">/</kbd>
+    </label>
+    <button class="btn primary" id="new" type="button">New job</button>
+  </header>
+  <div class="filters" id="filters" role="group" aria-label="Show"></div>
+  <nav class="jump" id="jump" aria-label="Stages"></nav>
+  <main class="board" id="board"></main>
+  <footer class="foot"><button type="button" class="link" id="reset">Restore the sample jobs</button></footer>
+</div>
+
+<aside class="sheet" id="sheet" aria-label="Job details" tabindex="-1" hidden></aside>
+<dialog class="form" id="form" aria-labelledby="form-title"></dialog>
+<div class="menu" id="menu" popover role="menu" aria-label="Move to"></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="bikes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -4,6 +4,7 @@ name: Swipe to dismiss
 also_called: SwipeToDismissBox, commit only after flick ends
 tier: official
 sources: https://developer.android.com/develop/ui/compose/touch-input/user-interactions/swipe-to-dismiss, https://developer.android.com/reference/androidx/recyclerview/widget/ItemTouchHelper
+popularised: webOS=https://www.igen.fr/ios/2014/06/lheritage-de-webos-dans-ios-86327
 component: list row, card
 behaviour: swipe
 motion: slide, collapse

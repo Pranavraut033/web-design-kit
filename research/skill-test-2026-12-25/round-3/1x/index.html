@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagewell: choose your book club's next read</title>
+<meta name="description" content="Pagewell is a free app that helps book clubs suggest books, vote on the next one and agree a date to meet.">
+<meta name="theme-color" content="#3d1220">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Pagewell: choose your book club's next read">
+<meta property="og:image" content="og.png"><!-- [NEEDS: public address, to make og:image, og:url and canonical absolute] -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Young+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#main">Pagewell</a>
+  <a class="btn btn-quiet" href="#start">Start a club</a>
+</header>
+<main id="main">
+<div class="story">
+  <section class="hero step" data-step="0">
+    <h1>Pick the next book. Settle the night.</h1>
+    <p class="lede">Pagewell is a free app for book clubs. Suggest books, vote on the next one and agree a date to meet.</p>
+    <a class="btn" href="#start">Start a club</a>
+  </section>
+
+  <div class="rail">
+    <figure class="stage" data-step="0">
+      <p class="status" id="status" aria-live="polite">Frankenstein wins with 3 of 5 votes.</p>
+      <ul class="stack">
+        <li class="won" data-book="0"><button type="button" aria-pressed="true" style="--cloth:#14585c">
+          <span class="title">Frankenstein</span><span class="by">Ana’s pick</span>
+          <span class="votes"><i>An</i><i>Be</i><i class="you">You</i></span></button></li>
+        <li data-book="1"><button type="button" aria-pressed="false" style="--cloth:#263c7a">
+          <span class="title">Persuasion</span><span class="by">Chloe’s pick</span>
+          <span class="votes"><i>Ch</i><i>De</i></span></button></li>
+        <li data-book="2"><button type="button" aria-pressed="false" style="--cloth:#355c2c">
+          <span class="title">The Moonstone</span><span class="by">Dev’s pick</span>
+          <span class="votes"></span></button></li>
+        <li data-book="3"><button type="button" aria-pressed="false" style="--cloth:#6d2f6a">
+          <span class="title">Middlemarch</span><span class="by">Ben’s pick</span>
+          <span class="votes"></span></button></li>
+      </ul>
+      <div class="slip">
+        <p class="next"><span>Next book</span> <b id="next">Frankenstein</b></p>
+        <ol class="nights">
+          <li><b>Tue 12 Jan</b><span>2 of 5 free</span></li>
+          <li class="best"><b>Thu 14 Jan</b><span>5 of 5 free</span><em class="stamp" aria-label="Date agreed">Agreed</em></li>
+          <li><b>Sun 17 Jan</b><span>2 of 5 free</span></li>
+        </ol>
+      </div>
+      <figcaption>Illustration with a made-up club of five. Not a screenshot.</figcaption>
+    </figure>
+  </div>
+
+  <section class="step" data-step="1">
+    <h2>Everyone puts a book on the pile</h2>
+    <p>Members suggest what they want to read next, so the choice doesn’t fall to whoever speaks first.</p>
+  </section>
+  <section class="step" data-step="2">
+    <h2>Then you vote</h2>
+    <p>In this club the other four have voted and it’s two against two. Tap a book and yours breaks the tie.</p>
+  </section>
+  <section class="step" data-step="3">
+    <h2>And agree the night</h2>
+    <p>See which evenings people can make. All five are free on Thursday 14 January, so that’s when they meet.</p>
+  </section>
+</div>
+
+<section class="start" id="start">
+  <div>
+    <h2>Who’s in your club?</h2>
+    <p>Start with a name. Pagewell is free.</p>
+  </div>
+  <form class="card" novalidate>
+    <label for="club">Club name (required)</label>
+    <input id="club" type="text" autocomplete="off" maxlength="40" aria-describedby="err">
+    <p class="err" id="err" role="alert"></p>
+    <button class="btn" type="submit">Start a club</button>
+    <p class="done" id="done" role="status"></p>
+    <p class="gap">Preview page: clubs can’t be created here yet. [NEEDS: where the button should create a club]</p>
+    <noscript><p class="gap">This form needs JavaScript.</p></noscript>
+  </form>
+</section>
+</main>
+<footer><span class="brand">Pagewell</span><span>For book clubs choosing what to read and when to meet.</span></footer>
+<script src="app.js"></script>
+</body>
+</html>

@@ -112,6 +112,7 @@ const FLICK_PX_PER_S = 250;
 const STIFFNESS = 200;
 const DAMPING = 28;
 const WHEEL_END_MS = 120;
+const WHEEL_PASS_CLIPS = 3;
 const MAX_STEP_S = 0.004;
 const VELOCITY_WINDOW_MS = 80;
 const MAX_FLING_PX_PER_S = 4000;
@@ -127,7 +128,7 @@ let drag = null;
 let last = 0;
 let raf = 0;
 
-function maxPos() { return Math.max(0, content.offsetHeight - view.clientHeight); }
+function maxPos() { return (count - 1) * STOP_GAP_PX; }
 function clamp(p) { return Math.max(0, Math.min(maxPos(), p)); }
 
 function run() {
@@ -199,10 +200,9 @@ view.addEventListener('pointerup', lift);
 view.addEventListener('pointercancel', lift);
 
 view.addEventListener('wheel', function (e) {
-  e.preventDefault();
-  if (drag) return;
+  if (drag) { e.preventDefault(); return; }
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.clientHeight : 1;
-  wheelBy(e.deltaY * unit);
+  if (wheelBy(e.deltaY * unit)) e.preventDefault();
 }, { passive: false });
 
 view.addEventListener('keydown', function (e) {
@@ -267,8 +267,10 @@ function step(h) {
 
 function render() { content.style.transform = 'translateY(' + -pos + 'px)'; }
 
-// A wheel or trackpad gesture ends when the events stop arriving.
+// A wheel or trackpad gesture ends when the events stop arriving. Returns false when the page should scroll instead:
+// at an end, or in one-clip mode once a gesture has pushed WHEEL_PASS_CLIPS clips' worth.
 function wheelBy(d) {
+  const was = pos, atEnd = clamp(pos + d) === pos;
   if (!wheelTimer) { from = mode === 'spring' ? index : nearest(pos); wheelSum = 0; }
   clearTimeout(wheelTimer);
   halt(); mode = 'idle'; v = 0;
@@ -280,6 +282,7 @@ function wheelBy(d) {
     wheelTimer = 0;
     goTo(single() ? from + Math.sign(wheelSum) : nearest(pos), 0);
   }, WHEEL_END_MS);
+  return !atEnd && (pos !== was || Math.abs(wheelSum) < STOP_GAP_PX * WHEEL_PASS_CLIPS);
 }
 
 function keyTo(key) {

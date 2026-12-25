@@ -1,6 +1,8 @@
 ---
 name: page-copy
 description: Write the words for one marketing page from a brief - headline options, value proposition, section copy in story order, button labels, form and error microcopy, and title and description suggestions. Use when the user says "write the copy for this landing page", "give me headline options", "what should the hero say", "rewrite this page, it sounds like AI", or "button and error text for the sign-up form". Delivers a draft for approval before any existing text changes. Not for SEO tags or structured data (rank-and-cite), not for design (brand-first-design), and not for blog posts or social captions.
+metadata:
+  author: Pranav Raut
 ---
 
 # Page copy
@@ -82,7 +84,7 @@ structured data.
 ### 8. Self-edit
 Run the draft through one pass against AI-sounding writing, the first of these that works:
 1. the `humanizer` skill, if installed
-2. the `anti-ai-slop` skill, reached through the `backlot` gateway skill, if present
+2. the `anti-ai-slop` skill, if installed
 3. the checklist in `references/copy-rules.md`
 
 Keep customer quotes, names and the owner's product terms out of the pass: swap each for a

@@ -4,6 +4,7 @@ name: Scrollytelling
 also_called: scroll story
 tier: standard
 sources: unverified
+popularised: The New York Times=https://nightingaledvs.com/the-past-present-and-future-of-scrollytelling/
 component: page
 behaviour: scroll
 motion: step

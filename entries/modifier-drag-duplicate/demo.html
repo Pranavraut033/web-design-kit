@@ -1,0 +1,302 @@
+<!-- ponytail: one object at a time, and undo covers copies only, not moves; a repeat that would land outside the small canvas is refused, where a real canvas goes on -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold a key and drag to duplicate</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.canvas {
+  position: relative; width: 100%; height: 210px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.note {
+  position: absolute; left: 0; top: 0; width: 48px; height: 44px;
+  display: grid; place-items: center; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--line); font-size: 13px; cursor: grab;
+}
+.note.selected { box-shadow: 0 0 0 2px var(--accent); }
+.note:focus { outline: none; }
+.note:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.note.copying::after {
+  content: "+"; position: absolute; right: -8px; top: -8px; width: 20px; height: 20px;
+  border-radius: 50%; background: var(--accent); color: var(--on-accent);
+  font-size: 16px; font-weight: 600; line-height: 19px; text-align: center;
+}
+.canvas.moving, .canvas.moving .note { cursor: grabbing; }
+.canvas.copy, .canvas.copy .note { cursor: copy; }
+.tools { display: flex; gap: 6px; width: 100%; }
+.btn {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
+}
+.btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="canvas" id="canvas" role="group" aria-label="Recipe board"></div>
+    <div class="tools">
+      <button class="btn" id="mode" type="button" aria-pressed="false" aria-label="Copy when dragging, same as holding Alt or Option">Copy</button>
+      <button class="btn" id="repeat" type="button" aria-label="Repeat the copy at the same distance">Repeat</button>
+      <button class="btn" id="undo" type="button" aria-label="Undo the last copy">Undo</button>
+      <button class="btn" id="reset" type="button">Reset</button>
+    </div>
+    <p class="status" id="status" aria-live="polite">1 note</p>
+  </div>
+  <p class="hint">Hold Alt or Option (or turn on Copy) and drag the note. Then press Ctrl or Cmd + D, or Repeat.</p>
+</main>
+<script>
+const SLOP_PX = 3;
+const OFFSET_PX = 12;
+const NUDGE_PX = 8;
+
+const NOTE_W = 48, NOTE_H = 44;   // match the CSS
+const START_X = 14, START_Y = 16;
+
+const stage = document.getElementById('stage');
+const canvas = document.getElementById('canvas');
+const mode = document.getElementById('mode');
+const status = document.getElementById('status');
+
+const maxX = function () { return Math.max(180, canvas.clientWidth) - NOTE_W; };
+const maxY = function () { return canvas.clientHeight - NOTE_H; };
+const clamp = function (n, lo, hi) { return Math.min(hi, Math.max(lo, n)); };
+
+let notes = [];
+let made = 0;          // for the spoken label only
+let selected = null;
+let copies = [];       // undo list of { note, from, dx, dy }
+let last = null;       // { note, dx, dy }: the step the next duplicate repeats
+let drag = null;
+let raf = 0;
+
+function place(n, x, y) {
+  n.x = clamp(x, 0, maxX());
+  n.y = clamp(y, 0, maxY());
+  n.el.style.transform = 'translate(' + n.x + 'px,' + n.y + 'px)';
+}
+
+function create(x, y) {
+  const n = { el: document.createElement('div') };
+  made++;
+  n.el.className = 'note';
+  n.el.tabIndex = 0;
+  n.el.setAttribute('role', 'group');
+  n.el.setAttribute('aria-label', 'Eggs note ' + made + ', arrow keys move it');
+  n.el.textContent = 'Eggs';
+  n.el.addEventListener('focus', function () { if (!drag) select(n); });
+  canvas.appendChild(n.el);
+  notes.push(n);
+  place(n, x, y);
+  return n;
+}
+
+function remove(n) {
+  notes = notes.filter(function (o) { return o !== n; });
+  n.el.remove();
+}
+
+function select(n) {
+  selected = n;
+  notes.forEach(function (o) { o.el.classList.toggle('selected', o === n); });
+}
+
+function count(text) {
+  status.textContent = text + notes.length + (notes.length === 1 ? ' note' : ' notes');
+}
+
+function keep(note, from) {
+  const dx = note.x - from.x, dy = note.y - from.y;
+  copies.push({ note: note, from: from, dx: dx, dy: dy });
+  last = { note: note, dx: dx, dy: dy };
+  select(note);
+  count('Copied. ');
+}
+
+function wantsCopy() {
+  return drag.alt || mode.getAttribute('aria-pressed') === 'true';
+}
+
+// Copy: the original is at its start and the copy is under the pointer. Move: no copy exists.
+function update() {
+  raf = 0;
+  if (!drag || !drag.moved) return;
+  const copy = wantsCopy(), x = drag.x + drag.dx, y = drag.y + drag.dy;
+  if (copy && !drag.copy) {
+    drag.copy = create(x, y);
+    drag.copy.el.classList.add('copying');
+  }
+  if (!copy && drag.copy) { remove(drag.copy); drag.copy = null; made--; }
+  if (copy) place(drag.note, drag.x, drag.y);
+  place(drag.copy || drag.note, x, y);
+  select(drag.copy || drag.note);
+  canvas.classList.toggle('copy', copy);
+  canvas.classList.toggle('moving', !copy);
+}
+
+function queue() {
+  if (!raf) raf = requestAnimationFrame(update);
+}
+
+function track(e) {
+  drag.dx = e.clientX - drag.px;
+  drag.dy = e.clientY - drag.py;
+  drag.alt = e.altKey;
+  if (Math.hypot(drag.dx, drag.dy) > SLOP_PX) drag.moved = true;
+}
+
+function endDrag(cancelled) {
+  const d = drag;
+  drag = null;
+  canvas.classList.remove('copy', 'moving');
+  if (cancelled) {
+    if (d.copy) { remove(d.copy); made--; }
+    place(d.note, d.x, d.y);
+    select(d.note);
+    if (d.moved) count('Cancelled. ');
+  } else if (d.copy) {
+    d.copy.el.classList.remove('copying');
+    keep(d.copy, d.note);
+    d.copy.el.focus({ preventScroll: true });
+  } else if (d.moved) {
+    last = null;
+    count('Moved. ');
+  }
+}
+
+function duplicate() {
+  if (drag) return;
+  const from = selected;
+  if (!from) { status.textContent = 'Select a note first'; return; }
+  const again = last && last.note === from;
+  const dx = again ? last.dx : from.x + OFFSET_PX > maxX() ? -OFFSET_PX : OFFSET_PX;
+  const dy = again ? last.dy : from.y + OFFSET_PX > maxY() ? -OFFSET_PX : OFFSET_PX;
+  const x = from.x + dx, y = from.y + dy;
+  if (x < 0 || x > maxX() || y < 0 || y > maxY()) {
+    status.textContent = 'No room for the next copy';
+    return;
+  }
+  const inside = canvas.contains(document.activeElement);
+  const note = create(x, y);
+  keep(note, from);
+  if (inside) note.el.focus({ preventScroll: true });
+}
+
+function undo() {
+  if (drag) return;
+  const c = copies.pop();
+  if (!c) { status.textContent = 'No copy to undo'; return; }
+  const inside = canvas.contains(document.activeElement);
+  remove(c.note);
+  last = { note: c.from, dx: c.dx, dy: c.dy };
+  select(c.from);
+  if (inside) c.from.el.focus({ preventScroll: true });
+  count('Copy removed. ');
+}
+
+function reset() {
+  notes.slice().forEach(remove);
+  copies = []; last = null; made = 0;
+  mode.setAttribute('aria-pressed', 'false');
+  select(create(START_X, START_Y));
+  count('');
+}
+
+canvas.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  const n = notes.find(function (o) { return o.el === e.target; });
+  if (!n) return select(null);
+  select(n);
+  drag = {
+    note: n, copy: null, id: e.pointerId, x: n.x, y: n.y, px: e.clientX, py: e.clientY,
+    dx: 0, dy: 0, alt: e.altKey, moved: false
+  };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  track(e);
+  queue();
+});
+canvas.addEventListener('pointerup', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  track(e);
+  update();
+  endDrag(false);
+});
+canvas.addEventListener('pointercancel', function (e) {
+  if (drag && e.pointerId === drag.id) endDrag(true);
+});
+
+mode.addEventListener('click', function () {
+  mode.setAttribute('aria-pressed', mode.getAttribute('aria-pressed') !== 'true');
+});
+document.getElementById('repeat').addEventListener('click', duplicate);
+document.getElementById('undo').addEventListener('click', undo);
+document.getElementById('reset').addEventListener('click', reset);
+
+addEventListener('keydown', function (e) {
+  if (drag) {
+    if (e.key === 'Escape') endDrag(true);
+    if (e.key === 'Alt') { e.preventDefault(); drag.alt = true; queue(); }
+    return;
+  }
+  if (!stage.contains(document.activeElement)) return;
+  const key = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (key === 'd' || key === 'z')) {
+    e.preventDefault();
+    if (key === 'd') duplicate(); else undo();
+    return;
+  }
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!by || !selected || document.activeElement !== selected.el || e.altKey || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  last = null;
+  place(selected, selected.x + by[0] * NUDGE_PX, selected.y + by[1] * NUDGE_PX);
+});
+addEventListener('keyup', function (e) {
+  if (drag && e.key === 'Alt') { e.preventDefault(); drag.alt = false; queue(); }
+});
+addEventListener('resize', function () {
+  notes.forEach(function (n) { place(n, n.x, n.y); });
+});
+reset();
+</script>
+</body>
+</html>

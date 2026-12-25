@@ -1,0 +1,232 @@
+<!-- ponytail: no sending sound, no network or delivery state; messages that leave the top of the chat are removed, there is no scrolling back -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Message send animation</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.phone { width: 100%; height: 270px; display: flex; flex-direction: column; gap: 12px; }
+/* Cuts off old messages at the top only: a new one comes in from the field below. */
+.chat {
+  position: relative; flex: 1; min-height: 0;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 8px;
+  clip-path: inset(0 -24px -300px -24px); pointer-events: none;
+}
+/* Same width, padding, border and type as the field, so the line breaks stay the same. */
+.bubble, .field {
+  max-width: calc(100% - 52px); padding: 9px 13px; border: 1px solid transparent; border-radius: 22px;
+  font: inherit; line-height: var(--line-px); letter-spacing: normal;
+  white-space: pre-wrap; overflow-wrap: break-word;
+}
+.bubble { position: relative; flex: none; align-self: flex-end; will-change: transform; }
+.bubble::before {
+  content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: 22px;
+  background: var(--accent); opacity: var(--p); transform: scale(var(--s));
+}
+.bubble.mine { z-index: 1; color: color-mix(in srgb, var(--on-accent) calc(var(--p) * 100%), var(--text)); }
+.bubble.theirs { align-self: flex-start; background: var(--track); }
+.bubble.theirs::before { content: none; }
+
+.composer { display: flex; align-items: flex-end; gap: 8px; margin: 0; }
+.field {
+  display: block; width: calc(100% - 52px); height: 44px; margin: 0; resize: none;
+  max-height: 188px; overflow-y: auto; scrollbar-width: none;
+  background: var(--surface); color: var(--text); border-color: var(--line);
+}
+.field::-webkit-scrollbar { display: none; }
+.field::placeholder { color: var(--muted); }
+button { border: 0; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.send {
+  flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
+  border-radius: 50%; background: var(--accent); color: var(--on-accent);
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.send:active { transform: scale(0.96); }
+.send svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.example { min-height: 44px; padding: 0 16px; border-radius: 12px; background: var(--track); color: var(--text); font-size: 14px; }
+button:focus-visible, .field:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .send { transition: none; }
+  .send:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="phone">
+      <div class="chat" id="chat" role="log" aria-label="Chat">
+        <div class="bubble theirs">Lake or hills on Saturday?</div>
+      </div>
+      <form class="composer" id="composer">
+        <textarea class="field" id="field" rows="1" maxlength="120" placeholder="Message" aria-label="Message" enterkeyhint="send"></textarea>
+        <button class="send" id="send" type="submit" aria-label="Send">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M6 11l6-6 6 6"/></svg>
+        </button>
+      </form>
+    </div>
+    <button class="example" id="example" type="button">Fill in an example</button>
+  </div>
+  <p class="hint">Type a message, then press Send or Enter. Send several quickly.</p>
+</main>
+<script>
+const STIFFNESS = 170;
+const DAMPING = 26;
+const FORM_MS = 220;
+const FORM_LINE_MS = 50;
+const FORM_SCALE = 0.7;
+const LINE_PX = 24;
+const EXAMPLES = [
+  'The lake!',
+  'I can bring the tent, the small stove and enough soup for all of us.',
+  'Ok',
+  'Shall we leave at eight?'
+];
+
+const chat = document.getElementById('chat');
+const composer = document.getElementById('composer');
+const field = document.getElementById('field');
+const send = document.getElementById('send');
+const example = document.getElementById('example');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+document.documentElement.style.setProperty('--line-px', LINE_PX + 'px');
+
+// One item per message. x and y are the distance from its place in the chat, p is how far the bubble has formed.
+let items = [{ el: chat.firstElementChild, x: 0, y: 0, vx: 0, vy: 0, p: 1, formMs: FORM_MS }];
+let last = 0, raf = 0, nextExample = 0, hadFocus = false;
+
+function draw(m) {
+  m.el.style.transform = m.x || m.y ? 'translate(' + m.x + 'px,' + m.y + 'px)' : '';
+  m.el.style.setProperty('--p', m.p);
+  m.el.style.setProperty('--s', FORM_SCALE + (1 - FORM_SCALE) * m.p);
+}
+
+function step(m, dt) {
+  m.p = Math.min(1, m.p + dt * 1000 / m.formMs);
+  m.vx += (-STIFFNESS * m.x - DAMPING * m.vx) * dt; m.x += m.vx * dt;
+  m.vy += (-STIFFNESS * m.y - DAMPING * m.vy) * dt; m.y += m.vy * dt;
+  if (Math.hypot(m.x, m.y) < 0.01 && Math.hypot(m.vx, m.vy) < 0.01) m.x = m.y = m.vx = m.vy = 0;
+}
+
+function tick(now) {
+  const dt = Math.min(0.032, Math.max(0, (now - last) / 1000));
+  last = now;
+  items.forEach(function (m) {
+    if (reduced.matches) { m.x = m.y = m.vx = m.vy = 0; m.p = 1; }
+    else step(m, dt);
+    draw(m);
+  });
+  if (items.some(function (m) { return m.x || m.y || m.p < 1; })) {
+    raf = requestAnimationFrame(tick);
+    return;
+  }
+  raf = 0;
+  items = items.filter(function (m) {
+    const visible = m.el.offsetTop + m.el.offsetHeight > 0;
+    if (!visible) m.el.remove();
+    return visible;
+  });
+}
+
+// Changes the layout, but leaves every message where it is on screen; the springs then close the gap.
+function relayout(change) {
+  const before = items.map(function (m) { return m.el.offsetTop; });
+  change();
+  items.forEach(function (m, i) {
+    m.y = reduced.matches ? 0 : m.y + before[i] - m.el.offsetTop;
+    draw(m);
+  });
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function fitField() {
+  field.style.height = 'auto';
+  field.style.height = field.scrollHeight + 2 + 'px';
+}
+
+function submit() {
+  const text = field.value.trim();
+  if (!text) return;
+  const from = field.getBoundingClientRect();
+  const scrolled = field.scrollTop;
+  const el = document.createElement('div');
+  el.className = 'bubble mine';
+  el.textContent = text;
+  relayout(function () {
+    field.value = '';
+    fitField();
+    chat.append(el);
+  });
+  const to = el.getBoundingClientRect();
+  const lines = Math.round((el.clientHeight - 18) / LINE_PX);
+  const still = reduced.matches;
+  const m = {
+    el: el, vx: 0, vy: 0,
+    x: still ? 0 : from.left - to.left,
+    y: still ? 0 : from.top - scrolled - to.top,
+    p: still ? 1 : 0,
+    formMs: FORM_MS + FORM_LINE_MS * (lines - 1)
+  };
+  items.push(m);
+  draw(m);
+}
+
+composer.addEventListener('submit', function (e) {
+  e.preventDefault();
+  submit();
+  if (hadFocus) field.focus();
+  hadFocus = false;
+});
+// Pressing Send must not close the on-screen keyboard while someone is typing.
+send.addEventListener('pointerdown', function (e) {
+  hadFocus = document.activeElement === field;
+  e.preventDefault();
+});
+field.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  submit();
+});
+field.addEventListener('input', function () { relayout(fitField); });
+example.addEventListener('click', function () {
+  field.value = EXAMPLES[nextExample++ % EXAMPLES.length];
+  relayout(fitField);
+});
+
+example.click();
+items.forEach(function (m) { m.y = 0; draw(m); });
+</script>
+</body>
+</html>

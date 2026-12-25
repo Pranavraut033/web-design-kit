@@ -1,0 +1,326 @@
+<!-- ponytail: the links are fixed; left out: drawing a new link from a bar's end, clicking a line to remove it, started items that stay put, the Shift and Cmd/Ctrl drag modifiers and the avoid-weekends switch. Nothing is saved to a server -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dependency shifting</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.modes { width: 100%; margin: 0; padding: 0; border: 0; }
+.modes legend { padding: 0 0 4px; font-size: 13px; color: var(--muted); }
+.modes div { display: flex; padding: 2px; border-radius: 10px; background: var(--track); }
+.modes label { position: relative; flex: auto; cursor: pointer; }
+.modes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.modes span { display: block; border-radius: 8px; line-height: 40px; font-size: 13px; text-align: center; white-space: nowrap; }
+.modes input:checked + span { background: var(--surface); font-weight: 600; }
+.modes input:focus-visible + span { outline: 2px solid var(--accent); }
+
+.timeline { width: 100%; user-select: none; -webkit-user-select: none; }
+.axis { display: grid; grid-template-columns: repeat(var(--days), 1fr); font-size: 11px; color: var(--muted); }
+.axis span { text-align: center; }
+.rows {
+  position: relative; border-right: 1px solid var(--line);
+  background: linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / calc(100% / var(--days)) 100%;
+}
+.links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.link { color: var(--accent); }
+.link .wire { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.link .tip { fill: currentColor; }
+.link .badge { display: none; }
+.link .badge circle { fill: var(--surface); stroke: currentColor; stroke-width: 2; }
+.link .badge text { fill: currentColor; font-size: 11px; font-weight: 700; text-anchor: middle; }
+.link.late { color: var(--danger); }
+.link.late .badge { display: block; }
+.bar {
+  position: absolute; left: 0; display: flex; align-items: center; justify-content: center;
+  border-radius: 8px; background: var(--accent); color: var(--on-accent);
+  font-size: 12px; font-weight: 600; cursor: grab;
+  touch-action: pan-y; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.bar::after { content: ""; position: absolute; inset: -6px 0; }  /* 44 px high to touch */
+.bar.free { background: var(--track); color: var(--text); }
+.bar.held { cursor: grabbing; }
+.bar:focus { outline: none; }
+.bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.foot { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.status { min-height: 4.5em; margin: 0; font-size: 13px; color: var(--muted); }
+.reset {
+  flex: none; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bar { transition: none; }  /* the settle after release is made instant in the script */
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <fieldset class="modes" id="modes">
+      <legend>Shift linked bars</legend>
+      <div>
+        <label><input type="radio" name="mode" value="gap" checked><span>Keep gap</span></label>
+        <label><input type="radio" name="mode" value="overlap"><span>On overlap</span></label>
+        <label><input type="radio" name="mode" value="never"><span>Never</span></label>
+      </div>
+    </fieldset>
+    <div class="timeline" id="timeline">
+      <div class="axis" id="axis" aria-hidden="true"></div>
+      <div class="rows" id="rows">
+        <svg class="links" aria-hidden="true">
+          <g class="link"><path class="wire"/><path class="tip"/><g class="badge"><circle r="7"/><text y="4">!</text></g></g>
+          <g class="link"><path class="wire"/><path class="tip"/><g class="badge"><circle r="7"/><text y="4">!</text></g></g>
+        </svg>
+      </div>
+    </div>
+    <div class="foot">
+      <p class="status" id="status" aria-live="polite">Mow is not linked.</p>
+      <button class="reset" id="reset" type="button">Reset</button>
+    </div>
+  </div>
+  <p class="hint">Drag Plan or Build sideways. Left and Right arrows also move a bar. Esc cancels a drag.</p>
+</main>
+<script>
+const DAYS = 14;            // days shown
+const FIRST_DAY = 2;        // date in March of the first column
+const BAR_PX = 32;          // bar height
+const ROW_PX = 46;          // distance from one row to the next
+const ELBOW_PX = 8;         // how far inside the bar ends a line leaves and arrives
+const STIFFNESS = 400;      // settle spring, per second squared
+const DAMPING = 30;         // settle spring, per second
+
+const items = [
+  { name: 'Plan', first: 1, len: 3 },
+  { name: 'Build', first: 5, len: 3 },
+  { name: 'Tile', first: 9, len: 2 },
+  { name: 'Mow', first: 9, len: 3 }
+];
+const links = [[0, 1], [1, 2]];  // [blocks, is blocked], in chain order
+
+const stage = document.getElementById('stage');
+const timeline = document.getElementById('timeline');
+const axis = document.getElementById('axis');
+const rows = document.getElementById('rows');
+const status = document.getElementById('status');
+const wires = document.querySelectorAll('.link');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let drag = null;
+let raf = 0;
+let last = 0;
+
+timeline.style.setProperty('--days', DAYS);
+rows.style.height = items.length * ROW_PX + 'px';
+for (let i = 0; i < DAYS; i++) axis.append(Object.assign(document.createElement('span'), { textContent: FIRST_DAY + i }));
+
+// day: saved whole day. pos: day right now, in between while dragging. off: drawn distance from pos, springs to 0.
+items.forEach(function (it, i) {
+  it.day = it.pos = it.first; it.off = 0; it.v = 0;
+  const bar = it.bar = document.createElement('div');
+  bar.className = links.flat().includes(i) ? 'bar' : 'bar free';
+  bar.textContent = it.name;
+  bar.tabIndex = 0;
+  bar.setAttribute('role', 'slider');
+  bar.setAttribute('aria-label', it.name);
+  bar.setAttribute('aria-valuemin', FIRST_DAY);
+  bar.setAttribute('aria-valuemax', FIRST_DAY + DAYS - it.len);
+  bar.style.height = BAR_PX + 'px';
+  bar.style.top = i * ROW_PX + (ROW_PX - BAR_PX) / 2 + 'px';
+  bar.style.width = it.len / DAYS * 100 + '%';
+  rows.append(bar);
+  bar.addEventListener('pointerdown', function (e) { grab(i, e); });
+  bar.addEventListener('pointermove', move);
+  bar.addEventListener('pointerup', function (e) { if (drag && e.pointerId === drag.id) drop(); });
+  bar.addEventListener('pointercancel', function (e) { if (drag && e.pointerId === drag.id) cancel(); });
+  bar.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  bar.addEventListener('keydown', function (e) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (!drag) commit(i, limit(i, it.day + step));
+  });
+});
+
+function mode() { return document.querySelector('input[name=mode]:checked').value; }
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+// Where every bar goes when bar i is at `pos`, worked out from the saved days.
+function shifted(i, pos) {
+  const out = items.map(function (it) { return it.day; });
+  const moved = new Set([i]);
+  const m = mode();
+  out[i] = pos;
+  if (m === 'never') return out;
+  links.forEach(function (l) {
+    const a = l[0], b = l[1];
+    if (!moved.has(a)) return;
+    if (m === 'gap') {
+      out[b] += pos - items[i].day;
+      moved.add(b);
+    } else if (out[a] + items[a].len > out[b]) {
+      out[b] = Math.min(out[a] + items[a].len, DAYS - items[b].len);
+      moved.add(b);
+    }
+  });
+  return out;
+}
+
+// Keep bar i, and the bars it takes along, inside the timeline.
+function limit(i, pos) {
+  const it = items[i], m = mode();
+  const chain = new Set([i]);
+  if (m !== 'never') links.forEach(function (l) { if (chain.has(l[0])) chain.add(l[1]); });
+  const group = Array.from(chain, function (n) { return items[n]; });
+  if (m === 'gap') {
+    const left = Math.min.apply(null, group.map(function (g) { return g.day; }));
+    const right = Math.max.apply(null, group.map(function (g) { return g.day + g.len; }));
+    return clamp(pos, it.day - left, it.day + DAYS - right);
+  }
+  const room = DAYS - group.reduce(function (sum, g) { return sum + g.len; }, 0);
+  return clamp(pos, 0, Math.max(it.day, room));
+}
+
+// Change positions without a visible jump: what is drawn stays, then springs over.
+function ease(next) {
+  items.forEach(function (it, i) { it.off += it.pos - next[i]; it.pos = next[i]; });
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function render() {
+  const unit = rows.clientWidth / DAYS;
+  items.forEach(function (it, i) {
+    it.bar.style.transform = 'translateX(' + (it.pos + it.off) * unit + 'px)';
+    it.bar.classList.toggle('held', !!drag && drag.i === i);
+    it.bar.setAttribute('aria-valuenow', FIRST_DAY + Math.round(it.pos));
+    it.bar.setAttribute('aria-valuetext', 'starts ' + (FIRST_DAY + Math.round(it.pos)) + ' March, ' + it.len + ' days');
+  });
+  links.forEach(function (l, n) {
+    const a = items[l[0]], b = items[l[1]], pad = (ROW_PX - BAR_PX) / 2;
+    const x1 = (a.pos + a.off + a.len) * unit - ELBOW_PX;
+    const x2 = (b.pos + b.off) * unit + ELBOW_PX;
+    const y1 = (l[0] + 1) * ROW_PX - pad, y2 = l[1] * ROW_PX + pad, mid = (y1 + y2) / 2;
+    const w = wires[n];
+    w.querySelector('.wire').setAttribute('d', 'M' + x1 + ' ' + y1 + 'V' + mid + 'H' + x2 + 'V' + (y2 - 3));
+    w.querySelector('.tip').setAttribute('d', 'M' + (x2 - 4) + ' ' + (y2 - 5) + 'h8l-4 5z');
+    w.querySelector('.badge').setAttribute('transform', 'translate(' + (x1 + x2) / 2 + ' ' + mid + ')');
+    w.classList.toggle('late', late(l));
+  });
+}
+
+function late(l) { return items[l[0]].pos + items[l[0]].len > items[l[1]].pos + 0.01; }
+
+function tick(now) {
+  const dt = Math.min(0.032, (now - last) / 1000);
+  last = now;
+  let moving = false;
+  items.forEach(function (it) {
+    it.v += (-STIFFNESS * it.off - DAMPING * it.v) * dt;
+    it.off += it.v * dt;
+    if (reduced.matches || (Math.abs(it.off) < 0.01 && Math.abs(it.v) < 0.01)) it.off = it.v = 0;
+    else moving = true;
+  });
+  render();
+  raf = moving ? requestAnimationFrame(tick) : 0;
+}
+
+function grab(i, e) {
+  if (e.button !== 0 || drag) return;
+  const it = items[i];
+  it.pos += it.off;            // take over from where it is drawn, even mid-settle
+  it.off = it.v = 0;
+  drag = { i: i, id: e.pointerId, px: e.clientX, pos: it.pos, moved: false };
+  it.bar.setPointerCapture(e.pointerId);
+  it.bar.focus({ preventScroll: true });
+  render();
+}
+
+function move(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = (e.clientX - drag.px) / (rows.clientWidth / DAYS);
+  if (!drag.moved && !dx) return;
+  const next = shifted(drag.i, limit(drag.i, drag.pos + dx));
+  if (!drag.moved) {
+    drag.moved = true;
+    items[drag.i].pos = next[drag.i];  // the held bar never lags behind the pointer
+    ease(next);
+  } else {
+    items.forEach(function (it, i) { it.pos = next[i]; });
+  }
+  render();
+}
+
+function drop() {
+  const d = drag;
+  drag = null;
+  commit(d.i, d.moved ? Math.round(items[d.i].pos) : items[d.i].day);
+}
+
+function commit(i, day) {
+  const by = day - items[i].day;
+  const next = by ? shifted(i, day) : items.map(function (it) { return it.day; });
+  const along = items.filter(function (it, n) { return n !== i && next[n] !== it.day; });
+  ease(next);
+  items.forEach(function (it, n) { it.day = next[n]; });
+  if (by) {
+    const n = Math.abs(by);
+    let text = items[i].name + ' moved ' + n + (n === 1 ? ' day ' : ' days ') + (by > 0 ? 'later' : 'earlier');
+    if (along.length) text += ', with ' + along.map(function (it) { return it.name; }).join(' and ');
+    links.forEach(function (l) {
+      if (late(l)) text += '. ' + items[l[1]].name + ' starts too early';
+    });
+    status.textContent = text + '.';
+  }
+  render();
+}
+
+function cancel() {
+  drag = null;
+  ease(items.map(function (it) { return it.day; }));
+  status.textContent = 'Cancelled, bars put back.';
+  render();
+}
+
+stage.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && drag) { e.preventDefault(); cancel(); }
+});
+document.getElementById('reset').addEventListener('click', function () {
+  if (drag) return;
+  items.forEach(function (it) { it.day = it.first; });
+  ease(items.map(function (it) { return it.day; }));
+  status.textContent = 'Bars put back to the start.';
+});
+new ResizeObserver(render).observe(rows);
+render();
+</script>
+</body>
+</html>

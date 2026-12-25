@@ -1,0 +1,219 @@
+<!-- ponytail: the picture is drawn in the page and always centred; no snapping to the size of other pictures and no editor undo, drag back instead -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image resize handles</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root {
+  --sky: #bcd9ea; --sun: #f7d774; --far: #7fa3b5; --near: #4f7f62; --lake: #8fc1d6;
+  --handle: #1a1a1a; --handle-edge: #ffffff;
+  --grab-px: 24px; --fade-ms: 140ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --sky: #2f4a5e; --sun: #e0bd5c; --far: #4a6b7d; --near: #37604a; --lake: #3f7088; }
+}
+@media (pointer: coarse) { :root { --grab-px: 44px; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.doc { width: 100%; height: 266px; font-size: 14px; }  /* fits the largest picture, so the stage never changes height */
+.doc p { margin: 0; }
+.pic {
+  position: relative; margin: 12px auto; aspect-ratio: 16 / 10;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.pic svg { display: block; width: 100%; height: 100%; border-radius: 8px; }
+.handle {
+  position: absolute; top: 0; bottom: 0; width: var(--grab-px);
+  opacity: 0; pointer-events: none; cursor: ew-resize; touch-action: none; outline: none;
+  transition: opacity var(--fade-ms) ease-out;
+}
+.handle.left { left: 0; }
+.handle.right { right: 0; }
+.handle::before {
+  content: ""; position: absolute; top: 50%; left: 8px; width: 6px; height: min(48px, 50%);
+  transform: translateY(-50%); border-radius: 3px;
+  background: var(--handle); box-shadow: 0 0 0 1px var(--handle-edge);
+}
+.handle.right::before { left: auto; right: 8px; }
+.pic:hover .handle, .pic.show .handle, .pic.dragging .handle, .pic:has(:focus-visible) .handle {
+  opacity: 1; pointer-events: auto;
+}
+.handle:focus-visible::before {
+  box-shadow: 0 0 0 2px var(--handle-edge), 0 0 0 5px var(--accent);
+}
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .handle { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="doc" id="doc">
+      <p>Day two: the walk up to the lake.</p>
+      <div class="pic" id="pic">
+        <svg viewBox="0 0 160 100" role="img" aria-label="A lake below hills">
+          <rect width="160" height="100" fill="var(--sky)"/>
+          <circle cx="118" cy="26" r="11" fill="var(--sun)"/>
+          <path d="M0 66 L38 28 L66 56 L92 34 L160 70 V100 H0 Z" fill="var(--far)"/>
+          <path d="M0 74 Q40 54 82 70 T160 64 V100 H0 Z" fill="var(--near)"/>
+          <ellipse cx="86" cy="88" rx="46" ry="8" fill="var(--lake)"/>
+        </svg>
+        <div class="handle left" data-dir="-1" role="slider" tabindex="0" aria-label="Picture width, left handle"></div>
+        <div class="handle right" data-dir="1" role="slider" tabindex="0" aria-label="Picture width, right handle"></div>
+      </div>
+      <p>We stopped here for lunch.</p>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Point at the picture, or tap it, then drag a side handle. Or focus a handle and use the arrow keys.</p>
+</main>
+<script>
+const MIN_PX = 110;
+const START_SHARE = 0.7;
+const KEY_STEP_PX = 10;
+
+const doc = document.getElementById('doc');
+const pic = document.getElementById('pic');
+const status = document.getElementById('status');
+const handles = Array.from(pic.querySelectorAll('.handle'));
+
+let column = doc.clientWidth;        // text width, the largest size
+let width = column * START_SHARE;
+let drag = null;
+let raf = 0;
+
+function clamp(px) { return Math.max(MIN_PX, Math.min(column, px)); }
+
+function render() {
+  const share = Math.round(width / column * 100);
+  pic.style.width = width + 'px';
+  handles.forEach(function (h) {
+    h.setAttribute('aria-valuemin', Math.round(MIN_PX / column * 100));
+    h.setAttribute('aria-valuemax', 100);
+    h.setAttribute('aria-valuenow', share);
+    h.setAttribute('aria-valuetext', share + '% of the text width');
+  });
+}
+
+function say() {
+  const share = Math.round(width / column * 100);
+  status.textContent = share === 100 ? 'Full text width' : share + '% of the text width';
+}
+
+function draw() {
+  raf = 0;
+  if (!drag) return;
+  // The picture is centred, so both sides move: twice the pointer's distance keeps the handle under it.
+  width = clamp(drag.width + 2 * drag.dir * (drag.x - drag.startX));
+  render();
+}
+
+function finish(keep) {
+  if (!drag) return;
+  cancelAnimationFrame(raf);
+  if (keep) draw();
+  else { width = drag.width; render(); }
+  raf = 0;
+  const moved = drag.x !== drag.startX;
+  drag = null;
+  pic.classList.remove('dragging');
+  if (moved) say();
+}
+
+handles.forEach(function (h) {
+  const dir = Number(h.dataset.dir);
+  h.addEventListener('pointerdown', function (e) {
+    if (drag || e.button !== 0) return;
+    h.setPointerCapture(e.pointerId);
+    drag = { pointer: e.pointerId, dir: dir, startX: e.clientX, x: e.clientX, width: width };
+    pic.classList.add('dragging');
+  });
+  h.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    drag.x = e.clientX;
+    if (!raf) raf = requestAnimationFrame(draw);
+  });
+  h.addEventListener('pointerup', function (e) {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    drag.x = e.clientX;
+    finish(true);
+  });
+  h.addEventListener('pointercancel', function (e) {
+    if (drag && e.pointerId === drag.pointer) finish(false);
+  });
+  h.addEventListener('keydown', function (e) {
+    if (drag || e.metaKey || e.ctrlKey || e.altKey) return;
+    let to;
+    if (e.key === 'ArrowRight') to = width + dir * KEY_STEP_PX;       // the handle moves the way the arrow points
+    else if (e.key === 'ArrowLeft') to = width - dir * KEY_STEP_PX;
+    else if (e.key === 'ArrowUp') to = width + KEY_STEP_PX;
+    else if (e.key === 'ArrowDown') to = width - KEY_STEP_PX;
+    else if (e.key === 'Home') to = MIN_PX;
+    else if (e.key === 'End') to = column;
+    else return;
+    e.preventDefault();
+    width = clamp(to);
+    render();
+    say();
+  });
+});
+
+// Touch has no hover: a tap on the picture shows the handles, a tap elsewhere hides them.
+document.addEventListener('pointerdown', function (e) {
+  if (!pic.contains(e.target)) pic.classList.remove('show');
+});
+pic.addEventListener('pointerup', function (e) {
+  if (e.pointerType !== 'mouse' && !e.target.closest('.handle')) pic.classList.add('show');
+});
+document.addEventListener('keydown', function (e) {
+  if (!drag || e.key !== 'Escape') return;
+  e.preventDefault();
+  finish(false);
+  handles.forEach(function (h) { h.blur(); });  // the press focused it, and a key press would keep its ring and the handles on show
+});
+
+addEventListener('resize', function () {
+  const now = doc.clientWidth;
+  if (!now || now === column) return;
+  finish(false);
+  width = width / column * now;
+  column = now;
+  width = clamp(width);
+  render();
+});
+render();
+</script>
+</body>
+</html>

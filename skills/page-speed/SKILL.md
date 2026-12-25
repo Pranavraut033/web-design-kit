@@ -1,6 +1,8 @@
 ---
 name: page-speed
 description: Measure and fix the loading performance of ONE web page, then show before and after figures. Lighthouse or the browser's Performance APIs, heaviest requests, Largest Contentful Paint element, layout shifts, long tasks, then fixes in order of gain (hero image, fonts, render-blocking files, unused JavaScript, late 3D/video, reserved space). Use when the user says "the page is slow", "speed up the landing page", "fix LCP / CLS", "improve the Lighthouse score", "why does it take so long to load", "check Core Web Vitals". Not for accessibility (a11y-audit), search tags or AI answers (rank-and-cite), or visual and component clean-up (ui-builder).
+metadata:
+  author: Pranav Raut
 ---
 
 # Loading speed for one page
@@ -17,7 +19,7 @@ score a result for visitors. Thresholds and their sources are in `references/thr
 ### 1. Find the page and serve it
 Name the one page and the stack. Serve the **production build** where there is one: a dev server
 ships unminified, unbundled code and gives misleading figures. If the machine has a server
-manager (for example an `sp` panel), check it first and register the server there.
+manager, check it first and register the server there.
 If a server for this build is already running (the conductor's, when called by it), reuse it.
 At the end, stop or unregister only a server that this run started.
 Note what the local server does not do (compression, cache headers, HTTP/2, a CDN).

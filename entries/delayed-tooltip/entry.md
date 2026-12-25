@@ -4,6 +4,7 @@ name: Delayed tooltip
 also_called: tooltip delay group, tooltip warm-up, hover intent tooltip
 tier: standard
 sources: https://www.nngroup.com/articles/timing-exposing-content/, https://www.nngroup.com/articles/tooltip-guidelines/
+originated: Microsoft=https://patents.google.com/patent/US6281879B1/en
 component: tooltip
 behaviour: hover
 motion: fade

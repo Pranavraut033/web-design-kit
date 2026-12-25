@@ -57,12 +57,23 @@ main {
 @media (forced-colors: active) {
   .shimmer { animation: none; background-image: none; color: CanvasText; }
 }
+
+.pause {
+  min-width: 96px; min-height: 44px; border: 0; border-radius: 12px; position: relative;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.pause:active { transform: scale(0.97); }
+.pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.shimmer.paused { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .pause { display: none; } }
+@media (forced-colors: active) { .pause { display: none; } }
 </style>
 </head>
 <body>
 <main>
   <div class="stage">
     <p class="shimmer" id="shimmer">Thinking it over</p>
+    <button class="pause" id="pause" type="button">Pause</button>
   </div>
   <p class="hint">The band of light moves by itself.</p>
 </main>
@@ -73,6 +84,12 @@ const BAND_PCT = 20;
 const shimmer = document.getElementById('shimmer');
 shimmer.style.setProperty('--cycle-ms', CYCLE_MS + 'ms');
 shimmer.style.setProperty('--band-pct', BAND_PCT + '%');
+
+const pause = document.getElementById('pause');
+pause.addEventListener('click', function () {
+  const paused = shimmer.classList.toggle('paused');
+  pause.textContent = paused ? 'Play' : 'Pause';
+});
 </script>
 </body>
 </html>

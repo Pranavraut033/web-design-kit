@@ -4,6 +4,7 @@ name: Typing indicator
 also_called: composing dots
 tier: official
 sources: https://support.apple.com/en-us/104972
+originated: IBM=https://patents.google.com/patent/US5990887A/en
 component: message bubble
 behaviour: none
 motion: bounce

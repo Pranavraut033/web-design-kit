@@ -1,0 +1,218 @@
+<!-- ponytail: the build is a timer that succeeds and fails in turn, and the tab strip is drawn in the page. The page's own icon and title really change too, but inside a frame the outer tab does not. Left out: a separate icon for draft pages, and going back to the normal icon on other pages (Clear does that here) -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trip site</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root { --ok: #1f7a45; --busy: #9a6500; }
+@media (prefers-color-scheme: dark) {
+  :root { --ok: #3fa56a; --busy: #f0b429; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.browser { width: 100%; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.tabs { display: flex; gap: 4px; padding: 6px 6px 0; background: var(--track); }
+.tab {
+  flex: 1 1 0; min-width: 0; height: 44px; padding: 0 8px;
+  display: flex; align-items: center; gap: 6px;
+  border: 0; border-radius: 8px 8px 0 0; background: none; color: var(--text);
+  font: inherit; font-size: 13px; cursor: pointer;
+}
+.tab[aria-selected="true"] { background: var(--surface); }
+.tab .icon { flex: none; width: 16px; height: 16px; }
+.tab .title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.recipe-icon { border: 2px solid var(--muted); border-radius: 4px; }
+.panel { height: 156px; padding: 16px; }
+.panel h2 { margin: 0 0 4px; font-size: 16px; }
+.panel p { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.row { display: flex; gap: 8px; }
+.btn {
+  height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 500;
+  cursor: pointer; transition: border-color 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.btn:hover { border-color: var(--muted); }
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tab:focus-visible, .panel:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="browser">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Browser tabs">
+        <button class="tab" id="tab-site" type="button" role="tab" aria-selected="true" aria-controls="panel-site">
+          <canvas class="icon" id="icon" width="32" height="32" aria-hidden="true"></canvas>
+          <span class="title" id="title">Trip site</span>
+        </button>
+        <button class="tab" id="tab-recipe" type="button" role="tab" aria-selected="false" aria-controls="panel-recipe" tabindex="-1">
+          <span class="icon recipe-icon"></span>
+          <span class="title">Lemon rice</span>
+        </button>
+      </div>
+      <div class="panel" id="panel-site" role="tabpanel" aria-labelledby="tab-site">
+        <h2>Trip site</h2>
+        <p>Publish the latest changes.</p>
+        <div class="row">
+          <button class="btn main" id="build" type="button">Start build</button>
+          <button class="btn" id="clear" type="button">Clear</button>
+        </div>
+      </div>
+      <div class="panel" id="panel-recipe" role="tabpanel" aria-labelledby="tab-recipe" tabindex="0" hidden>
+        <h2>Lemon rice</h2>
+        <p>Rinse the rice, simmer it for 12 minutes, then stir in lemon and salt.</p>
+      </div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Start a build, switch to the Lemon rice tab, and watch the icon on the first tab.</p>
+</main>
+<script>
+const QUEUED_MS = 1500;
+const BUILD_MS = 3500;
+const ICON_PX = 16;
+
+const PAGE = 'Trip site';
+const WORDS = { idle: '', queued: 'Queued', building: 'Building', ready: 'Ready', failed: 'Failed' };
+
+const canvas = document.getElementById('icon');
+const ctx = canvas.getContext('2d');
+const title = document.getElementById('title');
+const status = document.getElementById('status');
+const tabs = Array.from(document.querySelectorAll('.tab'));
+const favicon = document.createElement('link');
+favicon.rel = 'icon';
+document.head.append(favicon);
+
+let state = 'idle';
+let timer = 0;
+let failNext = false;
+
+function line(points, colour) {
+  ctx.strokeStyle = colour;
+  ctx.beginPath();
+  points.forEach(function (p) { ctx.lineTo(p[0], p[1]); });
+  ctx.stroke();
+}
+
+function disc(radius, colour) {
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.arc(8, 8, radius, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// One drawing serves the drawn tab and the real one. Every state has its own shape, not only its own colour.
+function draw() {
+  const css = getComputedStyle(document.documentElement);
+  const colour = function (name) { return css.getPropertyValue(name).trim(); };
+  const scale = canvas.width / ICON_PX;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, ICON_PX, ICON_PX);
+  ctx.lineWidth = 2;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  if (state === 'idle') {
+    ctx.fillStyle = colour('--accent');
+    ctx.fillRect(1, 1, 14, 14);
+    line([[4, 11], [8, 5], [12, 11]], colour('--on-accent'));
+  } else if (state === 'queued') {
+    ctx.strokeStyle = colour('--muted');
+    ctx.beginPath();
+    ctx.arc(8, 8, 5, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (state === 'building') {
+    disc(5, colour('--busy'));
+  } else if (state === 'ready') {
+    disc(8, colour('--ok'));
+    line([[4.5, 8.5], [7, 11], [11.5, 5.5]], colour('--on-accent'));
+  } else {
+    disc(8, colour('--danger'));
+    line([[4, 8], [12, 8]], colour('--on-accent'));
+  }
+  favicon.href = canvas.toDataURL('image/png');
+}
+
+function setState(next) {
+  state = next;
+  draw();
+  document.title = title.textContent = (WORDS[state] ? WORDS[state] + ': ' : '') + PAGE;
+  status.textContent = WORDS[state] ? 'Tab icon: ' + WORDS[state].toLowerCase() : 'Tab icon: normal';
+}
+
+function build() {
+  clearTimeout(timer);  // a new build replaces the one that is running
+  setState('queued');
+  timer = setTimeout(function () {
+    setState('building');
+    timer = setTimeout(function () {
+      setState(failNext ? 'failed' : 'ready');
+      failNext = !failNext;
+    }, BUILD_MS);
+  }, QUEUED_MS);
+}
+
+function select(tab) {
+  tabs.forEach(function (t) {
+    const on = t === tab;
+    t.setAttribute('aria-selected', on);
+    t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+  });
+}
+
+tabs.forEach(function (t) { t.addEventListener('click', function () { select(t); }); });
+document.getElementById('tabs').addEventListener('keydown', function (e) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  const other = tabs.find(function (t) { return t.getAttribute('aria-selected') === 'false'; });
+  select(other);
+  other.focus();
+});
+document.getElementById('build').addEventListener('click', build);
+document.getElementById('clear').addEventListener('click', function () {
+  clearTimeout(timer);
+  setState('idle');
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+// The gallery sets its colours on the root element after this script has run.
+new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+
+setState('idle');
+</script>
+</body>
+</html>

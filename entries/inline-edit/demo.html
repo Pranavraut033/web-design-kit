@@ -1,0 +1,192 @@
+<!-- ponytail: nothing is sent anywhere, so the only save that can fail is an empty title; plain text only -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inline editing</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.item { width: 100%; }
+/* The text and its field share one box, so nothing jumps when they swap */
+.view, .field {
+  display: block; width: 100%; margin: 0; padding: 7px 9px;
+  border: 1px solid transparent; border-radius: 8px; background: transparent;
+  color: var(--text); font: inherit; text-align: left; letter-spacing: normal;
+}
+.view { cursor: text; -webkit-tap-highlight-color: transparent; transition: background-color var(--hover-ms) ease-out; }
+.view:hover { background: var(--track); }
+.view:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: 0; appearance: none; resize: none; }
+.field[aria-invalid="true"] { border-color: var(--danger); outline-color: var(--danger); }
+.title .view, .title .field { height: 46px; font-size: 20px; font-weight: 600; line-height: 30px; }
+.title .view { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notes .view, .notes .field {
+  min-height: 88px; max-height: 160px; overflow-y: auto; line-height: 24px;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.notes .view { display: flex; align-items: flex-start; }
+.view.empty { color: var(--muted); }
+.view[hidden], .field[hidden], .actions[hidden] { display: none; }
+
+.row { height: 52px; padding-top: 4px; }  /* kept free, so the buttons push nothing down */
+.actions { display: flex; gap: 8px; }
+.actions button {
+  height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.actions .save { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.actions button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .view { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="item title" data-name="Title">
+      <button class="view" type="button"></button>
+      <input class="field" type="text" maxlength="60" aria-label="Title" autocomplete="off" hidden>
+      <div class="row"><div class="actions" hidden>
+        <button class="save" type="button">Save</button>
+        <button class="cancel" type="button">Cancel</button>
+      </div></div>
+    </div>
+    <div class="item notes" data-name="Note">
+      <button class="view" type="button"></button>
+      <textarea class="field" rows="3" maxlength="400" aria-label="Note" hidden></textarea>
+      <div class="row"><div class="actions" hidden>
+        <button class="save" type="button">Save</button>
+        <button class="cancel" type="button">Cancel</button>
+      </div></div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Click the title or the note to edit it. Escape cancels. Enter saves the title; in the note it starts a new line.</p>
+</main>
+<script>
+const HOVER_MS = 140;
+
+const status = document.getElementById('status');
+document.documentElement.style.setProperty('--hover-ms', HOVER_MS + 'ms');
+
+function setup(item, value, required) {
+  const name = item.dataset.name;
+  const view = item.querySelector('.view');
+  const field = item.querySelector('.field');
+  const actions = item.querySelector('.actions');
+  const multiline = field.tagName === 'TEXTAREA';
+  let open = false;
+  let pressing = false;  // pointer is down on Save or Cancel
+
+  function render() {
+    view.textContent = value || 'Add a note';
+    view.classList.toggle('empty', !value);
+    view.setAttribute('aria-label', 'Edit ' + name.toLowerCase() + ': ' + (value || 'empty'));
+    field.hidden = actions.hidden = !open;
+    if (open) field.focus({ preventScroll: true });  // before the text is hidden: hiding it while focused counts as leaving
+    view.hidden = open;
+  }
+  function fit() {
+    if (!multiline) return;
+    field.style.height = 'auto';
+    field.style.height = field.scrollHeight + 2 + 'px';  // 2 px of border
+  }
+  function edit() {
+    open = true;
+    field.value = value;
+    field.removeAttribute('aria-invalid');
+    status.textContent = '';
+    render();
+    fit();
+    field.setSelectionRange(value.length, value.length);
+  }
+  function close(message, returnFocus) {
+    open = false;  // first, so that the focus change below does not save again
+    render();
+    status.textContent = message;
+    if (returnFocus) view.focus({ preventScroll: true });
+  }
+  function save(returnFocus) {
+    const next = field.value.trim();
+    if (required && !next) {
+      if (!returnFocus) return close(name + ' was empty, old text kept', false);
+      field.setAttribute('aria-invalid', 'true');  // a failed save keeps the field open
+      status.textContent = name + ' cannot be empty';
+      field.focus();
+      return;
+    }
+    const changed = next !== value;
+    value = next;
+    close(changed ? name + ' saved' : 'No change', returnFocus);
+  }
+  function cancel() { close('Cancelled, old text kept', true); }
+
+  view.addEventListener('click', edit);
+  view.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.repeat) e.preventDefault();  // a held Enter must not reopen after saving
+  });
+  field.addEventListener('input', function () { field.removeAttribute('aria-invalid'); fit(); });
+  item.addEventListener('keydown', function (e) {
+    if (!open || e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    else if (e.key === 'Enter' && e.target === field && !multiline) { e.preventDefault(); save(true); }
+  });
+  item.querySelector('.save').addEventListener('click', function () { save(true); });
+  item.querySelector('.cancel').addEventListener('click', cancel);
+
+  /* Leaving the field saves, but moving to Save or Cancel, or to another window, does not */
+  item.addEventListener('focusout', function (e) {
+    if (!open || pressing || item.contains(e.relatedTarget) || !document.hasFocus()) return;
+    save(false);
+  });
+  actions.addEventListener('pointerdown', function () { pressing = true; });
+  function release() {
+    if (!pressing) return;
+    setTimeout(function () {  // after the click, if there is one
+      pressing = false;
+      if (open && !item.contains(document.activeElement)) field.focus({ preventScroll: true });
+    }, 0);
+  }
+  document.addEventListener('pointerup', release);
+  document.addEventListener('pointercancel', release);
+
+  render();
+}
+
+setup(document.querySelector('.title'), 'Lake weekend', true);
+setup(document.querySelector('.notes'), 'Bring the blue tent.\nAsk about parking.', false);
+</script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ledgerlark | Bookkeeping for small restaurants</title>
+<meta name="description" content="Photograph your supplier invoices. Ledgerlark reads every line, checks it against the delivery, flags price rises and shows food cost per dish each morning. 49 EUR a month per restaurant, 30 day trial, no card needed.">
+<meta name="theme-color" content="#fbe57a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23fbe57a'/%3E%3Cpath d='M6 17l6 7L25 9' fill='none' stroke='%231d2160' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Besley:wght@600;700&family=Courier+Prime:wght@400;700&family=Libre+Franklin:wght@400;500;600;650;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&text=1%20only&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#top">Skip to content</a>
+<main id="main">
+<div class="hero">
+<div class="wrap">
+<header class="bar">
+<a class="logo" href="#main" aria-label="Ledgerlark, top of page"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3.5 17.5 11 25.5 24 10.5" fill="none" stroke="#1d2160" stroke-width="6" stroke-linejoin="round"/><circle cx="23.6" cy="9.6" r="4.6" fill="#1d2160"/><path d="M26 5.4 32 4l-3.6 6z" fill="#1d2160"/><circle cx="24.2" cy="8.8" r="1.2" fill="#fbe57a"/></svg>Ledgerlark</a>
+<nav aria-label="Page"><a href="#check">Invoice check</a><a href="#dishes">Dish costs</a><a href="#price">Price</a></nav>
+<a class="btn small" href="#price">Start free trial</a>
+</header>
+<div class="hero-grid" id="top">
+<div class="pitch">
+<h1><span><mark>Butter</mark> went up on Tuesday.</span> <span>Your menu still thinks it’s Monday.</span></h1>
+<p class="lead">Ledgerlark is bookkeeping for small restaurants. Photograph each supplier invoice and it reads every line, checks it against the delivery and flags what got dearer. Every morning you see what each dish costs you to make.</p>
+<form class="start" data-trial data-endpoint="" novalidate>
+<label for="mail1">Your email</label>
+<div class="field"><input id="mail1" name="email" type="email" autocomplete="email" placeholder="name@restaurant.com" required aria-describedby="fine1 msg1"><button class="btn" type="submit">Start 30 day trial</button></div>
+<p class="msg" id="msg1" role="status"></p>
+<p class="fine" id="fine1">No card needed. After the trial, 49 EUR a month per restaurant.</p>
+</form>
+</div>
+<div class="desk" role="img" aria-label="Sample supplier invoice with seven lines. Four are ticked. Butter is flagged as up 2.20 a kilo, cream as up 0.15 a litre and lemons as one crate short.">
+<div class="paper" aria-hidden="true">
+<div class="under"></div><div class="under b"></div>
+<div class="sheet">
+<div class="p-head"><div><b>Halloran &amp; Pike Provisions</b>Dairy, fish, dry goods</div><div>Invoice 20418<br>Tue 13 Oct</div></div>
+<ul class="lines">
+<li class="lh"><span></span><span>Item</span><span class="opt">Qty</span><span class="opt">Price</span><span>EUR</span></li>
+<li class="up" style="--i:0"><span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V3M3 7.5L8 2.5l5 5"/></svg></span><span>Butter, unsalted</span><span class="opt">10 kg</span><span class="opt">9.80</span><span>98.00</span><span class="tab pink" style="--i:0">Up 2.20 / kg</span></li>
+<li class="" style="--i:1"><span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span>Skate wing</span><span class="opt">6 kg</span><span class="opt">14.80</span><span>88.80</span></li>
+<li class="" style="--i:2"><span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></span><span>Lemons</span><span class="opt">2 crates</span><span class="opt">11.50</span><span>23.00</span><span class="tab" style="--i:3">1 short</span></li>
+<li class="" style="--i:3"><span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V3M3 7.5L8 2.5l5 5"/></svg></span><span>Cream, 36%</span><span class="opt">12 l</span><span class="opt">4.35</span><span>52.20</span><span class="tab pink" style="--i:4">Up 0.15 / l</span></li>
+<li class="" style="--i:4"><span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span>Potatoes, floury</span><span class="opt">25 kg</span><span class="opt">0.92</span><span>23.00</span></li>
+<li class="" style="--i:5"><span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span>Capers in salt</span><span class="opt">2 kg</span><span class="opt">13.40</span><span>26.80</span></li>
+<li class="" style="--i:6"><span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span>Eggs, free range</span><span class="opt">180 pc</span><span class="opt">0.27</span><span>48.60</span></li>
+</ul>
+<div class="p-tot"><span>Total</span><span>360.40</span></div>
+<div class="p-foot"><p>Please check goods on arrival.<br>Copy 1 of 3</p><svg viewBox="0 0 150 50"><path d="M6 34C14 8 24 4 25 14c1 12-14 26-12 28 4 2 12-16 18-16 5 0-1 11 4 11 6 0 7-12 12-12 4 0 0 10 5 10 7 0 10-26 16-26 5 0-9 28-3 28 7 0 12-14 18-14 4 0 0 8 6 7 14-2 30-10 54-9M4 46h142"/></svg></div>
+</div></div></div>
+</div>
+</div>
+</div>
+
+<section class="check" id="check">
+<div class="wrap">
+<div class="sec-head">
+<h2>You paid for two crates of lemons. One turned up.</h2>
+<p>Ledgerlark lays each invoice next to its delivery note and goes down the lines, so you don’t have to do it after close. Open any line to see what it found.</p>
+</div>
+<div class="sheets">
+<div class="cols"><div class="w"><b>Invoice</b><small>What you were billed</small></div><div class="y"><b>Delivery note</b><small>What arrived</small></div><div class="v">What Ledgerlark found</div></div>
+<details class="row" name="line">
+<summary><span class="w"><span>Butter, unsalted</span><span><span class="vh">billed </span>10 kg</span><span class="opt">9.80</span><span class="opt">98.00</span></span><span class="y"><span class="vh">delivered </span><span>10 kg</span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span class="v"><span class="flag">Up 2.20 a kilo</span><i><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 4.5l5 5 5-5"/></svg></i></span></summary>
+<div class="cut"><p><strong>Three invoices at 7.60, then 9.80.</strong>You paid 98.00 for butter on Tuesday. A week earlier the same ten kilos would have been 76.00. <a href="#dishes">See what it did to the menu</a></p><svg role="img" aria-label="Butter, unsalted, price on the last six invoices: 7.40, 7.40, 7.60, 7.60, 7.60, 9.80" data-prices="7.4,7.4,7.6,7.6,7.6,9.8"></svg></div>
+</details>
+<details class="row" name="line">
+<summary><span class="w"><span>Skate wing</span><span><span class="vh">billed </span>6 kg</span><span class="opt">14.80</span><span class="opt">88.80</span></span><span class="y"><span class="vh">delivered </span><span>6 kg</span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span class="v"><span class="quiet">Matches, same price</span><i><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 4.5l5 5 5-5"/></svg></i></span></summary>
+<div class="cut"><p><strong>Nothing to do here.</strong>Six kilos billed, six delivered, at the price you paid last week.</p><svg role="img" aria-label="Skate wing, price on the last six invoices: 15.20, 14.60, 14.60, 14.90, 14.80, 14.80" data-prices="15.2,14.6,14.6,14.9,14.8,14.8"></svg></div>
+</details>
+<details class="row" name="line" open>
+<summary><span class="w"><span>Lemons</span><span><span class="vh">billed </span>2 crates</span><span class="opt">11.50</span><span class="opt">23.00</span></span><span class="y"><span class="vh">delivered </span><svg class="ring" preserveAspectRatio="none" viewBox="0 0 84 44" aria-hidden="true"><path d="M60 5C34-1 6 6 5 22c-1 15 30 20 52 15 20-5 24-20 12-28C58 2 38 2 24 7"/></svg><span class="pen">1 only</span></span><span class="v"><span class="flag ink">One crate short</span><i><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 4.5l5 5 5-5"/></svg></i></span></summary>
+<div class="cut"><p><strong>You were billed 11.50 too much.</strong>The invoice says two crates. The delivery note says one, in pen, from whoever took the delivery. That is 11.50 to raise with the supplier.</p><svg role="img" aria-label="Lemons, price on the last six invoices: 11.00, 11.00, 11.50, 11.50, 11.50, 11.50" data-prices="11.0,11.0,11.5,11.5,11.5,11.5"></svg></div>
+</details>
+<details class="row" name="line">
+<summary><span class="w"><span>Cream, 36%</span><span><span class="vh">billed </span>12 l</span><span class="opt">4.35</span><span class="opt">52.20</span></span><span class="y"><span class="vh">delivered </span><span>12 l</span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span class="v"><span class="flag">Up 0.15 a litre</span><i><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 4.5l5 5 5-5"/></svg></i></span></summary>
+<div class="cut"><p><strong>A small rise, still a rise.</strong>4.20 last week, 4.35 on Tuesday. On twelve litres that adds 1.80 to the invoice.</p><svg role="img" aria-label="Cream, 36%, price on the last six invoices: 4.10, 4.10, 4.20, 4.20, 4.20, 4.35" data-prices="4.1,4.1,4.2,4.2,4.2,4.35"></svg></div>
+</details>
+<details class="row" name="line">
+<summary><span class="w"><span>Potatoes, floury</span><span><span class="vh">billed </span>25 kg</span><span class="opt">0.92</span><span class="opt">23.00</span></span><span class="y"><span class="vh">delivered </span><span>25 kg</span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span class="v"><span class="quiet">Matches, same price</span><i><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 4.5l5 5 5-5"/></svg></i></span></summary>
+<div class="cut"><p><strong>Nothing to do here.</strong>One 25 kilo sack billed, one delivered, at 0.92 a kilo for the fourth invoice running.</p><svg role="img" aria-label="Potatoes, floury, price on the last six invoices: 0.96, 0.96, 0.92, 0.92, 0.92, 0.92" data-prices="0.96,0.96,0.92,0.92,0.92,0.92"></svg></div>
+</details>
+<details class="row" name="line">
+<summary><span class="w"><span>Capers in salt</span><span><span class="vh">billed </span>2 kg</span><span class="opt">13.40</span><span class="opt">26.80</span></span><span class="y"><span class="vh">delivered </span><span>2 kg</span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span class="v"><span class="quiet">Matches, same price</span><i><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 4.5l5 5 5-5"/></svg></i></span></summary>
+<div class="cut"><p><strong>Nothing to do here.</strong>Two kilos billed, two delivered. The price has not moved in six invoices.</p><svg role="img" aria-label="Capers in salt, price on the last six invoices: 13.40, 13.40, 13.40, 13.40, 13.40, 13.40" data-prices="13.4,13.4,13.4,13.4,13.4,13.4"></svg></div>
+</details>
+<details class="row" name="line">
+<summary><span class="w"><span>Eggs, free range</span><span><span class="vh">billed </span>180 pc</span><span class="opt">0.27</span><span class="opt">48.60</span></span><span class="y"><span class="vh">delivered </span><span>180 pc</span><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9l4 4L14 3"/></svg></span><span class="v"><span class="quiet">Matches, same price</span><i><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 4.5l5 5 5-5"/></svg></i></span></summary>
+<div class="cut"><p><strong>Nothing to do here.</strong>180 billed, 180 delivered, at the price you paid last week.</p><svg role="img" aria-label="Eggs, free range, price on the last six invoices: 0.29, 0.29, 0.28, 0.27, 0.27, 0.27" data-prices="0.29,0.29,0.28,0.27,0.27,0.27"></svg></div>
+</details>
+<div class="cols foot"><div class="w"><span>Total billed</span><span>360.40</span></div><div class="y"></div><div class="v">Two price rises, one missing crate, four lines you can forget about.</div></div>
+</div>
+</div>
+</section>
+
+<section class="night" id="dishes">
+<div class="wrap">
+<div class="sec-head">
+<div><h2>By Wednesday morning you know the skate costs 20 cents more.</h2>
+<p>This is the part you read with your coffee: what each plate costs to make at the prices you paid yesterday. Drag the butter to see which dishes pass 30% of their menu price.</p></div>
+<div class="dial">
+<label for="butter">Butter, per kilo <output id="butter-out" for="butter" class="num">9.80 <small>EUR</small></output></label>
+<input id="butter" type="range" min="7" max="13" step="0.1" value="9.8">
+<div class="marks"><button type="button" value="7.6" style="--x:10%">Monday</button><button type="button" value="9.8" style="--x:46.67%">Tuesday’s invoice</button></div>
+</div>
+</div>
+<ul class="plates">
+<li class="plate" data-base="7.1" data-butter="90" data-sell="27">
+<svg viewBox="0 0 240 240" aria-hidden="true"><circle class="rim" cx="120" cy="120" r="112" fill="#fff"/><circle cx="120" cy="120" r="80" fill="#f1f3f8"/><circle cx="120" cy="120" r="80" fill="none" stroke="#d3d8e6" stroke-width="2"/><path d="M54 140c0-34 18-72 58-84 42-12 78 20 78 68 0 42-36 66-76 64-34-2-60-16-60-48z" fill="#dca038"/><g fill="none" stroke-linecap="round"><path d="M82 160Q68 116 73 76" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q76 107 91 64" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q87 104 112 61" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q99 104 133 66" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q110 108 151 77" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q119 115 165 93" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q126 124 174 112" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q131 134 178 132" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q132 145 177 152" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q129 156 167 170" stroke="#c98f35" stroke-width="21"/><path d="M82 160Q68 116 73 76" stroke="#f6dc9c" stroke-width="15"/><path d="M82 160Q76 107 91 64" stroke="#fbe8b6" stroke-width="15"/><path d="M82 160Q87 104 112 61" stroke="#f6dc9c" stroke-width="15"/><path d="M82 160Q99 104 133 66" stroke="#fbe8b6" stroke-width="15"/><path d="M82 160Q110 108 151 77" stroke="#f6dc9c" stroke-width="15"/><path d="M82 160Q119 115 165 93" stroke="#fbe8b6" stroke-width="15"/><path d="M82 160Q126 124 174 112" stroke="#f6dc9c" stroke-width="15"/><path d="M82 160Q131 134 178 132" stroke="#fbe8b6" stroke-width="15"/><path d="M82 160Q132 145 177 152" stroke="#f6dc9c" stroke-width="15"/><path d="M82 160Q129 156 167 170" stroke="#fbe8b6" stroke-width="15"/></g><g fill="#5f7a3a" stroke="#46602a" stroke-width="1.2"><circle cx="112" cy="112" r="4.6"/><circle cx="132" cy="132" r="4.6"/><circle cx="150" cy="108" r="4.6"/><circle cx="98" cy="140" r="4.6"/><circle cx="128" cy="92" r="4.6"/><circle cx="160" cy="136" r="4.6"/><circle cx="118" cy="160" r="4.6"/><circle cx="142" cy="146" r="4.6"/><circle cx="100" cy="166" r="4.6"/></g><g transform="translate(168 172) rotate(150)"><path d="M-20 7a20 20 0 0 1 40 0z" fill="#f8d63c" stroke="#e0b51c" stroke-width="3.4" stroke-linejoin="round"/><path d="M0 6V-8M0 6l-10-9M0 6l10-9" stroke="#fdf0a8" stroke-width="2"/></g></svg>
+<h3>Skate wing, brown butter, capers</h3>
+<div class="cost num">7.98<small>to make</small></div>
+<div class="gauge" style="--g:73.9%" aria-hidden="true"><b></b></div>
+<p class="num"><b><span class="pc">29.6%</span></b> of the 27.00 menu price<br><span class="diff">Up 0.20 since Monday</span></p>
+</li>
+<li class="plate over" data-base="4.45" data-butter="70" data-sell="17">
+<svg viewBox="0 0 240 240" aria-hidden="true"><circle class="rim" cx="120" cy="120" r="112" fill="#fff"/><circle cx="120" cy="120" r="80" fill="#f1f3f8"/><circle cx="120" cy="120" r="80" fill="none" stroke="#d3d8e6" stroke-width="2"/><path d="M66 122c-6-40 34-62 66-54 38 4 58 38 48 70-8 36-46 50-72 44-28-4-38-30-42-60z" fill="#e8b63e"/><g transform="translate(92 96) rotate(20)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#f7e7bd"/><path d="M-8-9v18M0-10v20M8-9v18" stroke="#dcbf7c" stroke-width="2.6" stroke-linecap="round"/></g><g transform="translate(126 84) rotate(-15)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#f7e7bd"/><path d="M-8-9v18M0-10v20M8-9v18" stroke="#dcbf7c" stroke-width="2.6" stroke-linecap="round"/></g><g transform="translate(158 102) rotate(35)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#f7e7bd"/><path d="M-8-9v18M0-10v20M8-9v18" stroke="#dcbf7c" stroke-width="2.6" stroke-linecap="round"/></g><g transform="translate(80 130) rotate(-30)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#f7e7bd"/><path d="M-8-9v18M0-10v20M8-9v18" stroke="#dcbf7c" stroke-width="2.6" stroke-linecap="round"/></g><g transform="translate(114 120) rotate(10)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#f7e7bd"/><path d="M-8-9v18M0-10v20M8-9v18" stroke="#dcbf7c" stroke-width="2.6" stroke-linecap="round"/></g><g transform="translate(148 136) rotate(-20)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#f7e7bd"/><path d="M-8-9v18M0-10v20M8-9v18" stroke="#dcbf7c" stroke-width="2.6" stroke-linecap="round"/></g><g transform="translate(100 158) rotate(25)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#f7e7bd"/><path d="M-8-9v18M0-10v20M8-9v18" stroke="#dcbf7c" stroke-width="2.6" stroke-linecap="round"/></g><g transform="translate(134 166) rotate(-8)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#f7e7bd"/><path d="M-8-9v18M0-10v20M8-9v18" stroke="#dcbf7c" stroke-width="2.6" stroke-linecap="round"/></g><g transform="translate(164 158) rotate(50)"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#f7e7bd"/><path d="M-8-9v18M0-10v20M8-9v18" stroke="#dcbf7c" stroke-width="2.6" stroke-linecap="round"/></g><g transform="translate(110 102) rotate(-35) scale(1)"><path d="M-20 0Q0-13 20 0 0 13-20 0z" fill="#6f8f56"/><path d="M-22 0H14" stroke="#4d6b39" stroke-width="2"/></g><g transform="translate(142 118) rotate(28) scale(0.9)"><path d="M-20 0Q0-13 20 0 0 13-20 0z" fill="#6f8f56"/><path d="M-22 0H14" stroke="#4d6b39" stroke-width="2"/></g><g transform="translate(116 142) rotate(70) scale(0.85)"><path d="M-20 0Q0-13 20 0 0 13-20 0z" fill="#6f8f56"/><path d="M-22 0H14" stroke="#4d6b39" stroke-width="2"/></g></svg>
+<h3>Potato gnocchi, sage butter</h3>
+<div class="cost num">5.14<small>to make</small></div>
+<div class="gauge" style="--g:75.6%" aria-hidden="true"><b></b></div>
+<p class="num"><b><span class="pc">30.2%</span></b> of the 17.00 menu price<br><span class="diff">Up 0.16 since Monday</span></p>
+</li>
+<li class="plate" data-base="2.15" data-butter="110" data-sell="12">
+<svg viewBox="0 0 240 240" aria-hidden="true"><circle class="rim" cx="120" cy="120" r="112" fill="#fff"/><circle cx="120" cy="120" r="80" fill="#f1f3f8"/><circle cx="120" cy="120" r="80" fill="none" stroke="#d3d8e6" stroke-width="2"/><rect x="58" y="84" width="118" height="18" rx="7" fill="#eef0d2"/><path d="M114.64 84h54.36q7 0 7 7v4q0 7-7 7h-54.36z" fill="#b5c97a"/><path d="M145.32 84h23.68q7 0 7 7v4q0 7-7 7h-23.68z" fill="#7d9c52"/><path d="M64 90h104M64 96h104" stroke="#fff" stroke-opacity=".45" stroke-width="1.4"/><rect x="52" y="106" width="128" height="18" rx="7" fill="#eef0d2"/><path d="M113.44 106h59.56q7 0 7 7v4q0 7-7 7h-59.56z" fill="#b5c97a"/><path d="M146.72 106h26.28q7 0 7 7v4q0 7-7 7h-26.28z" fill="#7d9c52"/><path d="M58 112h114M58 118h114" stroke="#fff" stroke-opacity=".45" stroke-width="1.4"/><rect x="54" y="128" width="128" height="18" rx="7" fill="#eef0d2"/><path d="M115.44 128h59.56q7 0 7 7v4q0 7-7 7h-59.56z" fill="#b5c97a"/><path d="M148.72 128h26.28q7 0 7 7v4q0 7-7 7h-26.28z" fill="#7d9c52"/><path d="M60 134h114M60 140h114" stroke="#fff" stroke-opacity=".45" stroke-width="1.4"/><rect x="60" y="150" width="118" height="18" rx="7" fill="#eef0d2"/><path d="M116.64 150h54.36q7 0 7 7v4q0 7-7 7h-54.36z" fill="#b5c97a"/><path d="M147.32 150h23.68q7 0 7 7v4q0 7-7 7h-23.68z" fill="#7d9c52"/><path d="M66 156h104M66 162h104" stroke="#fff" stroke-opacity=".45" stroke-width="1.4"/><path d="M92 72c14-6 34-4 40 8 5 12-3 20 3 32 5 14 6 26-1 38-5 14-2 24-14 28-16 4-30-4-31-18-1-12 6-18 2-32-4-12-8-20-6-32 0-10 0-20 7-24z" fill="#f9d44a"/><path d="M102 82c8-4 16-2 19 3" fill="none" stroke="#fff3b0" stroke-width="4" stroke-linecap="round"/><circle cx="106" cy="100" r="1.9" fill="#8a3b1c"/><circle cx="116" cy="112" r="1.9" fill="#8a3b1c"/><circle cx="104" cy="126" r="1.9" fill="#8a3b1c"/><circle cx="118" cy="138" r="1.9" fill="#8a3b1c"/><circle cx="110" cy="152" r="1.9" fill="#8a3b1c"/><circle cx="122" cy="94" r="1.9" fill="#8a3b1c"/><circle cx="112" cy="166" r="1.9" fill="#8a3b1c"/></svg>
+<h3>Leeks, hollandaise</h3>
+<div class="cost num">3.23<small>to make</small></div>
+<div class="gauge" style="--g:67.3%" aria-hidden="true"><b></b></div>
+<p class="num"><b><span class="pc">26.9%</span></b> of the 12.00 menu price<br><span class="diff">Up 0.24 since Monday</span></p>
+</li>
+<li class="plate" data-base="2.02" data-butter="55" data-sell="9">
+<svg viewBox="0 0 240 240" aria-hidden="true"><circle class="rim" cx="120" cy="120" r="112" fill="#fff"/><circle cx="120" cy="120" r="80" fill="#f1f3f8"/><circle cx="120" cy="120" r="80" fill="none" stroke="#d3d8e6" stroke-width="2"/><path d="M70 150 168 80q26 34 18 76z" fill="#f8d63c"/><path d="M168 80q26 34 18 76l12 3q10-50-20-90z" fill="#c98a3a"/><path d="M174 77l7-5M183 92l9-4M189 108l10-2M191 124l10 0M190 140l11 2" stroke="#a56a22" stroke-width="2.4" stroke-linecap="round"/><path d="M70 150 186 156l1 9-112-5z" fill="#d9a052"/><path d="M96 138l58-38" stroke="#fdeb93" stroke-width="5" stroke-linecap="round"/><ellipse cx="98" cy="98" rx="24" ry="14" transform="rotate(-32 98 98)" fill="#fff" stroke="#dfe3ee" stroke-width="2"/><path d="M84 104q14-14 28-16" fill="none" stroke="#e6e9f2" stroke-width="3" stroke-linecap="round"/><g transform="translate(150 128)"><circle r="19" fill="#fff6c8" stroke="#e9b820" stroke-width="4"/><g stroke="#e9b820" stroke-width="2"><path d="M0 0L15.0 0.0" /><path d="M0 0L10.6 10.6" /><path d="M0 0L0.0 15.0" /><path d="M0 0L-10.6 10.6" /><path d="M0 0L-15.0 0.0" /><path d="M0 0L-10.6 -10.6" /><path d="M0 0L-0.0 -15.0" /><path d="M0 0L10.6 -10.6" /></g></g></svg>
+<h3>Lemon tart, cream</h3>
+<div class="cost num">2.56<small>to make</small></div>
+<div class="gauge" style="--g:71.1%" aria-hidden="true"><b></b></div>
+<p class="num"><b><span class="pc">28.4%</span></b> of the 9.00 menu price<br><span class="diff">Up 0.12 since Monday</span></p>
+</li>
+</ul>
+<p class="note"><span id="over-count" role="status">One dish is over 30%.</span> The white mark on each bar is 30%. Sample menu and prices.</p>
+</div>
+</section>
+
+<section class="price" id="price">
+<div class="wrap price-grid">
+<div>
+<h2>Here’s an invoice that’s easy to check.</h2>
+<p>One price, per restaurant. The first 30 days cost nothing, and you can start them without a card.</p>
+</div>
+<dl class="facts">
+<div><dt>What you do</dt><dd>Photograph the invoices as they come in.</dd></div>
+<div><dt>What Ledgerlark does</dt><dd>Reads each line, matches it to the delivery and flags price rises by ingredient.</dd></div>
+<div><dt>What you get</dt><dd>Food cost per dish, every morning.</dd></div>
+</dl>
+<form class="bill" data-trial data-endpoint="" novalidate aria-labelledby="bill-h">
+<div class="bill-head"><h3 id="bill-h">Ledgerlark</h3><span>Your first invoice</span></div>
+<div class="bl"><div>First 30 days<small>No card needed</small></div><span></span><span>0.00</span></div>
+<div class="bl"><div>After that, per month<small>49 EUR per restaurant</small></div>
+<div class="step" role="group" aria-label="Number of restaurants"><button type="button" id="less" aria-label="One restaurant fewer">&minus;</button><output id="qty" aria-live="polite">1</output><button type="button" id="more" aria-label="One restaurant more">+</button></div>
+<span id="later" aria-live="polite">49.00</span></div>
+<div class="bl total"><div>Due today, EUR</div><span></span><span>0.00</span></div>
+<input type="hidden" name="restaurants" value="1">
+<label class="mail" for="mail2">Your email</label>
+<input id="mail2" name="email" type="email" autocomplete="email" placeholder="name@restaurant.com" required aria-describedby="msg2">
+<button class="btn" type="submit">Start 30 day trial</button>
+<p class="msg" id="msg2" role="status"></p>
+</form>
+</div>
+</section>
+</main>
+<footer class="wrap"><div class="foot-bar">
+<a class="logo" href="#main" aria-label="Ledgerlark, top of page"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3.5 17.5 11 25.5 24 10.5" fill="none" stroke="#1d2160" stroke-width="6" stroke-linejoin="round"/><circle cx="23.6" cy="9.6" r="4.6" fill="#1d2160"/><path d="M26 5.4 32 4l-3.6 6z" fill="#1d2160"/><circle cx="24.2" cy="8.8" r="1.2" fill="#fbe57a"/></svg>Ledgerlark</a>
+<p>Bookkeeping for small restaurants</p>
+</div></footer>
+<script src="main.js"></script>
+</body>
+</html>

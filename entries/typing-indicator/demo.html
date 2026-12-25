@@ -50,6 +50,14 @@ main {
 @media (prefers-reduced-motion: reduce) {
   .pop { animation: none; }
 }
+
+.pause {
+  min-width: 96px; min-height: 44px; border: 0; border-radius: 12px; position: relative;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.pause:active { transform: scale(0.97); }
+.pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.paused .pop { animation-play-state: paused; }
 </style>
 </head>
 <body>
@@ -61,6 +69,7 @@ main {
       <div class="bubble typing" id="typing" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
     </div>
     <p class="status" id="status" role="status"></p>
+    <button class="pause" id="pause" type="button">Pause</button>
   </div>
   <p class="hint">Watch: the dots bounce, then the message takes their place. It repeats.</p>
 </main>
@@ -77,11 +86,24 @@ const POP_MS = 200;
 const typing = document.getElementById('typing');
 const reply = document.getElementById('reply');
 const status = document.getElementById('status');
+const pause = document.getElementById('pause');
 const dots = Array.from(typing.children);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 document.documentElement.style.setProperty('--pop-ms', POP_MS + 'ms');
 
 let announced = false;  // the loop is spoken once, not every few seconds
+let paused = false;
+let pausedAt = 0;
+let skipped = 0;        // time spent paused, taken off the clock so the dots go on from where they stopped
+let raf = 0;
+let timer = 0;
+let dueAt = 0;          // when the bubble changes next
+let upcoming = false;   // which phase that is
+
+function wait(ms) {
+  dueAt = performance.now() + ms;
+  timer = setTimeout(function () { phase(upcoming); }, ms);
+}
 
 function phase(next) {
   typing.hidden = !next;
@@ -89,21 +111,37 @@ function phase(next) {
   (next ? typing : reply).classList.add('pop');
   if (!announced) status.textContent = next ? 'Sam is typing' : 'Sam replied';
   if (!next) announced = true;
-  setTimeout(function () { phase(!next); }, next ? TYPING_MS : READ_MS);
+  upcoming = !next;
+  wait(next ? TYPING_MS : READ_MS);
 }
 
 function frame(now) {
   dots.forEach(function (dot, i) {
-    const t = ((now - i * STAGGER_MS) % CYCLE_MS + CYCLE_MS) % CYCLE_MS;
+    const t = ((now - skipped - i * STAGGER_MS) % CYCLE_MS + CYCLE_MS) % CYCLE_MS;
     const lift = reduced.matches || t > BOUNCE_MS ? 0 : Math.sin(Math.PI * t / BOUNCE_MS);
     dot.style.transform = 'translateY(' + (-lift * BOUNCE_PX) + 'px)';
     dot.style.opacity = reduced.matches ? 1 : REST_OPACITY + (1 - REST_OPACITY) * lift;
   });
-  requestAnimationFrame(frame);
+  raf = requestAnimationFrame(frame);
 }
 
+pause.addEventListener('click', function () {
+  paused = !paused;
+  pause.textContent = paused ? 'Play' : 'Pause';
+  document.body.classList.toggle('paused', paused);
+  if (paused) {
+    pausedAt = performance.now();
+    clearTimeout(timer);
+    cancelAnimationFrame(raf);
+    return;
+  }
+  skipped += performance.now() - pausedAt;
+  wait(Math.max(0, dueAt - pausedAt));
+  raf = requestAnimationFrame(frame);
+});
+
 phase(true);
-requestAnimationFrame(frame);
+raf = requestAnimationFrame(frame);
 </script>
 </body>
 </html>

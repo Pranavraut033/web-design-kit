@@ -4,6 +4,7 @@ name: Drag lock
 also_called: trackpad dragging with drag lock
 tier: official
 sources: https://support.apple.com/guide/mac-help/change-pointer-control-settings-accessibility-unac899/mac
+originated: Synaptics=https://patents.google.com/patent/US5543591A/en
 component: any item
 behaviour: drag
 motion: follow

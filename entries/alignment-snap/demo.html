@@ -1,0 +1,292 @@
+<!-- ponytail: trackpad haptics are only a short vibration where the browser allows it; left out: snapping while resizing, snapping to the canvas itself and equal-spacing guides -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alignment guides with snapping</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.canvas {
+  position: relative; width: 100%; height: 230px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.obj {
+  position: absolute; left: 0; top: 0; display: grid; place-items: center;
+  background: var(--track); font-size: 13px; cursor: grab;
+}
+.obj.main { background: var(--accent); color: var(--on-accent); }
+.obj.held { cursor: grabbing; }
+.obj:focus { outline: none; }
+.obj:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.guides { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.guides line { stroke: var(--danger); stroke-width: 1; shape-rendering: crispEdges; }
+.btn {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="canvas" id="canvas" role="group" aria-label="Poster layout">
+      <svg class="guides" id="guides" aria-hidden="true"></svg>
+    </div>
+    <button class="btn" id="toggle" type="button" aria-pressed="true">Snapping</button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Drag a block past the others. Hold Control to switch snapping off. Arrow keys nudge.</p>
+</main>
+<script>
+const SNAP_PX = 4;
+const NUDGE_PX = 1;
+const NUDGE_BIG_PX = 10;
+const KEY_GUIDE_MS = 1200;
+const TICK_MS = 8;
+
+const SVG = 'http://www.w3.org/2000/svg';
+const ANCHORS = [0, 0.5, 1];   // near edge, centre, far edge
+
+const canvas = document.getElementById('canvas');
+const guides = document.getElementById('guides');
+const toggle = document.getElementById('toggle');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+const clamp = function (n, lo, hi) { return Math.min(hi, Math.max(lo, n)); };
+function room(o, axis) {   // the furthest position that stays on the canvas
+  return (axis ? canvas.clientHeight : Math.max(180, canvas.clientWidth)) - o.size[axis];
+}
+
+// pos and size are [horizontal, vertical]. Sizes are multiples, so nearby snap lines fall together.
+const objects = [
+  { name: 'Title', pos: [14, 18], size: [112, 40] },
+  { name: 'Photo', pos: [168, 128], size: [56, 80] },
+  { name: 'Drag', pos: [60, 138], size: [56, 40], main: true }
+];
+objects.forEach(function (o) {
+  const el = o.el = document.createElement('div');
+  el.className = o.main ? 'obj main' : 'obj';
+  el.tabIndex = 0;
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', o.name + ' block, arrow keys move it');
+  el.textContent = o.name;
+  el.style.width = o.size[0] + 'px';
+  el.style.height = o.size[1] + 'px';
+  canvas.insertBefore(el, guides);
+});
+
+let drag = null;
+let raf = 0;
+let guideTimer = 0;
+let lastGuides = '';
+
+function snapOn() { return toggle.getAttribute('aria-pressed') === 'true'; }
+
+function place(o) {
+  o.el.style.transform = 'translate(' + o.pos[0] + 'px,' + o.pos[1] + 'px)';
+}
+
+// Nearest position within SNAP_PX that lines up with another object, or raw itself.
+function snap(o, axis, raw) {
+  let best = raw, near = SNAP_PX + 0.001;
+  objects.forEach(function (other) {
+    if (other === o) return;
+    ANCHORS.forEach(function (a) {
+      ANCHORS.forEach(function (b) {
+        const at = other.pos[axis] + other.size[axis] * b - o.size[axis] * a;
+        if (Math.abs(at - raw) < near && at >= 0 && at <= room(o, axis)) {
+          near = Math.abs(at - raw);
+          best = at;
+        }
+      });
+    });
+  });
+  return best;
+}
+
+function clearGuides() {
+  clearTimeout(guideTimer);
+  guides.replaceChildren();
+  lastGuides = '';
+}
+
+// Draw a line for every alignment that is exact now. Returns the names of the objects lined up with.
+function showGuides(o) {
+  clearTimeout(guideTimer);
+  const lines = new Map(), names = new Set();
+  [0, 1].forEach(function (axis) {
+    const across = 1 - axis;
+    objects.forEach(function (other) {
+      if (other === o) return;
+      ANCHORS.forEach(function (a) {
+        ANCHORS.forEach(function (b) {
+          const at = o.pos[axis] + o.size[axis] * a;
+          if (at !== other.pos[axis] + other.size[axis] * b) return;
+          names.add(other.name);
+          const key = axis + ':' + at;
+          const span = lines.get(key) || { axis: axis, at: at, from: Infinity, to: -Infinity };
+          [o, other].forEach(function (p) {
+            span.from = Math.min(span.from, p.pos[across]);
+            span.to = Math.max(span.to, p.pos[across] + p.size[across]);
+          });
+          lines.set(key, span);
+        });
+      });
+    });
+  });
+  guides.replaceChildren.apply(guides, Array.from(lines.values()).map(function (l) {
+    const el = document.createElementNS(SVG, 'line');
+    const along = l.axis ? 'x' : 'y', fixed = l.axis ? 'y' : 'x';
+    el.setAttribute(fixed + 1, l.at);
+    el.setAttribute(fixed + 2, l.at);
+    el.setAttribute(along + 1, l.from);
+    el.setAttribute(along + 2, l.to);
+    return el;
+  }));
+  const now = Array.from(lines.keys()).join();
+  if (now && now !== lastGuides && !reduced.matches && navigator.vibrate) navigator.vibrate(TICK_MS);
+  lastGuides = now;
+  return Array.from(names);
+}
+
+// Always works from the free position under the pointer, so the object never drifts away from it.
+function update() {
+  raf = 0;
+  if (!drag) return;
+  const o = drag.o, on = snapOn() && !drag.ctrl;
+  [0, 1].forEach(function (axis) {
+    const raw = clamp(Math.round(drag.start[axis] + drag.by[axis]), 0, room(o, axis));
+    o.pos[axis] = on ? snap(o, axis, raw) : raw;
+  });
+  place(o);
+  if (on && drag.moved) drag.names = showGuides(o);
+  else { clearGuides(); drag.names = []; }
+}
+
+function queue() {
+  if (!raf) raf = requestAnimationFrame(update);
+}
+
+function track(e) {
+  drag.by = [e.clientX - drag.from[0], e.clientY - drag.from[1]];
+  drag.ctrl = e.ctrlKey;
+  if (drag.by[0] || drag.by[1]) drag.moved = true;
+}
+
+function say(o, names) {
+  status.textContent = names.length ? o.name + ' lines up with ' + names.join(' and ') : '';
+}
+
+function finish(back) {
+  const d = drag;
+  drag = null;
+  d.o.el.classList.remove('held');
+  clearGuides();
+  if (back) { d.o.pos = d.start; place(d.o); }
+  say(d.o, back ? [] : d.names);
+}
+
+canvas.addEventListener('pointerdown', function (e) {
+  // Some browsers report Control plus the main button as the second button.
+  if (drag || (e.button !== 0 && !(e.button === 2 && e.ctrlKey))) return;
+  const o = objects.find(function (p) { return p.el === e.target; });
+  if (!o) return;
+  clearGuides();
+  drag = {
+    o: o, id: e.pointerId, start: o.pos.slice(), from: [e.clientX, e.clientY],
+    by: [0, 0], ctrl: e.ctrlKey, moved: false, names: []
+  };
+  canvas.setPointerCapture(e.pointerId);
+  o.el.classList.add('held');
+});
+canvas.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  track(e);
+  queue();
+});
+canvas.addEventListener('pointerup', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  track(e);
+  if (drag.moved) update();
+  finish(false);
+});
+canvas.addEventListener('pointercancel', function (e) {
+  if (drag && e.pointerId === drag.id) finish(true);
+});
+// Control plus click opens a menu on some systems.
+canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+toggle.addEventListener('click', function () {
+  toggle.setAttribute('aria-pressed', !snapOn());
+  clearGuides();
+});
+
+addEventListener('keydown', function (e) {
+  if (drag) {
+    if (e.key === 'Escape') finish(true);
+    if (e.key === 'Control') { drag.ctrl = true; queue(); }
+    return;
+  }
+  const o = objects.find(function (p) { return p.el === document.activeElement; });
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!o || !by || e.altKey || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  const step = e.shiftKey ? NUDGE_BIG_PX : NUDGE_PX;
+  [0, 1].forEach(function (axis) {
+    o.pos[axis] = clamp(o.pos[axis] + by[axis] * step, 0, room(o, axis));
+  });
+  place(o);
+  if (!snapOn()) return;
+  say(o, showGuides(o));
+  guideTimer = setTimeout(clearGuides, KEY_GUIDE_MS);
+});
+addEventListener('keyup', function (e) {
+  if (drag && e.key === 'Control') { drag.ctrl = false; queue(); }
+});
+
+function placeAll() {
+  objects.forEach(function (o) {
+    o.pos[0] = clamp(o.pos[0], 0, room(o, 0));
+    place(o);
+  });
+}
+addEventListener('resize', placeAll);
+placeAll();
+</script>
+</body>
+</html>

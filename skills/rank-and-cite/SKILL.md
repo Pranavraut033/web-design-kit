@@ -4,13 +4,15 @@ description: >
   Optimize ONE marketing or landing page in the current repo for Google Search and AI answer engines
   (Google AI Overviews / AI Mode, ChatGPT Search, Perplexity, Claude) by editing the page's source in
   whatever stack it uses, then rendering it to confirm every fix landed. Covers meta/title/canonical,
-  headings, Open Graph tags (the share image itself is made by site-media), JSON-LD structured data, answer-first copy, and AI-crawler access. Use whenever
+  headings, Open Graph tags (not the share image: site-media), JSON-LD, answer-first copy, AI-crawler access, and by default
+  Google Search Console plus, on Cloudflare sites, Cloudflare Web Analytics. Use whenever
   the user says "SEO this page", "optimize this landing page for search", "make this page show up in AI answers",
   "AEO", "GEO", "get cited by ChatGPT/Perplexity", "fix the meta tags/schema on our homepage/pricing
-  page", even if they don't say SEO. Not for auditing a whole site or a URL with no source code (use
-  an audit skill such as seo-geo-aeo), not for cookie/consent/GDPR work (gdpr-audit), not for
+  page", even if they don't say SEO. Not for a whole-site audit or a URL with no source code, not for cookie/consent/GDPR work (gdpr-audit), not for
   load speed (page-speed) or more sign-ups or pricing blocks (conversion-blocks), and not for blog content
   strategy or keyword research.
+metadata:
+  author: Pranav Raut
 ---
 
 # SEO + AEO for one page
@@ -42,7 +44,7 @@ with JavaScript. Get the final HTML:
 
 - Prefer a running dev or preview server opened in a browser tool. Read the DOM's `<head>`, every
   `script[type="application/ld+json"]`, the headings and the visible text. If the user has a local
-  server manager (for example an `sp` panel), use it to start or find the server rather than
+  server manager, use it to start or find the server rather than
   starting a stray one.
 - If no server will run, build and read the generated HTML, or as a last resort read the source and
   say the check is source-only.
@@ -87,12 +89,33 @@ Fetch `robots.txt` and the deployed page. Check that AI search bots aren't block
 bot section) and that the deployed head matches what you built. A CDN or WAF can block bots even
 when robots.txt allows them, so if the user has Cloudflare or similar, tell them where to look.
 
+### 7. Measure (default, no need to be asked)
+Read `references/measure.md` at the start and send its request to the owner early, so the other steps
+can go on meanwhile. Do both parts for the user's own site, unless they said no counter or no Search Console:
+
+- **On Cloudflare (hosted there or proxied), with no other counter:** prepare Cloudflare Web Analytics. Draft the privacy text and
+  put the consent question to the owner first. The counter stays off until they have chosen. On any other host
+  add no counter; offer `privacy-analytics` in one line.
+- **Any host:** set up Google Search Console and submit the sitemap. This does not wait for the counter.
+
+Never add a second counter or remove one on your own. The owner signs in and does the dashboard
+clicks. You do the rest: the code, the verification tag or file, the sitemap, the draft text and the checks.
+**One** message holds the Search Console clicks, the consent choice, the privacy draft and
+anything only the owner can look up. The counter's
+clicks follow once the choice allows them. If the owner passes it over, list it once as open
+in the report and do not ask again.
+
+Pasting a code is the yes to put it in the source. Publishing and changing live legal text each need
+their own. Never say the counter needs no consent. Site not online yet: hand the clicks over for after launch.
+
 ## Report back
 End with a short summary:
 - what changed (file list), split into applied and waiting for approval
 - before/after for title, description and the main answer line
 - anything you couldn't verify (no dev server, JS-only content, live-only checks)
-- one line on measurement: Search Console's generative AI performance reports show AI Overview and
-  AI Mode impressions and clicks
+- measurement: what is set up, what waits for the owner, and where to look. With Cloudflare's counter, visits
+  are in its dashboard under Web Analytics. Searches are in Search Console, where the generative AI performance reports show
+  AI Overview and AI Mode impressions and clicks. Say which consent choice the owner made, and
+  if no counted visit has been confirmed yet
 
 No report files unless the user asks. The diff is the deliverable.

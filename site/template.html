@@ -10,87 +10,85 @@
 {{CANONICAL}}<meta property="og:type" content="website">
 <meta property="og:title" content="{{TITLE}}">
 <meta property="og:description" content="{{DESCRIPTION}}">
-<meta name="twitter:card" content="summary">
+<link rel="icon" href="site/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site/site.css?v={{BUILD}}">
+<noscript><style>.demo, .finder, .search { display: none; }</style></noscript>
 <script type="application/ld+json">{{JSONLD}}</script>
 </head>
 <body>
-<header class="hero">
-  <div class="wrap hero-grid">
-    <div class="title">
-      <div class="slate"><span>UI interactions</span><span>Sheets <b>{{TOTAL}}</b></span><span>By {{AUTHOR}}</span></div>
-      <h1><span class="line"><span>{{TOTAL}} UI interactions</span></span> <span class="line"><span>you can <em>press,</em></span></span> <span class="line"><span><em>drag and hover.</em></span></span></h1>
-      <p>A free reference of the small motions that make apps feel right: ripple, rubber-band scrolling, bottom sheets, swipe actions and many more, from iOS, Android, Material and the web. Each one has a name, a plain description and a working demo on this page.</p>
-      <div class="actions">
-        <a class="btn primary" href="#gallery">Browse the sheets</a>
-        <a class="btn secondary" href="{{DONATE_HREF}}"{{DONATE_ATTRS}}>Support this work</a>
-      </div>
-    </div>
-    <!-- Decorative: a pencil test of a bouncing ball on stacked animation sheets, shot on twos. -->
-    <div class="table" aria-hidden="true">
-      <div class="psheet s3"></div>
-      <div class="psheet s2"></div>
-      <div class="psheet s1">
-        <span class="fr">FR <b id="fr">001</b></span>
-        <span class="scene">SC 01 · squash and stretch</span>
-        <svg viewBox="0 0 320 240" role="presentation">
-          <path class="arc" d="M30 184 Q73.5 -116 117 184 Q160.5 -16 204 184 Q247.5 64 291 184"/>
-          <line class="ground" x1="12" y1="200" x2="308" y2="200"/>
-          <g class="chart"><line x1="306" y1="36" x2="306" y2="188"/><line x1="300" y1="36" x2="312" y2="36"/><line x1="302" y1="44" x2="310" y2="44"/><line x1="302" y1="58" x2="310" y2="58"/><line x1="302" y1="80" x2="310" y2="80"/><line x1="302" y1="112" x2="310" y2="112"/><line x1="302" y1="150" x2="310" y2="150"/><line x1="300" y1="188" x2="312" y2="188"/></g>
-          <g id="ghosts"><ellipse class="ghost"/><ellipse class="ghost"/><ellipse class="ghost"/><ellipse class="ghost"/></g>
-          <ellipse id="ball" cx="30" cy="84" rx="16" ry="16"/>
-        </svg>
-      </div>
-    </div>
-  </div>
-  <div class="marquee" aria-hidden="true"><div>{{MARQUEE}}{{MARQUEE}}</div></div>
+<a class="skip" href="#gallery">Skip to the sheets</a>
+<a class="skip" href="#foot">Skip to the footer</a>
+<div class="pegbar">
   <div class="wrap">
-    <dl class="facts">
-      <div><dt>Interactions</dt><dd>{{TOTAL}}</dd></div>
-      <div><dt>Groups</dt><dd>{{GROUPS}}</dd></div>
-      <div><dt>With a source link</dt><dd>{{SOURCED}}</dd></div>
-      <div><dt>Updated</dt><dd>{{UPDATED}}</dd></div>
-    </dl>
+    <div class="lead">
+      <a class="brand" href="index.html" aria-label="{{SITE_NAME}}, home"><img src="site/favicon.svg" alt="" width="24" height="24"><span>{{SITE_NAME}}</span></a>
+      <p class="count" aria-hidden="true"><span>Sheet </span><b id="count">001</b> / {{TOTAL}}<i id="group"></i></p>
+    </div>
+    <form class="search" role="search" onsubmit="return false">
+      <label class="sr" for="q">Search the interactions</label>
+      <input type="search" id="q" placeholder="Search {{TOTAL}} interactions" autocomplete="off" spellcheck="false" aria-describedby="q-keys">
+      <span class="sr" id="q-keys">Enter goes to the first match, Escape clears.</span>
+      <kbd id="q-key" aria-hidden="true" hidden></kbd>
+    </form>
+    <nav aria-label="Page">
+      <a href="about.html">About</a>
+      <a class="wide" href="how-it-was-built.html">How it was built</a>
+      <a class="wide" href="{{DONATE_HREF}}"{{DONATE_ATTRS}}>Support this work</a>
+    </nav>
+  </div>
+</div>
+<header class="hero">
+  <div class="wrap">
+    <div class="leaf title">
+      <div class="slate"><span>{{SITE_NAME}}</span><span>Skills <b>{{SKILLS}}</b></span><span>Interactions <b>{{TOTAL}}</b></span><span>By {{AUTHOR}}</span></div>
+      <h1><span class="line">Stop your agent from</span> <span class="line">making <em>generic UI.</em></span></h1>
+      <div class="lede">
+        <div>
+          <p>Web Design Kit gives your coding agent the jobs a design team would split up: brand, words, motion, accessibility and a last look in the browser.</p>
+          <p>Its motion comes from {{TOTAL}} interactions you can <em class="word" data-word="press">press</em>, <em class="word" data-word="drag">drag</em> and <em class="word" data-word="hover">hover</em> below.</p>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="#install">Get the skills</a>
+          <a class="btn secondary" href="#gallery">Try the interactions</a>
+        </div>
+      </div>
+      <section class="compare" aria-labelledby="compare-h">
+        <h2 class="label" id="compare-h">Same prompt, with and without the kit</h2>
+{{COMPARE}}
+      </section>
+      <section class="install" id="install" aria-labelledby="install-h">
+        <h2 class="label" id="install-h">Install the kit</h2>
+        {{KIT_NOTE}}<p>Paste this into your coding agent. It does the rest and tells you when it is done.</p>
+        <div class="prompt">
+          <pre id="install-prompt" tabindex="0" aria-label="Install prompt">{{INSTALL_PROMPT}}</pre>
+          <button class="btn primary copy" type="button" data-copy="install-prompt" hidden>Copy the prompt</button>
+        </div>
+        <details>
+          <summary>Rather do it yourself in Claude Code?</summary>
+          <p>Type these two lines into Claude Code, one after the other, then restart it.</p>
+          <pre tabindex="0" aria-label="Claude Code commands">/plugin marketplace add {{KIT_REPO}}
+/plugin install web-design-kit@web-design-kit</pre>
+        </details>
+        <p>After that, ask for a page the way you always do. The kit is free to use, change and share under the MIT licence. <a href="about.html#skills">See what each skill does</a></p>
+      </section>
+    </div>
   </div>
 </header>
 
-<section class="wrap read" aria-labelledby="read-h">
-  <h2 class="label" id="read-h">How to read a sheet</h2>
-  <ol>
-    <li><b>Name and number.</b> Every interaction has one agreed name, so a designer and a developer can ask for the same thing.</li>
-    <li><b>Where it comes from.</b> Blue labels say who documents it: Apple, Android, Material 3, Microsoft Fluent, the web platform, research, or community practice.</li>
-    <li><b>Try it, then check the source.</b> The demo is live. The source link under it goes to the page that describes the interaction.</li>
-  </ol>
-</section>
-
-<nav class="tabs" aria-label="Groups of interactions">
-  <div class="wrap">
+<!-- The group tabs stay under the top bar while the sheets scroll; the search is in the top bar. -->
+<div class="finder">
+  <nav class="tabs" aria-label="Groups of interactions">
+    <div class="wrap">
 {{TABS}}
-  </div>
-</nav>
-<main class="wrap" id="gallery">
+    </div>
+  </nav>
+</div>
+<main class="wrap" id="gallery" tabindex="-1">
+  <h2 class="galleryhead">UI Interactions: {{TOTAL}} microinteractions with live demos</h2>
+  <p class="sr" role="status" id="q-status"></p>
+  <p class="none" id="none" hidden>No interaction matches that search. <button type="button" id="q-clear">Clear the search</button></p>
 {{SECTIONS}}
-
-  <section class="faq" aria-labelledby="faq-h">
-    <h2 class="label" id="faq-h">Questions</h2>
-    <div>
-      <h3>What is a UI microinteraction?</h3>
-      <p>A microinteraction is one small moment of motion or feedback in an interface: a button that shrinks while pressed, a list that stretches at its end, a switch whose thumb slides across. It shows the person that the app noticed their action and what happened as a result.</p>
-    </div>
-    <div>
-      <h3>Where do these interactions come from?</h3>
-      <p>{{ORIGIN_SENTENCE}} Interactions marked Community are common practice that no platform page documents yet.</p>
-    </div>
-    <div>
-      <h3>Do the demos need a library?</h3>
-      <p>Almost none do. Each demo is a single HTML file with plain CSS and JavaScript and makes no request to another site. The exception is a handful of Material components (ripple, switch, slider, tabs, text field, FAB), which use Google's Material Web library, stored with this site, so they show the official behaviour. Every demo works with mouse, touch and keyboard, and has a calmer version for people who turn on reduced motion.</p>
-    </div>
-    <div>
-      <h3>What do official, standard and awwwards-style mean?</h3>
-      <p>Official means a platform documents the interaction. Standard means it is common practice in shipped apps. Awwwards-style means the kind of interaction seen on websites featured on Awwwards (awwwards.com). This site is not featured on Awwwards and is not connected to it.</p>
-    </div>
-  </section>
-
   <section class="support" id="support" aria-labelledby="support-h">
     <div>
       <h2 id="support-h">Made by {{AUTHOR}}</h2>
@@ -99,7 +97,7 @@
     {{DONATE_BLOCK}}
   </section>
 </main>
-<footer class="wrap foot"><span>© {{YEAR}} {{AUTHOR}}</span><span>This page sets no cookies and loads nothing from other sites.</span>{{LEGAL_LINKS}}</footer>
+<footer class="wrap foot" id="foot" tabindex="-1"><span>© {{YEAR}} {{AUTHOR}}</span><a href="how-it-was-built.html">How it was built</a><span>This page sets no cookies.</span><span>Company names belong to their owners. None of them, nor Awwwards, is connected to this site or endorses it.</span>{{LEGAL_LINKS}}</footer>
 <script src="site/site.js?v={{BUILD}}"></script>
 </body>
 </html>

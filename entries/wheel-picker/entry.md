@@ -4,6 +4,7 @@ name: Wheel picker
 also_called: wheels picker, scroll-dependent wheel list
 tier: official
 sources: https://developer.apple.com/design/human-interface-guidelines/pickers, https://developer.android.com/develop/ui/compose/touch-input/scroll/scroll-modifiers
+originated: Apple=https://patents.google.com/patent/US20080165149A1/en
 component: picker
 behaviour: scroll
 motion: scale, snap
@@ -14,7 +15,7 @@ status: draft
 
 ## What it does
 
-Values sit on a drum that turns as you drag it. Rows get smaller and fainter away from the centre. A flick keeps turning, slows down and stops on a row. The demo sets an alarm time.
+Values sit on a drum that turns as you drag it. Rows get smaller and fainter away from the centre. A flick keeps turning, slows down and stops on a row. Dragging and the arrow keys loop without an end: after 23 or 59 comes 00, in both directions. A mouse wheel stops at the first and last number, so the page can scroll on. The demo sets an alarm time.
 
 ## When to use
 
@@ -38,8 +39,6 @@ Starting values tuned by eye. None is taken from a platform source unless its ro
 | `FLICK_ROWS_PER_S` | 3 | Speed above which a release counts as a flick |
 | `STIFFNESS` | 220 | Snap spring stiffness |
 | `DAMPING` | 28 | Snap spring damping |
-| `RUBBER_RATIO` | 0.55 | How much the drum gives past an end |
-| `RUBBER_SIZE_ROWS` | 3 | Limit of the pull past an end, in rows |
 | `VELOCITY_WINDOW_MS` | 80 | Recent movement used to measure flick speed |
 | `MAX_FLICK_ROWS_PER_S` | 40 | Fastest flick allowed |
 | `TAP_SLOP_PX` | 5 | Movement still counted as a tap |

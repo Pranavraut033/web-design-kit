@@ -1,0 +1,202 @@
+<!-- ponytail: loads are timers of fixed length; no minimum display time, which some versions add so that the spinner cannot flash; the timer bar is normally invisible -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delayed loading indicator</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { padding: 16px; gap: 12px; }
+.cases { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+.case { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+button {
+  min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px;
+  background: var(--track); color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.case button { background: var(--accent); color: var(--on-accent); }
+button:active { transform: scale(0.97); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-disabled="true"] { opacity: 0.5; cursor: default; transform: none; }
+.panel {
+  position: relative; height: 104px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); display: grid; place-items: center; text-align: center;
+}
+.content { margin: 0; font-size: 14px; line-height: 1.4; }
+.content strong { display: block; font-weight: 600; }
+.content span { color: var(--muted); }
+.panel.spinning .content { visibility: hidden; }
+.spin {
+  display: none; position: absolute; left: calc(50% - 16px); top: calc(50% - 16px);
+  width: 32px; height: 32px; fill: none; stroke-width: 2.5; stroke-linecap: round;
+}
+.spin circle { stroke: var(--track); }
+.spin path { stroke: var(--accent); }
+.spin g { transform-origin: 12px 12px; animation: turn 800ms linear infinite; }
+.panel.spinning .spin { display: block; animation: appear var(--fade-ms) linear; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes pulse { 50% { opacity: 0.4; } }
+.timer { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.timer i { display: block; height: 100%; background: var(--muted); transform: scaleX(0); transform-origin: left; }
+.note { margin: 0; min-height: 3.9em; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.sr {
+  position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button { transition: none; }
+  button:active { transform: none; }
+  .panel.spinning .spin { animation: none; }
+  .spin g { animation: pulse 1600ms ease-in-out infinite; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="cases">
+      <div class="case" id="fast">
+        <button type="button">Fast load</button>
+        <div class="panel">
+          <p class="content"><span>Empty</span></p>
+          <svg class="spin" viewBox="0 0 24 24" role="img" aria-label="Loading"><g><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/></g></svg>
+        </div>
+        <div class="timer" aria-hidden="true"><i></i></div>
+        <p class="note"></p>
+      </div>
+      <div class="case" id="slow">
+        <button type="button">Slow load</button>
+        <div class="panel">
+          <p class="content"><span>Empty</span></p>
+          <svg class="spin" viewBox="0 0 24 24" role="img" aria-label="Loading"><g><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/></g></svg>
+        </div>
+        <div class="timer" aria-hidden="true"><i></i></div>
+        <p class="note"></p>
+      </div>
+    </div>
+    <button id="cancel" type="button" aria-disabled="true">Cancel loading</button>
+    <p class="sr" id="live" aria-live="polite"></p>
+  </div>
+  <p class="hint">Try both. The bar shows the hidden wait: the spinner appears only if the bar fills up.</p>
+</main>
+<script>
+const WAIT_MS = 300;
+const FAST_MS = 200;
+const SLOW_MS = 2000;
+const FADE_MS = 120;
+const RECIPES = [['Tomato soup', '25 min'], ['Lemon rice', '20 min'], ['Bean stew', '40 min'], ['Flat bread', '30 min']];
+
+const live = document.getElementById('live');
+const cancelBtn = document.getElementById('cancel');
+document.getElementById('stage').style.setProperty('--fade-ms', FADE_MS + 'ms');
+
+function makeCase(id, loadMs) {
+  const root = document.getElementById(id);
+  const panel = root.querySelector('.panel');
+  const content = root.querySelector('.content');
+  const note = root.querySelector('.note');
+  const bar = root.querySelector('.timer i').animate(
+    [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: WAIT_MS, fill: 'both' });
+  bar.cancel();
+  const self = { loading: false, cancel: cancel };
+  let wait = 0;
+  let load = 0;
+  let next = 0;
+
+  function clear() {
+    clearTimeout(wait);
+    clearTimeout(load);
+    panel.classList.remove('spinning');
+    self.loading = false;
+  }
+
+  // Every load starts the wait again. Until it ends, what was there stays there.
+  function start() {
+    clear();
+    self.loading = true;
+    note.textContent = 'Waiting…';
+    bar.cancel();
+    bar.play();
+    wait = setTimeout(showSpinner, WAIT_MS);
+    load = setTimeout(arrive, loadMs);
+    update();
+  }
+
+  function showSpinner() {
+    panel.classList.add('spinning');
+    note.textContent = 'Wait of ' + WAIT_MS + ' ms is over: spinner shown';
+    live.textContent = 'Loading';
+  }
+
+  function arrive() {
+    const waited = panel.classList.contains('spinning');
+    clear();
+    if (!waited) bar.pause();
+    const recipe = RECIPES[next++ % RECIPES.length];
+    const title = document.createElement('strong');
+    const time = document.createElement('span');
+    title.textContent = recipe[0];
+    time.textContent = recipe[1];
+    content.replaceChildren(title, time);
+    note.textContent = 'Loaded in ' + loadMs + ' ms: ' + (waited ? 'spinner after ' + WAIT_MS + ' ms' : 'no spinner');
+    live.textContent = recipe[0] + ' loaded';
+    update();
+  }
+
+  function cancel() {
+    if (!self.loading) return;
+    clear();
+    bar.cancel();
+    note.textContent = 'Cancelled';
+    live.textContent = 'Loading cancelled';
+    update();
+  }
+
+  root.querySelector('button').addEventListener('click', start);
+  return self;
+}
+
+const cases = [makeCase('fast', FAST_MS), makeCase('slow', SLOW_MS)];
+
+function update() {
+  cancelBtn.setAttribute('aria-disabled', !cases.some(function (c) { return c.loading; }));
+}
+cancelBtn.addEventListener('click', function () {
+  cases.forEach(function (c) { c.cancel(); });
+});
+</script>
+</body>
+</html>

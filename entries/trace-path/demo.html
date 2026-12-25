@@ -1,0 +1,263 @@
+<!-- ponytail: one character with three strokes; no sound, no scoring and no later step without the guide -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guided tracing</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+  --pulse-ms: 260ms; --nudge-ms: 320ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.title { margin: 0; font-size: 16px; font-weight: 600; }
+.pad {
+  display: block; width: 220px; height: 220px; border: 1px solid var(--line); border-radius: 14px;
+  cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pad:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pad path, .pad line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.cross { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 1 6; }
+.pale { stroke: var(--track); stroke-width: 17; }
+.guide { stroke: var(--accent); stroke-width: 5; stroke-dasharray: 8 11; }
+.ink { stroke: var(--text); stroke-width: 17; }
+.ink.full { animation: pulse var(--pulse-ms) ease-out; }
+.handle circle { fill: var(--accent); }
+.handle path { stroke: var(--on-accent); stroke-width: 3; }
+.nudge { transform-box: fill-box; transform-origin: center; animation: nudge var(--nudge-ms) ease-out; }
+@keyframes pulse { 40% { stroke-width: 23; } }
+@keyframes nudge { 40% { transform: scale(1.35); } }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+.row { display: flex; gap: 8px; }
+.btn {
+  min-width: 104px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.btn.main { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.btn:disabled { border-color: var(--track); background: var(--track); color: var(--muted); cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ink.full, .nudge { animation: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <p class="title">Trace the character for “big”</p>
+    <svg class="pad" id="pad" viewBox="0 0 200 200" tabindex="0" role="slider"
+      aria-label="Trace the stroke. Hold the right arrow key." aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <line class="cross" x1="100" y1="6" x2="100" y2="194"/>
+      <line class="cross" x1="6" y1="100" x2="194" y2="100"/>
+      <g id="pale"></g>
+      <path class="guide" id="guide"/>
+      <g id="inks"></g>
+      <g class="handle" id="handle">
+        <g id="knob"><circle r="14"/><path d="M-5 0H5M1 -5L6 0L1 5"/></g>
+      </g>
+    </svg>
+    <p class="status" id="status" aria-live="polite"></p>
+    <div class="row">
+      <button class="btn" id="clear" type="button">Clear</button>
+      <button class="btn main" id="check" type="button" disabled>Check</button>
+    </div>
+  </div>
+  <p class="hint">Pull the arrow along the dashes. Or focus the character and hold the right arrow key.</p>
+</main>
+<script>
+const START_UNITS = 28;
+const PATH_UNITS = 24;
+const AHEAD_UNITS = 10;
+const STEP_UNITS = 3;
+const SNAP_UNITS = 8;
+const KEY_UNITS_S = 90;
+
+// In writing order, each drawn from its start to its end.
+const STROKES = [
+  'M34 76 L166 72',
+  'M100 26 C101 84 94 136 34 174',
+  'M102 78 C110 118 132 152 168 172'
+];
+
+const pad = document.getElementById('pad');
+const guide = document.getElementById('guide');
+const handle = document.getElementById('handle');
+const knob = document.getElementById('knob');
+const status = document.getElementById('status');
+const clearBtn = document.getElementById('clear');
+const checkBtn = document.getElementById('check');
+
+function addPath(parent, className, d) {
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('class', className);
+  p.setAttribute('d', d);
+  document.getElementById(parent).append(p);
+  return p;
+}
+STROKES.forEach(function (d) { addPath('pale', 'pale', d); });
+const inks = STROKES.map(function (d) { return addPath('inks', 'ink', d); });
+const lengths = inks.map(function (p) { return p.getTotalLength(); });
+
+let stroke = 0;      // the current stroke; STROKES.length when all are done
+let inked = 0;       // how much of it is filled
+let drag = null;     // { id, x, y, from }
+let keyDown = false;
+let raf = 0;
+let last = 0;
+
+function render() {
+  inks.forEach(function (p, i) {
+    const n = i < stroke ? lengths[i] : i === stroke ? inked : 0;
+    p.style.visibility = n > 0.5 ? 'visible' : 'hidden';
+    p.style.strokeDasharray = i < stroke ? 'none' : n + ' ' + (lengths[i] + 20);
+    p.classList.toggle('full', i < stroke);
+  });
+  const open = stroke < STROKES.length;
+  guide.style.display = handle.style.display = open ? '' : 'none';
+  pad.style.cursor = open ? '' : 'default';
+  const percent = open ? Math.round(inked / lengths[stroke] * 100) : 100;
+  pad.setAttribute('aria-valuenow', percent);
+  pad.setAttribute('aria-valuetext', open
+    ? 'Stroke ' + (stroke + 1) + ' of ' + STROKES.length + ', ' + percent + ' percent' : 'All strokes done');
+  clearBtn.disabled = stroke === 0 && inked === 0;
+  checkBtn.disabled = open;
+  if (!open) return;
+  guide.setAttribute('d', STROKES[stroke]);
+  const at = inks[stroke].getPointAtLength(inked);
+  const a = inks[stroke].getPointAtLength(Math.max(0, inked - 1));
+  const b = inks[stroke].getPointAtLength(Math.min(lengths[stroke], inked + 1));
+  const turn = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  handle.setAttribute('transform', 'translate(' + at.x + ' ' + at.y + ') rotate(' + turn + ')');
+}
+
+function advance(to) {
+  inked = to;
+  if (inked < lengths[stroke] - SNAP_UNITS) return;
+  stroke++;
+  inked = 0;
+  drag = null; keyDown = false;  // each stroke needs its own pull
+  status.textContent = stroke < STROKES.length
+    ? 'Stroke ' + (stroke + 1) + ' of ' + STROKES.length : 'All strokes done. Press Check.';
+}
+
+// Move the ink to the point just ahead that is nearest to the finger, if the finger is on the path.
+function follow(x, y) {
+  let best = PATH_UNITS, to = inked;
+  const end = Math.min(lengths[stroke], inked + AHEAD_UNITS);
+  for (let s = inked; s <= end; s += 1) {
+    const p = inks[stroke].getPointAtLength(s);
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < best) { best = d; to = s; }
+  }
+  if (to > inked) advance(to);
+}
+
+function toPad(e) {
+  const m = pad.getScreenCTM().inverse();
+  return { x: e.clientX * m.a + m.e, y: e.clientY * m.d + m.f };
+}
+
+function reset() {
+  stroke = 0; inked = 0; drag = null; keyDown = false;
+  checkBtn.textContent = 'Check';
+  status.textContent = 'Stroke 1 of ' + STROKES.length;
+  render();
+}
+
+pad.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag || stroke === STROKES.length) return;
+  const p = toPad(e);
+  const at = inks[stroke].getPointAtLength(inked);
+  if (Math.hypot(p.x - at.x, p.y - at.y) > START_UNITS) {
+    status.textContent = 'Start at the arrow';
+    knob.classList.remove('nudge');
+    knob.getBoundingClientRect();  // restart the pulse
+    knob.classList.add('nudge');
+    return;
+  }
+  pad.setPointerCapture(e.pointerId);
+  status.textContent = 'Stroke ' + (stroke + 1) + ' of ' + STROKES.length;
+  drag = { id: e.pointerId, x: p.x, y: p.y, from: inked };
+});
+pad.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const p = toPad(e);
+  const from = { x: drag.x, y: drag.y };
+  const steps = Math.max(1, Math.ceil(Math.hypot(p.x - from.x, p.y - from.y) / STEP_UNITS));
+  drag.x = p.x; drag.y = p.y;
+  for (let i = 1; i <= steps && drag; i++) {
+    follow(from.x + (p.x - from.x) * i / steps, from.y + (p.y - from.y) * i / steps);
+  }
+  render();
+});
+function lift(e) { if (drag && e.pointerId === drag.id) drag = null; }
+pad.addEventListener('pointerup', lift);
+pad.addEventListener('pointercancel', lift);
+
+function tick(now) {
+  const dt = last ? Math.min(0.032, Math.max(0, now - last) / 1000) : 1 / 60;
+  last = now;
+  if (keyDown) advance(inked + KEY_UNITS_S * dt);
+  render();
+  raf = keyDown ? requestAnimationFrame(tick) : 0;
+}
+pad.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && drag) {
+    inked = drag.from; drag = null;
+    render();
+  }
+  if (e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  if (e.repeat || drag || stroke === STROKES.length) return;
+  keyDown = true;
+  if (!raf) { last = 0; raf = requestAnimationFrame(tick); }
+});
+pad.addEventListener('keyup', function (e) { if (e.key === 'ArrowRight') keyDown = false; });
+pad.addEventListener('blur', function () { keyDown = false; });
+
+clearBtn.addEventListener('click', function () {
+  reset();
+  pad.focus({ preventScroll: true });  // Clear is now disabled and cannot keep focus
+});
+checkBtn.addEventListener('click', function () {
+  if (checkBtn.textContent === 'Again') {
+    reset();
+    pad.focus({ preventScroll: true });
+    return;
+  }
+  checkBtn.textContent = 'Again';
+  status.textContent = 'Correct';
+});
+
+reset();
+</script>
+</body>
+</html>

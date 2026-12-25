@@ -1,0 +1,282 @@
+<!-- ponytail: the other people are three simulated guests on a timer and the shared board is drawn; left out the emoji wheel (a row of buttons instead) -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floating reactions</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.view {
+  position: relative; overflow: hidden; width: 100%; height: 230px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg); cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.view.idle { cursor: default; }
+.view:focus-visible, .pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.note {
+  position: absolute; width: 27%; padding: 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--muted); font-size: 13px; pointer-events: none;
+}
+.layer { position: absolute; inset: 0; pointer-events: none; }
+.emoji { position: absolute; line-height: 1; opacity: 0; white-space: nowrap; }
+.name {
+  position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; padding: 2px 6px;
+  border-radius: 8px; background: var(--text); color: var(--surface); font-size: 11px; line-height: 1.3;
+}
+
+.picks { display: flex; gap: 4px; }
+.pick {
+  width: 44px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 12px;
+  background: none; color: inherit; font-size: 24px; line-height: 1; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.pick:active { background: var(--track); }
+.pick[aria-current="true"] { border-color: var(--accent); }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pick { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="view" id="view" tabindex="0" role="button" aria-label="Shared trip board. Press to release reactions, hold for a stream">
+      <div class="note" style="left: 6%; top: 14%">Route</div>
+      <div class="note" style="left: 37%; top: 40%">Tent</div>
+      <div class="note" style="left: 67%; top: 20%">Food</div>
+      <div class="layer" id="layer" aria-hidden="true"></div>
+    </div>
+    <div class="picks" id="picks" role="group" aria-label="Choose an emoji and send it">
+      <button class="pick" type="button" aria-label="Heart">❤️</button>
+      <button class="pick" type="button" aria-label="Party">🎉</button>
+      <button class="pick" type="button" aria-label="Clapping">👏</button>
+      <button class="pick" type="button" aria-label="Laughing">😂</button>
+      <button class="pick" type="button" aria-label="Fire">🔥</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Pick an emoji, then tap the board again and again, or hold. A pause or Escape puts the emoji away.</p>
+</main>
+<script>
+const BURST_COUNT = 6;
+const GUEST_COUNT = 3;
+const STREAM_DELAY_MS = 250;
+const STREAM_STEP_MS = 90;
+const FLOAT_MS = 1900;
+const RISE_PX = 150;
+const MIN_RISE_PX = 40;
+const SWAY_PX = 14;
+const SPREAD_PX = 36;
+const SIZE_MIN_PX = 20;
+const SIZE_MAX_PX = 34;
+const GUEST_MIN_MS = 1500;
+const GUEST_MAX_MS = 4000;
+const MAX_LIVE = 90;
+const STILL_MS = 1000;
+const STATUS_MS = 1500;
+const PUT_AWAY_MS = 6000;
+
+const GUESTS = ['Guest 1', 'Guest 2', 'Guest 3'];
+
+const view = document.getElementById('view');
+const layer = document.getElementById('layer');
+const status = document.getElementById('status');
+const picks = Array.from(document.querySelectorAll('.pick'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let current = picks[0];   // the emoji in hand, or null when put away
+let held = false;
+let pointer = null;
+let point = { x: 0, y: 0 };
+let streamTimer = 0, statusTimer = 0, awayTimer = 0;
+
+function between(a, b) { return a + Math.random() * (b - a); }
+
+function choose(pick) {
+  current = pick;
+  picks.forEach(function (p) {
+    if (p === pick) p.setAttribute('aria-current', 'true');
+    else p.removeAttribute('aria-current');
+  });
+  view.classList.toggle('idle', !pick);
+}
+
+function say(text) {
+  clearTimeout(statusTimer);
+  status.textContent = text;
+  statusTimer = setTimeout(function () { status.textContent = ''; }, STATUS_MS);
+}
+
+function putAway() {
+  clearTimeout(awayTimer);
+  choose(null);
+  say('Emoji put away');
+}
+// Starts the wait again after each reaction; a stream counts as one until it is let go.
+function waitToPutAway() {
+  clearTimeout(awayTimer);
+  if (!held) awayTimer = setTimeout(putAway, PUT_AWAY_MS);
+}
+
+function float(emoji, x, y, name) {
+  const el = document.createElement('span');
+  el.className = 'emoji';
+  el.textContent = emoji;
+  el.style.left = x + between(-SPREAD_PX, SPREAD_PX) / 2 + 'px';
+  el.style.top = y + between(-SPREAD_PX, SPREAD_PX) / 4 + 'px';
+  el.style.fontSize = between(SIZE_MIN_PX, SIZE_MAX_PX) + 'px';
+  if (name) {
+    const tag = document.createElement('span');
+    tag.className = 'name';
+    tag.textContent = name;
+    el.appendChild(tag);
+  }
+  if (layer.childElementCount >= MAX_LIVE) layer.firstElementChild.remove();
+  layer.appendChild(el);
+
+  let frames, ms;
+  if (reduced.matches) {
+    ms = STILL_MS;
+    const still = 'translate(-50%, -50%)';
+    frames = [
+      { transform: still, opacity: 1 },
+      { transform: still, opacity: 1, offset: 1 - 150 / STILL_MS },
+      { transform: still, opacity: 0 }
+    ];
+  } else {
+    ms = FLOAT_MS * between(0.75, 1.25);
+    const rise = Math.max(MIN_RISE_PX, Math.min(y - SIZE_MAX_PX / 2, RISE_PX * between(0.75, 1.25)));
+    const drift = between(-SPREAD_PX, SPREAD_PX);
+    const sway = between(-SWAY_PX, SWAY_PX);
+    const at = function (part, side, scale) {
+      return 'translate(-50%, -50%) translate(' + (drift * part + side) + 'px,' + -rise * part + 'px) scale(' + scale + ')';
+    };
+    frames = [
+      { transform: at(0, 0, 0.3), opacity: 0 },
+      { transform: at(0.12, sway / 2, 1.1), opacity: 1, offset: 0.1 },
+      { transform: at(0.4, sway, 1), opacity: 1, offset: 0.35 },
+      { transform: at(0.72, -sway, 1), opacity: 1, offset: 0.65 },
+      { transform: at(1, 0, 0.9), opacity: 0 }
+    ];
+  }
+  el.animate(frames, { duration: ms }).onfinish = function () { el.remove(); };
+}
+
+function burst(x, y) {
+  for (let i = 0; i < BURST_COUNT; i++) float(current.textContent, x, y);
+  say('You sent: ' + current.getAttribute('aria-label'));
+  waitToPutAway();
+}
+
+function press(x, y) {
+  if (held) return;
+  if (!current) return say('Pick an emoji first');
+  held = true;
+  point = { x: x, y: y };
+  burst(x, y);
+  streamTimer = setTimeout(stream, STREAM_DELAY_MS);
+}
+function stream() {
+  float(current.textContent, point.x, point.y);
+  streamTimer = setTimeout(stream, STREAM_STEP_MS);
+}
+function release() {
+  if (!held) return;
+  held = false;
+  pointer = null;
+  clearTimeout(streamTimer);
+  waitToPutAway();
+}
+
+function local(e) {
+  const r = view.getBoundingClientRect();
+  return {
+    x: Math.min(r.width, Math.max(0, e.clientX - r.left)),
+    y: Math.min(r.height, Math.max(0, e.clientY - r.top))
+  };
+}
+
+view.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || held) return;
+  const p = local(e);
+  press(p.x, p.y);
+  if (held) { pointer = e.pointerId; view.setPointerCapture(pointer); }
+});
+view.addEventListener('pointermove', function (e) {
+  if (e.pointerId === pointer) point = local(e);
+});
+view.addEventListener('pointerup', function (e) { if (e.pointerId === pointer) release(); });
+view.addEventListener('pointercancel', function (e) { if (e.pointerId === pointer) release(); });
+view.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+view.addEventListener('keydown', function (e) {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+  if (!e.repeat) press(view.clientWidth / 2, view.clientHeight * 0.75);
+});
+view.addEventListener('keyup', function (e) {
+  if ((e.key === ' ' || e.key === 'Enter') && pointer === null) release();
+});
+view.addEventListener('blur', release);
+
+picks.forEach(function (pick) {
+  pick.addEventListener('click', function () {
+    choose(pick);
+    burst(view.clientWidth / 2, view.clientHeight - SIZE_MAX_PX);
+  });
+});
+
+// On the document, because some browsers do not focus a button when it is clicked.
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || !current) return;
+  release();
+  putAway();
+});
+
+function guest() {
+  if (!document.hidden) {
+    const name = GUESTS[Math.floor(Math.random() * GUESTS.length)];
+    const emoji = picks[Math.floor(Math.random() * picks.length)].textContent;
+    const x = view.clientWidth * between(0.2, 0.8);
+    const y = view.clientHeight * between(0.6, 0.85);
+    for (let i = 0; i < GUEST_COUNT; i++) float(emoji, x, y, i === 0 ? name : '');
+  }
+  setTimeout(guest, between(GUEST_MIN_MS, GUEST_MAX_MS));
+}
+
+choose(current);
+setTimeout(guest, GUEST_MIN_MS);
+</script>
+</body>
+</html>

@@ -1,0 +1,272 @@
+<!-- ponytail: one flat list; no nesting guides, no actions menu, no auto-scroll, and the preview stops at the edge of the stage -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drop indicator line</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root { --line-px: 2px; --cap-px: 8px; --dim-opacity: 0.4; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { position: relative; }
+.list {
+  list-style: none; width: 100%; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: var(--gap);
+}
+.row, .preview {
+  display: flex; align-items: center; gap: 12px; padding: 0 12px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 15px;
+}
+.row {
+  width: 100%; height: 44px; text-align: left; cursor: grab;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row.dragging { opacity: var(--dim-opacity); cursor: grabbing; }
+.row.flash { animation: flash var(--flash-ms) ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--accent) 35%, var(--surface)); } }
+.dots {
+  flex: none; width: 10px; height: 15px; color: var(--muted);
+  background: radial-gradient(circle, currentColor 1.4px, transparent 1.7px) 0 0 / 5px 5px;
+}
+.preview {
+  position: absolute; left: 0; top: 0; z-index: 1; height: 36px; white-space: nowrap;
+  pointer-events: none; box-shadow: 0 4px 12px color-mix(in srgb, var(--text) 20%, transparent);
+}
+.line {
+  position: absolute; left: 24px; right: 24px; z-index: 2; height: var(--line-px);
+  margin-top: calc(var(--line-px) / -2); background: var(--accent); pointer-events: none;
+}
+.line::before {
+  content: ""; position: absolute; left: calc(var(--cap-px) / -2);
+  top: calc((var(--line-px) - var(--cap-px)) / 2);
+  width: var(--cap-px); height: var(--cap-px); border-radius: 50%;
+  background: var(--surface); border: var(--line-px) solid var(--accent);
+}
+[hidden] { display: none !important; }
+.status { min-height: 3em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .row.flash { animation-duration: var(--flash-reduced-ms); }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <ul class="list" id="list" aria-label="Trip to-do list">
+      <li><button class="row" type="button" aria-describedby="hint"><span class="dots"></span><span>Book the train</span></button></li>
+      <li><button class="row" type="button" aria-describedby="hint"><span class="dots"></span><span>Pack the tent</span></button></li>
+      <li><button class="row" type="button" aria-describedby="hint"><span class="dots"></span><span>Print the map</span></button></li>
+      <li><button class="row" type="button" aria-describedby="hint"><span class="dots"></span><span>Buy snacks</span></button></li>
+      <li><button class="row" type="button" aria-describedby="hint"><span class="dots"></span><span>Charge the lamp</span></button></li>
+    </ul>
+    <div class="line" id="line" hidden></div>
+    <div class="preview" id="preview" aria-hidden="true" hidden><span class="dots"></span><span id="previewText"></span></div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint" id="hint">Drag an item. Keyboard: Space picks up, arrows move the line, Space drops, Escape cancels.</p>
+</main>
+<script>
+const PREVIEW_OFFSET_PX = 8;
+const GAP_PX = 8;
+const START_PX = 4;
+const OUTSIDE_PX = 24;
+const FLASH_MS = 700;
+const FLASH_REDUCED_MS = 150;
+const STIFFNESS = 400;
+const DAMPING = 30;
+
+const stage = document.getElementById('stage');
+const list = document.getElementById('list');
+const line = document.getElementById('line');
+const preview = document.getElementById('preview');
+const previewText = document.getElementById('previewText');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+list.style.setProperty('--gap', GAP_PX + 'px');
+list.style.setProperty('--flash-ms', FLASH_MS + 'ms');
+list.style.setProperty('--flash-reduced-ms', FLASH_REDUCED_MS + 'ms');
+
+let press = null;      // pointer that is down: { row, id, x, y, frac }
+let drag = null;       // item being moved: { row, from, gap }, gap null = outside the list
+let back = null;       // row the preview is springing back to
+let raf = 0;
+let pos = { x: 0, y: 0 };
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function showLine(gap) {
+  drag.gap = gap;
+  line.hidden = gap === null;
+  if (gap === null) return;
+  const li = list.children[Math.max(0, gap - 1)];
+  line.style.top = (gap === 0 ? li.offsetTop - GAP_PX / 2 : li.offsetTop + li.offsetHeight + GAP_PX / 2) + 'px';
+}
+
+function placePreview() {
+  preview.style.transform = 'translate(' + pos.x + 'px,' + pos.y + 'px)';
+}
+
+function begin(row) {
+  endReturn();
+  const from = Array.from(list.children).indexOf(row.parentNode);
+  drag = { row: row, from: from, gap: from };
+  row.classList.remove('flash');
+  row.classList.add('dragging');
+}
+
+function track(e) {
+  const s = stage.getBoundingClientRect();
+  const x = e.clientX - s.left - stage.clientLeft;
+  const y = e.clientY - s.top - stage.clientTop;
+  pos.x = clamp(x - press.frac * preview.offsetWidth, 0, stage.clientWidth - preview.offsetWidth);
+  pos.y = clamp(y + PREVIEW_OFFSET_PX, 0, stage.clientHeight - preview.offsetHeight);
+  placePreview();
+  const inside = x > list.offsetLeft - OUTSIDE_PX && x < list.offsetLeft + list.offsetWidth + OUTSIDE_PX &&
+    y > list.offsetTop - OUTSIDE_PX && y < list.offsetTop + list.offsetHeight + OUTSIDE_PX;
+  // The line goes below every item whose middle the pointer has passed.
+  showLine(inside ? Array.from(list.children).filter(function (li) {
+    return li.offsetTop + li.offsetHeight / 2 < y;
+  }).length : null);
+}
+
+function drop() {
+  const d = drag;
+  const li = d.row.parentNode;
+  const to = d.gap > d.from ? d.gap - 1 : d.gap;
+  drag = null;
+  line.hidden = true;
+  preview.hidden = true;
+  d.row.classList.remove('dragging');
+  if (to !== d.from) {
+    list.insertBefore(li, list.children[d.gap] || null);
+    d.row.focus({ preventScroll: true });
+  }
+  void d.row.offsetWidth;  // restart the flash
+  d.row.classList.add('flash');
+  status.textContent = d.row.textContent.trim() + (to === d.from
+    ? ' stayed at position ' + (to + 1)
+    : ' moved from position ' + (d.from + 1) + ' to ' + (to + 1));
+}
+
+function cancel() {
+  const d = drag;
+  drag = null;
+  press = null;
+  line.hidden = true;
+  status.textContent = d.row.textContent.trim() + ' put back';
+  back = d.row;
+  if (preview.hidden || reduced.matches) return endReturn();
+  let last = performance.now();
+  const v = { x: 0, y: 0 };
+  raf = requestAnimationFrame(function step(now) {
+    const dt = Math.min(0.032, (now - last) / 1000);
+    last = now;
+    const target = { x: back.parentNode.offsetLeft, y: back.parentNode.offsetTop };
+    let moving = false;
+    ['x', 'y'].forEach(function (k) {
+      v[k] += (-STIFFNESS * (pos[k] - target[k]) - DAMPING * v[k]) * dt;
+      pos[k] += v[k] * dt;
+      if (Math.abs(pos[k] - target[k]) >= 0.01 || Math.abs(v[k]) >= 0.01) moving = true;
+    });
+    placePreview();
+    if (moving) raf = requestAnimationFrame(step);
+    else endReturn();
+  });
+}
+
+function endReturn() {
+  cancelAnimationFrame(raf);
+  if (back) back.classList.remove('dragging');
+  back = null;
+  preview.hidden = true;
+}
+
+list.addEventListener('pointerdown', function (e) {
+  const row = e.target.closest('.row');
+  if (!row || e.button !== 0 || press) return;
+  if (drag) cancel();
+  const r = row.getBoundingClientRect();
+  press = { row: row, id: e.pointerId, x: e.clientX, y: e.clientY, frac: (e.clientX - r.left) / r.width };
+  row.setPointerCapture(e.pointerId);
+});
+list.addEventListener('pointermove', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (!drag) {
+    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < START_PX) return;
+    begin(press.row);
+    previewText.textContent = press.row.textContent.trim();
+    preview.hidden = false;
+    status.textContent = '';
+  }
+  track(e);
+});
+list.addEventListener('pointerup', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  press = null;
+  if (drag) drag.gap === null ? cancel() : drop();
+});
+list.addEventListener('pointercancel', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  press = null;
+  if (drag) cancel();
+});
+list.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+list.addEventListener('keydown', function (e) {
+  const row = e.target.closest('.row');
+  if (!row || press) return;
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (drag) return drop();
+    begin(row);
+    showLine(drag.from);
+    status.textContent = 'Picked up ' + row.textContent.trim() + ', position ' + (drag.from + 1) + ' of ' + list.children.length;
+  } else if (drag && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    const now = drag.gap > drag.from ? drag.gap - 1 : drag.gap;
+    const to = clamp(now + (e.key === 'ArrowUp' ? -1 : 1), 0, list.children.length - 1);
+    showLine(to > drag.from ? to + 1 : to);
+    status.textContent = 'Position ' + (to + 1) + ' of ' + list.children.length;
+  }
+});
+list.addEventListener('focusout', function () { if (drag && !press) cancel(); });
+addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && drag) { e.preventDefault(); cancel(); }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,231 @@
+<!-- ponytail: incoming messages are simulated by a timer and repeat; chat version only, so the button always points down -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jump-back button</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+  --show-ms: 200ms; --hide-ms: 150ms; --slide-px: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.chat { position: relative; width: 100%; }
+.box {
+  height: 260px; padding: 12px; overflow-y: auto; overflow-anchor: none;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+}
+.box p {
+  width: fit-content; max-width: 82%; margin: 0 0 8px; padding: 8px 12px;
+  font-size: 15px; line-height: 1.4; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line);
+}
+.box p.mine { margin-left: auto; background: var(--track); }
+.box p:last-child { margin-bottom: 0; }
+.jump {
+  position: absolute; right: 14px; bottom: 14px; width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); cursor: pointer;
+  opacity: 0; visibility: hidden; transform: translateY(var(--slide-px));
+  transition: opacity var(--hide-ms) ease-out, transform var(--hide-ms) ease-out, visibility 0s var(--hide-ms);
+  -webkit-tap-highlight-color: transparent;
+}
+.jump.shown {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity var(--show-ms) ease-out, transform var(--show-ms) cubic-bezier(0.2, 0, 0, 1), visibility 0s;
+}
+.jump.shown:active { transform: scale(0.96); }
+.count {
+  position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px;
+  border-radius: 11px; background: var(--text); color: var(--surface);
+  font: 600 12px/22px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center;
+}
+.count[hidden] { display: none; }
+.pause {
+  min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.box:focus-visible, .jump:focus-visible, .pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .jump, .jump.shown { transition: none; transform: none; }
+  .jump.shown:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="chat">
+      <div class="box" id="box" tabindex="0" role="log" aria-label="Trip chat"></div>
+      <button class="jump" id="jump" type="button" aria-label="Jump to latest message">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4v12M5 11l5 5 5-5"/></svg>
+        <span class="count" id="count" hidden></span>
+      </button>
+    </div>
+    <button class="pause" id="pause" type="button">Pause messages</button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Scroll the chat up and wait for new messages. Then press the arrow.</p>
+</main>
+<script>
+const AWAY_PX = 60;
+const JUMP_MS = 400;
+const MESSAGE_MS = 2500;
+const START_MESSAGES = 10;
+const MAX_MESSAGES = 40;
+const MAX_COUNT = 99;
+
+const LINES = [
+  'Shall we take the early train on Saturday?',
+  'Yes, the 9:40 has seats left.',
+  'I can bring the big tent.',
+  'Good. I will pack the stove and two pans.',
+  'The forecast says light rain in the evening.',
+  'Then we should pitch the tent before dinner.',
+  'There is a shop next to the station.',
+  'Great, we can buy bread and fruit there.',
+  'How long is the walk to the lake?',
+  'About two hours, mostly flat.',
+  'Do we need a map?',
+  'I have one from last year.'
+];
+
+const box = document.getElementById('box');
+const jump = document.getElementById('jump');
+const count = document.getElementById('count');
+const pause = document.getElementById('pause');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let following = true;
+let unread = 0;
+let sent = 0;
+let timer = 0;
+let raf = 0;       // not 0 while the script is scrolling to the bottom
+
+function bottom() { return box.scrollHeight - box.clientHeight; }
+
+function render() {
+  jump.classList.toggle('shown', !following);
+  // Once hidden, the unread badge keeps its last number so it does not blink out before the button.
+  if (!following) {
+    count.hidden = unread === 0;
+    count.textContent = unread;
+  }
+  jump.setAttribute('aria-label', 'Jump to latest message' + (unread ? ', ' + unread + ' new' : ''));
+  const text = following ? 'Following new messages' : 'Not following new messages';
+  if (status.textContent !== text) status.textContent = text;
+}
+
+function setFollowing(on) {
+  following = on;
+  if (on) unread = 0;
+  render();
+}
+
+function toBottom() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+  if (reduced.matches) { box.scrollTop = bottom(); return; }
+  const from = box.scrollTop;
+  const start = performance.now();
+  raf = requestAnimationFrame(function step(now) {
+    const t = Math.min(1, Math.max(0, (now - start) / JUMP_MS));
+    box.scrollTop = from + (bottom() - from) * (1 - Math.pow(1 - t, 3));
+    raf = t < 1 ? requestAnimationFrame(step) : 0;
+  });
+}
+
+// Following depends only on how far the reader is from the newest message.
+function measure() {
+  if (raf) return;
+  const near = bottom() - box.scrollTop <= AWAY_PX;
+  if (near !== following) setFollowing(near);
+}
+
+// The reader's own scrolling always wins over a scroll in progress.
+function interrupt() {
+  if (!raf) return;
+  cancelAnimationFrame(raf);
+  raf = 0;
+  measure();
+}
+
+function add() {
+  const p = document.createElement('p');
+  p.textContent = LINES[sent % LINES.length];
+  p.className = sent % 2 ? 'mine' : '';
+  sent++;
+  box.append(p);
+}
+
+function receive() {
+  if (document.hidden || unread >= MAX_COUNT) return;
+  add();
+  if (!following) { unread++; return render(); }
+  if (box.children.length > MAX_MESSAGES) {
+    const before = box.scrollHeight;
+    const top = box.scrollTop;
+    box.firstElementChild.remove();
+    box.scrollTop = top - (before - box.scrollHeight);
+  }
+  toBottom();
+}
+
+function goBack() {
+  setFollowing(true);
+  if (document.activeElement === jump) box.focus({ preventScroll: true });
+  toBottom();
+}
+
+jump.addEventListener('click', goBack);
+box.addEventListener('scroll', measure);
+box.addEventListener('pointerdown', interrupt);
+box.addEventListener('wheel', function (e) { if (e.deltaY < 0) interrupt(); }, { passive: true });
+box.addEventListener('keydown', function (e) {
+  if (e.key === 'End') { e.preventDefault(); goBack(); }
+  else if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home') interrupt();
+});
+
+function play() { timer = setInterval(receive, MESSAGE_MS); }
+pause.addEventListener('click', function () {
+  if (timer) { clearInterval(timer); timer = 0; } else play();
+  pause.textContent = timer ? 'Pause messages' : 'Resume messages';
+});
+
+while (sent < START_MESSAGES) add();
+box.scrollTop = bottom();
+new ResizeObserver(function () { if (following && !raf) box.scrollTop = bottom(); }).observe(box);
+render();
+play();
+</script>
+</body>
+</html>

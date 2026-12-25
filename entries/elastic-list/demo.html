@@ -201,8 +201,9 @@ view.addEventListener('pointerup', release);
 view.addEventListener('pointercancel', release);
 
 view.addEventListener('wheel', function (e) {
+  if (drag) { e.preventDefault(); return; }
+  if (Math.max(0, Math.min(max(), pos + e.deltaY)) === pos) return;   // at an end the page scrolls on
   e.preventDefault();
-  if (drag) return;
   setAnchor(e.clientY - view.getBoundingClientRect().top);
   run();
   vel = 0;

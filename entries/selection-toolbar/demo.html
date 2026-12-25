@@ -1,0 +1,251 @@
+<!-- ponytail: the later web form, centred over the selection; the first desktop version showed a faint bar near the pointer and any key dismissed it. Three styles only, no link field, and no strikethrough because the browser's own style command drops it when underline is added around it; on touch the system's own selection menu may also show -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floating selection toolbar</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0; --shadow: rgba(0, 0, 0, 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333; --shadow: rgba(0, 0, 0, 0.5);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.wrap { position: relative; width: 100%; }
+.editor {
+  height: 256px; overflow-y: auto; border-radius: 6px; cursor: text;
+  line-height: 28px; overflow-wrap: anywhere; caret-color: var(--accent);
+}
+.editor:focus { outline: none; }
+.editor:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+.editor p { margin: 0 0 12px; }
+
+.bar {
+  position: absolute; left: 0; top: 0; z-index: 1; display: flex; padding: 3px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 6px 20px var(--shadow); user-select: none; -webkit-user-select: none;
+  opacity: 0; visibility: hidden; transform: translateY(var(--slide));
+}
+.bar.open {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity var(--show-ms) cubic-bezier(0.2, 0, 0, 1), transform var(--show-ms) cubic-bezier(0.2, 0, 0, 1);
+}
+.bar button {
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9px;
+  background: none; color: var(--text); font: inherit; font-size: 17px; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.bar button:hover { background: var(--track); }
+.bar button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.bar button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
+
+.reset {
+  display: block; height: 44px; margin: 8px 0 0 auto; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.reset:hover { background: var(--track); }
+.reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bar, .bar.open { transform: none; transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="wrap" id="wrap">
+      <div class="editor" id="editor" contenteditable="true" role="textbox" aria-multiline="true"
+        aria-label="Recipe text" spellcheck="false"></div>
+      <div class="bar" id="bar" role="toolbar" aria-label="Text style">
+        <button type="button" data-cmd="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button>
+        <button type="button" data-cmd="italic" aria-label="Italic" aria-pressed="false" tabindex="-1"><i>I</i></button>
+        <button type="button" data-cmd="underline" aria-label="Underline" aria-pressed="false" tabindex="-1"><u>U</u></button>
+      </div>
+      <button class="reset" id="reset" type="button">Reset</button>
+      <p class="sr" id="live" aria-live="polite"></p>
+    </div>
+  </div>
+  <p class="hint">Drag across some words, or double-click one. With keys: Shift and arrows, then Tab to the bar.</p>
+</main>
+<script>
+const SHOW_DELAY_MS = 0;
+const SHOW_MS = 140;
+const SLIDE_PX = 6;
+const GAP_PX = 10;
+const EDGE_PX = 16;  // how far the bar may reach into the stage padding
+const START = '<p>Warm the milk slowly and stir in the honey until it melts.</p>' +
+  '<p>Leave the dough under a cloth for an hour. It should double in size before you shape it.</p>';
+
+const wrap = document.getElementById('wrap');
+const editor = document.getElementById('editor');
+const bar = document.getElementById('bar');
+const live = document.getElementById('live');
+const buttons = Array.from(bar.querySelectorAll('button'));
+const sel = getSelection();
+
+bar.style.setProperty('--show-ms', SHOW_MS + 'ms');
+bar.style.setProperty('--slide', SLIDE_PX + 'px');
+
+let saved = null;       // the selected range the bar belongs to, or null when hidden
+let selecting = false;  // pointer is down in the text
+let pressing = false;   // pointer is down on the bar
+let timer = 0;
+
+function selectedRange() {
+  if (!sel.rangeCount || sel.isCollapsed || !sel.toString().trim()) return null;
+  const r = sel.getRangeAt(0);
+  return editor.contains(r.commonAncestorContainer) ? r : null;
+}
+function position() {
+  const r = saved.getBoundingClientRect();
+  const box = wrap.getBoundingClientRect();
+  const view = editor.getBoundingClientRect();
+  const top = Math.max(r.top, view.top) - box.top;
+  const bottom = Math.min(r.bottom, view.bottom) - box.top;
+  const w = bar.offsetWidth, h = bar.offsetHeight;
+  let y = top - GAP_PX - h;
+  if (y < -EDGE_PX) y = Math.min(bottom + GAP_PX, box.height + EDGE_PX - h);  // no room above: go below
+  const x = r.left + r.width / 2 - box.left - w / 2;
+  bar.style.top = y + 'px';
+  bar.style.left = Math.max(-EDGE_PX, Math.min(box.width + EDGE_PX - w, x)) + 'px';
+  bar.classList.toggle('open', r.bottom > view.top && r.top < view.bottom);  // hidden while the selection is scrolled out of sight
+}
+function showStates() {
+  buttons.forEach(function (b) {
+    b.setAttribute('aria-pressed', document.queryCommandState(b.dataset.cmd));
+  });
+}
+function hide() {
+  saved = null;
+  bar.classList.remove('open');
+}
+function update() {
+  if (selecting || pressing) return;
+  const r = selectedRange();
+  if (!r) {
+    if (!bar.contains(document.activeElement)) hide();
+    return;
+  }
+  if (!saved) live.textContent = 'Text style bar shown';
+  saved = r.cloneRange();
+  showStates();
+  position();
+}
+function apply(cmd) {
+  const r = selectedRange() || saved;
+  if (!r) return;
+  const keep = r.cloneRange();
+  editor.focus({ preventScroll: true });
+  sel.removeAllRanges();  // pressing a button can drop the selection: put it back first
+  sel.addRange(keep);
+  document.execCommand(cmd);
+  saved = sel.getRangeAt(0).cloneRange();
+  showStates();
+  position();
+  const b = buttons.find(function (el) { return el.dataset.cmd === cmd; });
+  live.textContent = b.getAttribute('aria-label') + (b.getAttribute('aria-pressed') === 'true' ? ' on' : ' off');
+}
+
+document.addEventListener('selectionchange', update);
+editor.addEventListener('focus', update);
+editor.addEventListener('scroll', function () { if (saved) position(); });
+editor.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+/* The bar waits until the pointer is released */
+editor.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0) return;
+  selecting = true;
+  hide();
+});
+bar.addEventListener('pointerdown', function (e) { e.preventDefault(); pressing = true; });
+document.addEventListener('pointerdown', function (e) {
+  if (!wrap.contains(e.target) || e.target.id === 'reset') hide();
+});
+function release() {
+  if (!selecting && !pressing) return;
+  clearTimeout(timer);
+  timer = setTimeout(function () {
+    selecting = pressing = false;
+    update();
+  }, SHOW_DELAY_MS);
+}
+document.addEventListener('pointerup', release);
+document.addEventListener('pointercancel', release);
+document.addEventListener('focusin', function (e) {
+  if (!editor.contains(e.target) && !bar.contains(e.target)) hide();
+});
+
+bar.addEventListener('click', function (e) {
+  const b = e.target.closest('button');
+  if (!b) return;
+  apply(b.dataset.cmd);
+  if (e.detail === 0) b.focus();  // pressed by key: stay on the button
+});
+bar.addEventListener('keydown', function (e) {
+  const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (!step) return;
+  e.preventDefault();
+  const next = buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length];
+  buttons.forEach(function (b) { b.tabIndex = b === next ? 0 : -1; });
+  next.focus();
+});
+wrap.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && saved) {
+    e.preventDefault();
+    const end = saved.cloneRange();
+    end.collapse(false);
+    editor.focus({ preventScroll: true });
+    sel.removeAllRanges();
+    sel.addRange(end);
+    hide();
+  }
+});
+editor.addEventListener('keydown', function (e) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  const cmd = { b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()];
+  if (!cmd) return;
+  e.preventDefault();
+  if (selectedRange()) apply(cmd);
+  else document.execCommand(cmd);  // no selection: style what is typed next
+});
+editor.addEventListener('paste', function (e) {
+  e.preventDefault();
+  document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' '));
+});
+
+function reset() {
+  hide();
+  editor.innerHTML = START;
+}
+document.getElementById('reset').addEventListener('click', reset);
+reset();
+</script>
+</body>
+</html>

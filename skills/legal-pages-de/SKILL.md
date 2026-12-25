@@ -7,6 +7,8 @@ description: >
   Impressum", "write my privacy policy", "I need a Datenschutzerklärung", "draft the privacy policy for my German site", "legal
   pages before launch", or when marketing-website needs these pages. Germany only. Not legal advice.
   Not for scanning a site, checking a cookie banner or fixing trackers (gdpr-audit).
+metadata:
+  author: Pranav Raut
 ---
 
 # Legal pages for a site run from Germany
@@ -40,7 +42,7 @@ this skill does not cover it. If the site also targets other countries, note tha
 not covered.
 
 ### 2. Read the facts
-Read the owner's facts file if one exists (on the owner's machine: `~/Documents/Workspace/GDPR.md`),
+Read the owner's privacy facts file if they have one (they point to it, or their agent instructions name it),
 and any facts given in this task. Map entries by meaning, not by row label. Each fact has one of
 three states:
 

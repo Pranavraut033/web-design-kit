@@ -1,0 +1,232 @@
+<!-- ponytail: no haptic tick; sharing is simulated with a text line; shows the touch form with a hold time, while old desktop menus opened as soon as the mouse button went down -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Press, slide and release</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+  --shadow: rgba(0, 0, 0, 0.18);
+  --open-ms: 120ms; --rise-px: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+    --shadow: rgba(0, 0, 0, 0.5);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.spot { position: relative; width: 100%; height: 252px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+.note { width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.note strong { display: block; font-weight: 600; }
+.note span { display: block; font-size: 14px; color: var(--muted); }
+.share {
+  width: 160px; height: 52px; border: 0; border-radius: 12px;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.share.down { transform: scale(var(--press-scale)); }
+.share:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* Above the button, so the finger does not cover the options. */
+.options {
+  position: absolute; left: 50%; bottom: 60px; width: 220px; margin: 0 0 0 -110px; padding: 6px;
+  list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 8px 24px var(--shadow); touch-action: none; cursor: pointer;
+  animation: rise var(--open-ms) ease-out;
+}
+.options[hidden] { display: none; }
+.options li { height: 44px; padding: 0 14px; border-radius: 9px; line-height: 44px; }
+.options li.on { background: var(--accent); color: var(--on-accent); }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--rise-px)); } }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .options { animation: none; }
+  .share { transition: none; }
+  .share.down { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="spot">
+      <div class="note"><strong>Packing list</strong><span>Tent, torch, rain jacket, tea</span></div>
+      <ul class="options" id="options" role="menu" aria-label="Share with" hidden>
+        <li role="menuitem" id="opt-0">Family</li>
+        <li role="menuitem" id="opt-1">Hiking group</li>
+        <li role="menuitem" id="opt-2">Neighbours</li>
+        <li role="menuitem" id="opt-3">My notes</li>
+      </ul>
+      <button class="share" id="share" type="button" aria-haspopup="menu" aria-expanded="false" aria-describedby="hint">Share</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint" id="hint">Hold Share, slide up to a name and let go. Slide off to cancel. A tap copies the link. Keyboard: Enter opens, Space copies.</p>
+</main>
+<script>
+const HOLD_MS = 300;
+const PRESS_SCALE = 0.97;
+
+const stage = document.getElementById('stage');
+const share = document.getElementById('share');
+const options = document.getElementById('options');
+const status = document.getElementById('status');
+const items = Array.from(options.children);
+
+share.style.setProperty('--press-scale', PRESS_SCALE);
+
+let pressId = null;    // the one pointer that is holding
+let holdTimer = 0;
+let isOpen = false;
+let lit = -1;
+let at = { x: 0, y: 0 };
+let raf = 0;
+
+function inside(el, p) {
+  const r = el.getBoundingClientRect();
+  return p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom;
+}
+
+// Where the rows end up, not where they are drawn: the rise animation still moves them just after opening.
+function rowAt(p) {
+  const r = options.offsetParent.getBoundingClientRect();
+  const x = p.x - r.left - options.offsetLeft - options.clientLeft;
+  const y = p.y - r.top - options.offsetTop - options.clientTop;
+  return items.findIndex(function (li) {
+    return x >= li.offsetLeft && x < li.offsetLeft + li.offsetWidth && y >= li.offsetTop && y < li.offsetTop + li.offsetHeight;
+  });
+}
+
+function setLit(i) {
+  if (i === lit) return;
+  lit = i;
+  items.forEach(function (li, n) { li.classList.toggle('on', n === i); });
+  if (i >= 0) share.setAttribute('aria-activedescendant', items[i].id);
+  else share.removeAttribute('aria-activedescendant');
+}
+
+function follow() {
+  raf = 0;
+  if (isOpen) setLit(rowAt(at));
+}
+
+function open() {
+  isOpen = true;
+  options.hidden = false;
+  share.setAttribute('aria-expanded', 'true');
+  status.textContent = 'Options open';
+}
+
+// Ends any press or open list and leaves nothing behind for the next one.
+function reset(text) {
+  clearTimeout(holdTimer);
+  cancelAnimationFrame(raf);
+  raf = 0;
+  pressId = null;
+  isOpen = false;
+  setLit(-1);
+  options.hidden = true;
+  share.classList.remove('down');
+  share.setAttribute('aria-expanded', 'false');
+  status.textContent = text;
+}
+
+function finish() {
+  reset(lit >= 0 ? 'Shared with ' + items[lit].textContent : 'Cancelled, nothing shared');
+}
+function tap() { reset('Link copied'); }
+
+share.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || pressId !== null) return;
+  reset('');
+  pressId = e.pointerId;
+  at = { x: e.clientX, y: e.clientY };
+  share.setPointerCapture(e.pointerId);
+  share.classList.add('down');
+  holdTimer = setTimeout(function () { open(); follow(); }, HOLD_MS);
+});
+share.addEventListener('pointermove', function (e) {
+  if (e.pointerId !== pressId) return;
+  at = { x: e.clientX, y: e.clientY };
+  if (!raf) raf = requestAnimationFrame(follow);
+});
+share.addEventListener('pointerup', function (e) {
+  if (e.pointerId !== pressId) return;
+  at = { x: e.clientX, y: e.clientY };
+  if (isOpen) { follow(); finish(); }
+  else if (inside(share, at)) tap();
+  else reset('');
+});
+function lost(e) { if (e.pointerId === pressId) reset('Cancelled, nothing shared'); }
+share.addEventListener('pointercancel', lost);
+share.addEventListener('lostpointercapture', lost);
+stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+// Opened with the keyboard, the list can also be used with a pointer or closed by pressing elsewhere.
+options.addEventListener('pointermove', function (e) {
+  if (isOpen && pressId === null) setLit(items.indexOf(e.target.closest('li')));
+});
+options.addEventListener('click', function (e) {
+  if (!isOpen || pressId !== null) return;
+  setLit(items.indexOf(e.target.closest('li')));
+  if (lit >= 0) finish();
+});
+document.addEventListener('pointerdown', function (e) {
+  if (isOpen && pressId === null && !options.contains(e.target)) reset('Cancelled, nothing shared');
+});
+
+share.addEventListener('keydown', function (e) {
+  const n = items.length;
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    if (e.repeat || pressId !== null) return;
+    if (isOpen) finish();
+    else if (e.key === ' ') tap();
+    else { open(); setLit(0); }
+  } else if (isOpen && pressId === null && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault();
+    setLit(e.key === 'ArrowDown' ? (lit + 1) % n : (lit <= 0 ? n : lit) - 1);
+  } else return;
+  if (isOpen && lit >= 0) status.textContent = items[lit].textContent;
+});
+share.addEventListener('keyup', function (e) { if (e.key === ' ') e.preventDefault(); });
+// Assistive technology sends a click with no pointer: treat it as Enter, so the options can be reached.
+share.addEventListener('click', function (e) {
+  if (e.detail !== 0 || e.pointerType === 'mouse' || e.pointerType === 'touch' || e.pointerType === 'pen') return;
+  if (isOpen) finish(); else { open(); setLit(0); }
+});
+share.addEventListener('blur', function () {
+  if (isOpen && pressId === null && !options.matches(':hover')) reset('');
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && (isOpen || pressId !== null)) reset('Cancelled, nothing shared');
+});
+</script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 ---
 name: ui-interactions
-description: Pick and build UI interactions and microinteractions by name from the owner's collection of 145+ entries, each with a plain description, numbers and a working HTML demo (ripple, press scale, hold to confirm, rubber-band and stretch overscroll, pull to refresh, swipe actions, bottom sheet detents, shared element and zoom transitions, skeleton shimmer, squash-and-stretch toggle, magnetic button, text effects, iOS, Android/Material and Awwwards-style web). Use whenever the user asks to add motion, animation, feedback, a gesture, a transition, a hover or press effect, a loading state or "make it feel native / alive / less flat", half-remembers an interaction ("the button that fills while you hold", "the scroll that stretches"), asks what an interaction is called, or wants a demo of one, in any stack (CSS/JS, React, SwiftUI, Compose, Flutter). Not for choosing colours, type or brand (brand-first-design), and not for component structure, tokens or Tailwind clean-up (ui-builder).
+description: Pick and build UI interactions and microinteractions by name from the owner's collection of 219+ entries, each with a plain description, numbers and a working HTML demo (ripple, press scale, hold to confirm, rubber-band and stretch overscroll, pull to refresh, swipe actions, bottom sheet detents, shared element and zoom transitions, skeleton shimmer, squash-and-stretch toggle, magnetic button, text effects, iOS, Android/Material and Awwwards-style web). Use whenever the user asks to add motion, animation, feedback, a gesture, a transition, a hover or press effect, a loading state or "make it feel native / alive / less flat", half-remembers an interaction ("the button that fills while you hold", "the scroll that stretches"), asks what an interaction is called, or wants a demo of one, in any stack (CSS/JS, React, SwiftUI, Compose, Flutter). Not for choosing colours, type or brand (brand-first-design), and not for component structure, tokens or Tailwind clean-up (ui-builder).
+metadata:
+  author: Pranav Raut
 ---
 
 # UI interactions
@@ -22,7 +24,7 @@ the skill was installed on its own: read entries and demos from
 | Ten motion rules and starting numbers | `references/rules.md` (this skill) |
 | One entry: description, when to use, numbers, reduced-motion version | `<root>/entries/<id>/entry.md` |
 | Its working demo, one HTML file | `<root>/entries/<id>/demo.html` |
-| Names not built yet (300+ rows, with sources) | `<root>/research/master-list.md` |
+| Names not built yet (about 150 of the 370 rows, most with a source) | `<root>/research/master-list.md` |
 | Known gaps in a demo | `<root>/research/open-items.md` |
 
 ## 1. Work out what is being asked
@@ -35,6 +37,8 @@ the skill was installed on its own: read entries and demos from
   element. Feedback on the main action and the waiting states come first. Do not decorate.
 - **"What is it called?"**: answer with the name, the also-called names and the origin. Offer
   the demo.
+- **A mockup, Claude Design or Stitch** ("draw it first", "use Stitch"): that is not motion. Skip steps
+  2 to 5 and use the first line of "Working with the other design skills" below.
 
 If nothing in the catalogue fits, grep `master-list.md`. A row there gives the agreed name and a
 source, but no entry and no demo yet: say that plainly. Never invent a name and present it as
@@ -49,7 +53,9 @@ Grep the catalogue; read the whole file only for a broad request. Then choose by
   or the reverse (stretch overscroll, predictive back) unless the user asks for it.
 - **Tier.** `official` is documented by a platform, `standard` is common practice, `award` is
   the kind of effect seen on sites featured on Awwwards. Use `award` entries for marketing and
-  portfolio pages, rarely inside a working app.
+  portfolio pages, rarely inside a working app. `product` is known mainly from shipped products.
+  The `started by` column names the product or platform that introduced it or made it popular; when the user says "like
+  in Notion", search it. Build the behaviour in the project's own look, never the brand's.
 - **Driver.** `gesture-tracked` things follow the finger 1:1 and need springs and velocity;
   `state-transition` things play between two states; `scrubbed` follows scroll; `self-playing`
   runs on its own. This tells you how much code the interaction really needs.
@@ -106,14 +112,18 @@ what you could not try (for example a real phone).
 - Serve the collection root with any static file server (for example
   `python3 -m http.server 8733` run in the root). Then `http://localhost:8733/#<id>` opens the
   showcase at that sheet, and `http://localhost:8733/entries/<id>/demo.html` opens the demo
-  alone. On the owner's machine the server is `ui-interaction-demos` in the `sp` panel.
+  alone.
 - Most demos also open straight from the file `<root>/entries/<id>/demo.html`. The few Material
   ones need the server, because they load `vendor/material-web.js` as a module.
 
 ## Working with the other design skills
 
-These two are separate skills and may not be installed. Skip a line if its skill is missing.
+These are separate skills and may not be installed. If its files are nowhere to be found, skip that line.
 
+- **Mockups before code, Claude Design or Google Stitch:** that is `design-mockups`. Call it with the
+  Skill tool if the session lists it; otherwise read `../design-mockups/SKILL.md` and follow it as if it
+  had been called. Open it only when asked for. It finds Google's own Stitch guide by itself, so
+  there is no separate `/stitch` to install.
 - **No visual direction yet** (new product, no palette or type): run `brand-first-design` first.
   Motion comes after the look.
 - **Messy components, tokens or Tailwind classes:** that is `ui-builder`. Do its token and

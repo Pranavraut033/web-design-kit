@@ -2,10 +2,16 @@
 watch/
 gdpr-audit-reports/
 DECISIONS.md
-research/NOTES.md
-research/channels.md
-research/tartarotti.md
+research/*.md
+!research/brand-list.md
+!research/master-list.md
+!research/open-items.md
+site/mockups/
 .DS_Store
 __pycache__/
 node_modules/
 .claude/
+dist/
+# Legal pages: published with the site, not kept in the repository
+imprint.html
+impressum.html

@@ -1,0 +1,397 @@
+<!-- ponytail: a flat 2D simulation with a CSS turn stands in for the 3D scene; the strap stretches so the held point can stay under the pointer; no lighting or reflections -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swinging lanyard badge</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 0 16px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  overflow: hidden;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.scene { position: relative; align-self: stretch; height: 320px; margin: 0 -16px; overflow: hidden; }
+.strap { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.strap path { fill: none; stroke: var(--accent); stroke-width: 12; stroke-linejoin: round; }
+.badge {
+  position: absolute; left: 0; top: 0; perspective: 700px; border-radius: 12px;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.badge.held { cursor: grabbing; }
+.badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.turn { position: absolute; inset: 0; transform-style: preserve-3d; }
+.clip {
+  position: absolute; left: 50%; bottom: 100%; width: 14px; height: 24px; margin: 0 0 -5px -7px;
+  border: 3px solid var(--muted); border-radius: 7px;
+}
+.side {
+  position: absolute; inset: 0; overflow: hidden; padding: 12px 8px;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+}
+.side::before { content: ""; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); }
+.back { transform: rotateY(180deg); background: var(--track); }
+.back::before { margin: auto; border-radius: 8px; transform: rotate(45deg); }
+.name { font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
+.role { font-size: 12px; line-height: 16px; color: var(--muted); }
+.row { width: 100%; display: flex; gap: 8px; }
+.row input, .row button {
+  height: 44px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.row input { flex: 1; min-width: 0; padding: 0 12px; }
+.row input::placeholder { color: var(--muted); opacity: 1; }
+.row button { flex: none; padding: 0 14px; font-weight: 500; cursor: pointer; }
+.row input:focus-visible, .row button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="scene" id="scene">
+      <svg class="strap" aria-hidden="true"><path id="strap"/></svg>
+      <div class="badge" id="badge" tabindex="0" role="group" aria-label="Event badge. Arrow keys push it.">
+        <div class="turn" id="turn">
+          <div class="clip"></div>
+          <div class="side">
+            <div><div class="name" id="name">Your name</div><div class="role">Visitor</div></div>
+          </div>
+          <div class="side back" aria-hidden="true"></div>
+        </div>
+      </div>
+      <p class="sr" id="status" aria-live="polite"></p>
+    </div>
+    <div class="row">
+      <input id="field" type="text" maxlength="16" placeholder="Name" aria-label="Name on the badge" autocomplete="off">
+      <button id="drop" type="button">Drop again</button>
+    </div>
+  </div>
+  <p class="hint">Drag the badge and let go. When it has focus, arrow keys push it.</p>
+</main>
+<script>
+const JOINTS = 3;
+const LINK_PX = 38;
+const CARD_W_PX = 96;
+const CARD_H_PX = 135;
+const HANG_PX = 87;
+const GRAVITY_PX_S2 = 2400;
+const DAMPING = 2;
+const CARD_WEIGHT = 5;
+const SUBSTEPS = 4;
+const ITERATIONS = 14;
+const MAX_SPEED_PX_S = 1800;
+const RECOIL = 9;
+const HAND_SMOOTHING = 0.4;
+const SPIN_GAIN = 0.09;
+const SPIN_STIFFNESS = 20;
+const SPIN_DAMPING = 2.5;
+const HOLD_SPIN_DAMPING = 14;
+const PUSH_PX_S = 420;
+const REST_SPEED_PX_S = 3;
+const REST_FRAMES = 40;
+const EDGE_PX = 8;
+const NAME_PX = 15;
+const MIN_NAME_PX = 12;
+
+const scene = document.getElementById('scene');
+const strap = document.getElementById('strap');
+const badge = document.getElementById('badge');
+const turn = document.getElementById('turn');
+const nameEl = document.getElementById('name');
+const field = document.getElementById('field');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+badge.style.width = CARD_W_PX + 'px';
+badge.style.height = CARD_H_PX + 'px';
+
+// The badge is a rigid triangle: the strap end and the two bottom corners, measured from their middle.
+const midY = (CARD_H_PX - HANG_PX) / 3;  // middle of the triangle, below the badge centre
+const low = CARD_H_PX / 2 - midY;
+const half = CARD_W_PX / 2;
+const shape = [{ x: 0, y: -2 * low }, { x: -half, y: low }, { x: half, y: low }];
+
+// points[0] is the fixed anchor, then the strap joints; the last joint is the strap end on the badge.
+const points = [];
+for (let i = 0; i < JOINTS + 3; i++) {
+  points.push({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, w: i === 0 ? 0 : i < JOINTS ? 1 : 1 / CARD_WEIGHT });
+}
+const card = points.slice(JOINTS);
+
+let linkPx = LINK_PX;
+let angle = 0;       // lean of the badge, radians
+let spin = 0;        // turn around the strap, radians
+let spinV = 0;
+let grab = null;     // { id, x, y } point on the badge, from the triangle's middle
+let pointer = { x: 0, y: 0 };
+let hand = { x: 0, y: 0, vx: 0, vy: 0 };
+let still = 0;
+let raf = 0;
+let last = 0;
+
+function middle() {
+  return { x: (card[0].x + card[1].x + card[2].x) / 3, y: (card[0].y + card[1].y + card[2].y) / 3 };
+}
+
+function pull(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= linkPx) return;  // a strap only resists being pulled longer
+  const k = (d - linkPx) / d / (a.w + b.w);
+  a.x += dx * k * a.w; a.y += dy * k * a.w;
+  b.x -= dx * k * b.w; b.y -= dy * k * b.w;
+}
+
+// Put the three badge points back into their exact shape, at the best matching angle.
+function stiffen() {
+  const m = middle();
+  let sin = 0, cos = 0;
+  card.forEach(function (p, i) {
+    const s = shape[i], x = p.x - m.x, y = p.y - m.y;
+    sin += s.x * y - s.y * x;
+    cos += s.x * x + s.y * y;
+  });
+  angle = Math.atan2(sin, cos);
+  const c = Math.cos(angle), n = Math.sin(angle);
+  card.forEach(function (p, i) {
+    p.x = m.x + shape[i].x * c - shape[i].y * n;
+    p.y = m.y + shape[i].x * n + shape[i].y * c;
+  });
+}
+
+function grabbedAt() {
+  const m = middle(), c = Math.cos(angle), n = Math.sin(angle);
+  return { x: m.x + grab.x * c - grab.y * n, y: m.y + grab.x * n + grab.y * c };
+}
+
+// Move the badge so the grabbed point meets the target. Shares decide how much of that is turning.
+function hold(tx, ty, rigid) {
+  const a = (1 - grab.y / low) / 3;
+  const side = grab.x / half;
+  const share = rigid ? [1, 1, 1] : [a, (1 - a - side) / 2, (1 - a + side) / 2];
+  const sum = rigid ? 1 : share[0] * share[0] + share[1] * share[1] + share[2] * share[2];
+  const at = grabbedAt();
+  card.forEach(function (p, i) {
+    p.x += (tx - at.x) * share[i] / sum;
+    p.y += (ty - at.y) * share[i] / sum;
+  });
+}
+
+function substep(dt, tx, ty) {
+  const keep = Math.exp(-DAMPING * dt);
+  points.forEach(function (p) {
+    p.px = p.x; p.py = p.y;
+    if (!p.w) return;
+    p.vx *= keep;
+    p.vy = (p.vy + GRAVITY_PX_S2 * dt) * keep;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+  });
+  for (let n = 0; n < ITERATIONS; n++) {
+    for (let i = 0; i < JOINTS; i++) pull(points[i], points[i + 1]);
+    if (grab) hold(tx, ty, false);
+    stiffen();
+  }
+  if (grab) hold(tx, ty, true);
+  points.forEach(function (p) {
+    p.vx = (p.x - p.px) / dt; p.vy = (p.y - p.py) / dt;
+    limit(p);
+  });
+}
+
+function limit(p) {
+  const s = Math.hypot(p.vx, p.vy);
+  if (s > MAX_SPEED_PX_S) { p.vx *= MAX_SPEED_PX_S / s; p.vy *= MAX_SPEED_PX_S / s; }
+}
+
+function tick(now) {
+  const dt = last ? Math.max(0.001, Math.min(0.032, (now - last) / 1000)) : 1 / 60;
+  last = now;
+
+  linkPx += (LINK_PX - linkPx) * (1 - Math.exp(-RECOIL * dt));
+  const from = { x: hand.x, y: hand.y };
+  if (grab) {
+    // Let the strap stretch just enough for the held point to reach the pointer.
+    const reach = Math.hypot(pointer.x - points[0].x, pointer.y - points[0].y)
+      - Math.hypot(grab.x - shape[0].x, grab.y - shape[0].y);
+    linkPx = Math.max(LINK_PX, reach / JOINTS);
+    hand.vx += ((pointer.x - hand.x) / dt - hand.vx) * HAND_SMOOTHING;
+    hand.vy += ((pointer.y - hand.y) / dt - hand.vy) * HAND_SMOOTHING;
+    hand.x = pointer.x; hand.y = pointer.y;
+  }
+  for (let n = 1; n <= SUBSTEPS; n++) {
+    substep(dt / SUBSTEPS, from.x + (hand.x - from.x) * n / SUBSTEPS, from.y + (hand.y - from.y) * n / SUBSTEPS);
+  }
+
+  const push = grab ? 0 : (card[0].vx + card[1].vx + card[2].vx) / 3 * SPIN_GAIN;
+  spinV += (push - SPIN_STIFFNESS * Math.sin(spin) - (grab ? HOLD_SPIN_DAMPING : SPIN_DAMPING) * spinV) * dt;
+  spin += spinV * dt;
+
+  render();
+  const speed = Math.max.apply(null, points.map(function (p) { return Math.hypot(p.vx, p.vy); }));
+  still = speed < REST_SPEED_PX_S && Math.abs(spinV) < 0.02 && Math.abs(Math.sin(spin)) < 0.02 && Math.cos(spin) > 0 ? still + 1 : 0;
+  raf = still < REST_FRAMES ? requestAnimationFrame(tick) : 0;
+}
+
+function wake() {
+  still = 0;
+  if (!raf) { last = 0; raf = requestAnimationFrame(tick); }
+}
+
+function render() {
+  const m = middle();
+  const cx = m.x + midY * Math.sin(angle);
+  const cy = m.y - midY * Math.cos(angle);
+  badge.style.transform = 'translate(' + (cx - half) + 'px,' + (cy - CARD_H_PX / 2) + 'px) rotate(' + angle + 'rad)';
+  turn.style.transform = 'rotateY(' + spin + 'rad)';
+  // One smooth curve through all the joints.
+  const p = points.slice(0, JOINTS + 1);
+  let d = 'M' + p[0].x + ' ' + p[0].y;
+  for (let i = 0; i < JOINTS; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], e = p[Math.min(JOINTS, i + 2)];
+    d += 'C' + [b.x + (c.x - a.x) / 6, b.y + (c.y - a.y) / 6,
+      c.x - (e.x - b.x) / 6, c.y - (e.y - b.y) / 6, c.x, c.y].join(' ');
+  }
+  strap.setAttribute('d', d);
+}
+
+// Lay the strap out in a straight line to (dx, dy) with the badge upright on its end, all at rest.
+function place(dx, dy) {
+  const x = scene.clientWidth / 2;
+  points.forEach(function (p, i) {
+    const s = i < JOINTS ? { x: 0, y: 0 } : { x: shape[i - JOINTS].x, y: shape[i - JOINTS].y - shape[0].y };
+    const part = Math.min(1, i / JOINTS);
+    p.x = x + dx * part + s.x; p.y = dy * part + s.y;
+    p.vx = p.vy = 0;
+  });
+  angle = spin = spinV = 0;
+  linkPx = Math.max(LINK_PX, Math.hypot(dx, dy) / JOINTS);
+}
+
+function rest() {
+  cancelAnimationFrame(raf); raf = 0;
+  place(0, JOINTS * LINK_PX);
+  render();
+}
+
+function drop() {
+  if (reduced.matches) return rest();
+  place(60, -HANG_PX - CARD_H_PX);
+  render();
+  wake();
+}
+
+function toScene(e) {
+  const r = scene.getBoundingClientRect();
+  return {
+    x: Math.min(r.width - EDGE_PX, Math.max(EDGE_PX, e.clientX - r.left)),
+    y: Math.min(r.height - EDGE_PX, Math.max(EDGE_PX, e.clientY - r.top))
+  };
+}
+
+badge.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || grab) return;
+  badge.setPointerCapture(e.pointerId);
+  badge.classList.add('held');
+  pointer = toScene(e);
+  const m = middle(), c = Math.cos(angle), n = Math.sin(angle);
+  const dx = pointer.x - m.x, dy = pointer.y - m.y;
+  grab = { id: e.pointerId, x: dx * c + dy * n, y: dy * c - dx * n };
+  hand = { x: pointer.x, y: pointer.y, vx: 0, vy: 0 };
+  wake();
+});
+badge.addEventListener('pointermove', function (e) {
+  if (!grab || e.pointerId !== grab.id) return;
+  pointer = toScene(e);
+  wake();
+});
+
+function letGo(thrown) {
+  if (!grab) return;
+  grab = null;
+  badge.classList.remove('held');
+  if (reduced.matches) return rest();
+  const vx = (card[0].vx + card[1].vx + card[2].vx) / 3;
+  const vy = (card[0].vy + card[1].vy + card[2].vy) / 3;
+  card.forEach(function (p) {
+    p.vx += (thrown ? hand.vx : 0) - vx;
+    p.vy += (thrown ? hand.vy : 0) - vy;
+    limit(p);
+  });
+  wake();
+}
+badge.addEventListener('pointerup', function (e) { if (grab && e.pointerId === grab.id) letGo(true); });
+badge.addEventListener('pointercancel', function (e) { if (grab && e.pointerId === grab.id) letGo(false); });
+
+const PUSHES = { ArrowLeft: [-1, 0, 'left'], ArrowRight: [1, 0, 'right'], ArrowUp: [0, -1, 'up'], ArrowDown: [0, 1, 'down'] };
+badge.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') return letGo(false);
+  const push = PUSHES[e.key];
+  if (!push) return;
+  e.preventDefault();
+  if (grab || reduced.matches) return;
+  card.forEach(function (p) {
+    p.vx += push[0] * PUSH_PX_S; p.vy += push[1] * PUSH_PX_S;
+    limit(p);
+  });
+  status.textContent = 'Badge pushed ' + push[2];
+  wake();
+});
+
+// Make the letters smaller until the longest word fits on one line, down to MIN_NAME_PX.
+function showName() {
+  nameEl.textContent = field.value.trim() || 'Your name';
+  const room = nameEl.parentNode.clientWidth;
+  let px = NAME_PX;
+  nameEl.style.cssText = 'width: min-content; overflow-wrap: normal; font-size: ' + px + 'px';
+  while (px > MIN_NAME_PX && parseFloat(getComputedStyle(nameEl).width) > room) nameEl.style.fontSize = --px + 'px';
+  nameEl.style.width = nameEl.style.overflowWrap = '';
+}
+field.addEventListener('input', showName);
+document.getElementById('drop').addEventListener('click', function () {
+  status.textContent = reduced.matches ? 'Badge hangs still' : 'Badge dropped';
+  drop();
+});
+
+let sceneW = scene.clientWidth;
+new ResizeObserver(function () {
+  const dx = (scene.clientWidth - sceneW) / 2;
+  sceneW = scene.clientWidth;
+  if (!dx) return;
+  points.forEach(function (p) { p.x += dx; });
+  render();
+}).observe(scene);
+
+showName();
+drop();
+</script>
+</body>
+</html>

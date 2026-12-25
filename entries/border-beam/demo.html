@@ -46,6 +46,14 @@ main {
 .box strong { position: relative; font-size: 20px; }
 .box span { position: relative; font-size: 14px; color: var(--muted); }
 /* prefers-reduced-motion is handled in the script: the whole border is lit and still. */
+
+.pause {
+  min-width: 96px; min-height: 44px; border: 0; border-radius: 12px; position: relative;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.pause:active { transform: scale(0.97); }
+.pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .pause { display: none; } }
 </style>
 </head>
 <body>
@@ -58,6 +66,7 @@ main {
       <strong>Pro plan</strong>
       <span>Unlimited projects and history.</span>
     </div>
+    <button class="pause" id="pause" type="button">Pause</button>
   </div>
   <p class="hint">It plays by itself.</p>
 </main>
@@ -70,6 +79,7 @@ const WIDTH_PX = 2;
 const STILL_OPACITY = 0.6;
 
 const svg = document.getElementById('svg');
+const pause = document.getElementById('pause');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const PATH = 1000;     // the border is measured as 1000 units, whatever its size
 const strokes = [];
@@ -85,10 +95,13 @@ for (let i = 0; i < TAIL_STEPS; i++) {
 }
 
 let raf = 0;
+let paused = false;
+let pausedAt = 0;
+let skipped = 0;   // time spent paused, taken off the clock so the beam goes on from where it stopped
 
 // Position comes from the clock, so a lap takes LOOP_MS even when frames drop.
 function tick(now) {
-  const head = (now % LOOP_MS) / LOOP_MS * PATH;
+  const head = ((now - skipped) % LOOP_MS) / LOOP_MS * PATH;
   strokes.forEach(function (r, i) {
     const len = BEAM_RATIO * PATH * (i + 1) / TAIL_STEPS;
     r.style.strokeDashoffset = len - head;
@@ -103,9 +116,16 @@ function start() {
     r.style.strokeDasharray = reduced.matches ? 'none' : len + ' ' + (PATH - len);
     r.style.opacity = reduced.matches ? (i === 0 ? STILL_OPACITY : 0) : STEP_OPACITY;
   });
-  if (!reduced.matches) raf = requestAnimationFrame(tick);
+  if (!reduced.matches && !paused) raf = requestAnimationFrame(tick);
 }
 
+pause.addEventListener('click', function () {
+  paused = !paused;
+  pause.textContent = paused ? 'Play' : 'Pause';
+  if (paused) pausedAt = performance.now();
+  else skipped += performance.now() - pausedAt;
+  start();
+});
 reduced.addEventListener('change', start);
 start();
 </script>

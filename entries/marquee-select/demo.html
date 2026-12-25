@@ -1,0 +1,257 @@
+<!-- ponytail: touching an object is enough to catch it (some tools need it fully inside); left out: scrolling at the edge of the view, picking nested objects with a key, and the document version where a drag from the margin selects whole blocks -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marquee selection</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.canvas {
+  position: relative; width: 100%; height: 220px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.canvas:focus { outline: none; }
+.canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.item {
+  position: absolute; left: 0; top: 0; width: 52px; height: 40px;
+  display: grid; place-items: center; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--line); font-size: 13px;
+}
+.item[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.item:focus { outline: none; }
+.item:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.box { position: absolute; left: 0; top: 0; border: 1px solid var(--accent); pointer-events: none; }
+.box::before { content: ""; position: absolute; inset: 0; background: var(--accent); opacity: 0.15; }
+.box[hidden] { display: none; }
+.btn {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="canvas" id="canvas" tabindex="0" role="group" aria-label="Shopping board. Control or Command A selects all, Escape clears.">
+      <div class="box" id="box" hidden></div>
+    </div>
+    <button class="btn" id="add" type="button" aria-pressed="false">Add or remove (Shift)</button>
+    <p class="status" id="status" aria-live="polite">Nothing selected</p>
+  </div>
+  <p class="hint">Drag from an empty spot across some items. Click an empty spot or press Escape to clear.</p>
+</main>
+<script>
+const SLOP_PX = 3;
+const NUDGE_PX = 8;
+
+const ITEM_W = 52, ITEM_H = 40;   // match the CSS
+// name, x as a share of the free width, y in px
+const ITEMS = [
+  ['Milk', 0.06, 18], ['Eggs', 0.5, 10], ['Rice', 0.95, 34], ['Tea', 0.25, 84],
+  ['Figs', 0.72, 92], ['Salt', 0.04, 150], ['Oats', 0.48, 158], ['Corn', 0.93, 152]
+];
+
+const stage = document.querySelector('.stage');
+const canvas = document.getElementById('canvas');
+const box = document.getElementById('box');
+const add = document.getElementById('add');
+const status = document.getElementById('status');
+
+const maxX = function () { return Math.max(180, canvas.clientWidth) - ITEM_W; };
+const maxY = function () { return canvas.clientHeight - ITEM_H; };
+const clamp = function (n, lo, hi) { return Math.min(hi, Math.max(lo, n)); };
+
+const items = ITEMS.map(function (def) {
+  const el = document.createElement('div');
+  el.className = 'item';
+  el.tabIndex = 0;
+  el.setAttribute('role', 'button');
+  el.textContent = def[0];
+  canvas.insertBefore(el, box);
+  return { el: el, x: def[1] * maxX(), y: def[2] };
+});
+let selected = new Set();
+let drag = null;
+let raf = 0;
+
+function paint() {
+  items.forEach(function (it) {
+    it.el.style.transform = 'translate(' + it.x + 'px,' + it.y + 'px)';
+    it.el.setAttribute('aria-pressed', selected.has(it));
+  });
+  const text = selected.size ? selected.size + ' selected' : 'Nothing selected';
+  if (status.textContent !== text) status.textContent = text;
+}
+
+function toggle(it) {
+  if (!selected.delete(it)) selected.add(it);
+}
+
+// Move every selected item together, stopping when the first one meets an edge.
+function shift(from, dx, dy) {
+  from.forEach(function (p) {
+    dx = clamp(dx, -p.x, maxX() - p.x);
+    dy = clamp(dy, -p.y, maxY() - p.y);
+  });
+  from.forEach(function (p) { p.it.x = p.x + dx; p.it.y = p.y + dy; });
+}
+
+function spots() {
+  return Array.from(selected).map(function (it) { return { it: it, x: it.x, y: it.y }; });
+}
+
+function point(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: clamp(e.clientX - r.left - canvas.clientLeft, 0, canvas.clientWidth),
+    y: clamp(e.clientY - r.top - canvas.clientTop, 0, canvas.clientHeight)
+  };
+}
+
+function update() {
+  raf = 0;
+  if (!drag || !drag.moved) return;
+  const a = drag.start, b = drag.now;
+  if (drag.it) {
+    shift(drag.from, b.x - a.x, b.y - a.y);
+  } else {
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    const w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
+    box.hidden = false;
+    box.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    box.style.width = w + 'px';
+    box.style.height = h + 'px';
+    selected = new Set(drag.base);
+    items.forEach(function (it) {
+      if (it.x < x + w && it.x + ITEM_W > x && it.y < y + h && it.y + ITEM_H > y) selected.add(it);
+    });
+  }
+  paint();
+}
+
+function track(e) {
+  drag.now = point(e);
+  if (Math.hypot(drag.now.x - drag.start.x, drag.now.y - drag.start.y) > SLOP_PX) drag.moved = true;
+}
+
+function finish() {
+  drag = null;
+  box.hidden = true;
+  paint();
+}
+
+function cancel() {
+  selected = drag.before;
+  if (drag.it) drag.from.forEach(function (p) { p.it.x = p.x; p.it.y = p.y; });
+  finish();
+}
+
+canvas.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  const it = items.find(function (o) { return o.el === e.target; });
+  const more = e.shiftKey || add.getAttribute('aria-pressed') === 'true';
+  const before = new Set(selected);
+  if (it && more) {
+    toggle(it);
+    if (!selected.has(it)) return paint();
+  } else if (it && !selected.has(it)) {
+    selected = new Set([it]);
+  } else if (!it && !more) {
+    selected = new Set();
+  }
+  const p = point(e);
+  drag = {
+    id: e.pointerId, it: it, more: more, before: before, base: new Set(selected),
+    from: spots(), start: p, now: p, moved: false
+  };
+  canvas.setPointerCapture(e.pointerId);
+  paint();
+});
+canvas.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  track(e);
+  if (!raf) raf = requestAnimationFrame(update);
+});
+canvas.addEventListener('pointerup', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  track(e);
+  update();
+  // A plain click on one of several selected items keeps only that one.
+  if (drag.it && !drag.moved && !drag.more) selected = new Set([drag.it]);
+  finish();
+});
+canvas.addEventListener('pointercancel', function (e) {
+  if (drag && e.pointerId === drag.id) cancel();
+});
+
+add.addEventListener('click', function () {
+  add.setAttribute('aria-pressed', add.getAttribute('aria-pressed') !== 'true');
+});
+
+addEventListener('keydown', function (e) {
+  if (drag) {
+    if (e.key === 'Escape') cancel();
+    return;
+  }
+  // Escape also clears from the button; the other keys need focus on the board.
+  if (!(e.key === 'Escape' ? stage : canvas).contains(document.activeElement)) return;
+  const it = items.find(function (o) { return o.el === document.activeElement; });
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+    selected = new Set(items);
+  } else if (e.key === 'Escape') {
+    selected = new Set();
+  } else if (it && (e.key === ' ' || e.key === 'Enter')) {
+    if (!e.repeat) toggle(it);
+  } else if (by && selected.size && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    shift(spots(), by[0] * NUDGE_PX, by[1] * NUDGE_PX);
+  } else {
+    return;
+  }
+  e.preventDefault();
+  paint();
+});
+
+addEventListener('resize', function () {
+  items.forEach(function (it) { it.x = clamp(it.x, 0, maxX()); });
+  paint();
+});
+paint();
+</script>
+</body>
+</html>

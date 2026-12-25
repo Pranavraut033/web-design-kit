@@ -4,6 +4,7 @@ name: Path draw
 also_called: checkmark draw, success checkmark, Draw On and Draw Off, self-drawing line
 tier: official
 sources: https://developer.apple.com/design/human-interface-guidelines/sf-symbols, https://gsap.com/docs/v3/Plugins/DrawSVGPlugin/
+popularised: Jake Archibald=https://css-tricks.com/svg-line-animation-works/
 component: icon
 behaviour: none
 motion: draw

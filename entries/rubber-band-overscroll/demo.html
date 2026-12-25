@@ -197,12 +197,15 @@ view.addEventListener('pointerup', release);
 view.addEventListener('pointercancel', release);
 
 view.addEventListener('wheel', function (e) {
+  if (mode === 'drag') { e.preventDefault(); return; }
+  if (pos !== clamp(pos)) return;
+  const unit = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? view.clientHeight : 1;
+  const to = clamp(pos + e.deltaY * unit);
+  if (to === pos) return;                  // at an end the page scrolls on
   e.preventDefault();
-  if (mode === 'drag' || pos !== clamp(pos)) return;
   halt();
   mode = 'idle';
-  const unit = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? view.clientHeight : 1;
-  pos = clamp(pos + e.deltaY * unit);
+  pos = to;
   render();
 }, { passive: false });
 </script>

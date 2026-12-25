@@ -1,0 +1,353 @@
+<!-- ponytail: a drawn map with 24 made-up places; no hover preview, no two-finger pinch, and no fan-out for places on the same spot because every place here can be separated by zooming -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marker clustering</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.map {
+  position: relative; overflow: hidden; overflow: clip; width: 100%; height: 240px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.map.dragging { cursor: grabbing; }
+.map:focus-visible, .cluster:focus-visible, .zoom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.land { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.land path { fill: none; stroke: var(--line); stroke-width: 5px; vector-effect: non-scaling-stroke; }
+.land ellipse { fill: var(--track); }
+
+.pin { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.pin::before {
+  content: ""; position: absolute; left: -9px; top: -22px; width: 18px; height: 18px;
+  background: var(--accent); border: 2px solid var(--surface);
+  border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+}
+.cluster {
+  position: absolute; left: -22px; top: -22px; z-index: 1; width: 44px; height: 44px; padding: 0;
+  border: 3px solid var(--surface); border-radius: 50%;
+  background: var(--accent); color: var(--on-accent);
+  font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer;
+  animation: appear 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+.cluster:hover { border-color: var(--text); }
+@keyframes appear { from { opacity: 0; } }
+
+.bar { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.zoom {
+  flex: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 22px; line-height: 1; cursor: pointer;
+  touch-action: manipulation;
+}
+.zoom[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.status { margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cluster { animation: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="map" id="map" tabindex="0" role="group" aria-label="Map of 24 places. Plus and minus zoom, arrow keys move the map.">
+      <svg class="land" id="land" viewBox="0 0 1 1" aria-hidden="true">
+        <ellipse cx="0.55" cy="0.56" rx="0.13" ry="0.06"/>
+        <ellipse cx="0.08" cy="0.9" rx="0.2" ry="0.1"/>
+        <path d="M-1 0.3 L0.2 0.28 L0.5 0.4 L0.74 0.35 L2 0.2"/>
+        <path d="M0.25 -1 L0.24 0.25 L0.3 0.55 L0.42 0.76 L0.45 2"/>
+        <path d="M0.42 0.76 L0.82 0.77 L2 0.9"/>
+        <path d="M0.74 0.35 L0.72 0.6 L0.82 0.77"/>
+      </svg>
+    </div>
+    <div class="bar">
+      <button class="zoom" id="out" type="button" aria-label="Zoom out">−</button>
+      <p class="status" id="status" aria-live="polite"></p>
+      <button class="zoom" id="in" type="button" aria-label="Zoom in">+</button>
+    </div>
+  </div>
+  <p class="hint">Zoom with + and −, or scroll on the map. Tap a number to zoom into it.</p>
+</main>
+<script>
+const MERGE_PX = 60;
+const ZOOM_MS = 300;
+const BASE_PX = 240;
+const MIN_ZOOM_LEVEL = 0;
+const MAX_ZOOM_LEVEL = 4;
+const FIT_PAD_PX = 32;
+const WHEEL_STEP_PX = 60;
+const PAN_KEY_PX = 60;
+const DRAG_SLOP_PX = 4;
+// Places on a map that is 1 wide and 1 high. The third line is a group around the centre
+// that gets denser towards the middle, so every press of + from the start view splits a cluster in sight.
+const PLACES = [
+  [0.12, 0.16], [0.20, 0.23], [0.28, 0.13], [0.14, 0.32], [0.27, 0.25], [0.21, 0.255],
+  [0.72, 0.18], [0.78, 0.24], [0.84, 0.17], [0.86, 0.30], [0.92, 0.35], [0.795, 0.265], [0.80, 0.37],
+  [0.41, 0.44], [0.45, 0.55], [0.49, 0.50], [0.535, 0.47], [0.58, 0.57], [0.512, 0.505],
+  [0.20, 0.78], [0.26, 0.84], [0.12, 0.62], [0.84, 0.80], [0.80, 0.74]
+];
+
+const map = document.getElementById('map');
+const land = document.getElementById('land');
+const status = document.getElementById('status');
+const inBtn = document.getElementById('in');
+const outBtn = document.getElementById('out');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+// x, y: the place itself. sx, sy -> tx, ty: where its pin slides from and to. dx, dy: where it is drawn now.
+const pins = PLACES.map(function (p) {
+  const el = document.createElement('span');
+  el.className = 'pin';
+  el.setAttribute('aria-hidden', 'true');
+  map.append(el);
+  return { el: el, x: p[0], y: p[1], dx: p[0], dy: p[1] };
+});
+
+let view = { z: MIN_ZOOM_LEVEL, cx: 0.5, cy: 0.5 };
+let from = view, to = view;
+let clusters = new Map();  // member list as text -> { el, members }
+let t = 1;                 // progress of the current zoom, 0..1
+let last = 0;
+let raf = 0;
+let drag = null;
+let moved = false;
+let wheel = 0;
+
+function scale(z) { return BASE_PX * Math.pow(2, z); }
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+function clampCentre(c, z, size) {
+  const half = size / 2 / scale(z);
+  return clamp(c, Math.min(0.5, half), Math.max(0.5, 1 - half));
+}
+
+// Join the closest two groups until none are within MERGE_PX on screen.
+// Starts at the closest zoom and works outwards, so a cluster only ever joins a bigger one.
+function groupsAt(z) {
+  const groups = pins.map(function (p) { return { x: p.x, y: p.y, members: [p] }; });
+  for (let level = MAX_ZOOM_LEVEL; level >= z; level--) {
+    for (;;) {
+      let best = MERGE_PX, a = -1, b = -1;
+      for (let i = 0; i < groups.length; i++) {
+        for (let j = i + 1; j < groups.length; j++) {
+          const px = Math.hypot(groups[i].x - groups[j].x, groups[i].y - groups[j].y) * scale(level);
+          if (px < best) { best = px; a = i; b = j; }
+        }
+      }
+      if (a < 0) break;
+      const g = groups[a], h = groups.splice(b, 1)[0];
+      const n = g.members.length, m = h.members.length;
+      g.x = (g.x * n + h.x * m) / (n + m);
+      g.y = (g.y * n + h.y * m) / (n + m);
+      g.members = g.members.concat(h.members);
+    }
+  }
+  return groups;
+}
+
+function setView(z, cx, cy) {
+  z = clamp(z, MIN_ZOOM_LEVEL, MAX_ZOOM_LEVEL);
+  from = view;
+  to = { z: z, cx: clampCentre(cx, z, map.clientWidth), cy: clampCentre(cy, z, map.clientHeight) };
+
+  const next = new Map();
+  let single = 0;
+  groupsAt(z).forEach(function (g) {
+    g.members.forEach(function (p) {
+      p.sx = p.dx; p.sy = p.dy; p.tx = g.x; p.ty = g.y;
+      p.clustered = g.members.length > 1;
+    });
+    if (g.members.length === 1) { single++; return; }
+    const key = g.members.map(function (p) { return pins.indexOf(p); }).sort().join();
+    next.set(key, clusters.get(key) || makeCluster(g.members));
+  });
+  clusters.forEach(function (c, key) {
+    if (next.has(key)) return;
+    if (c.el === document.activeElement) map.focus({ preventScroll: true });
+    c.el.remove();
+  });
+  clusters = next;
+
+  // Short enough for two lines in the narrowest stage, so the map never moves.
+  const text = clusters.size + (clusters.size === 1 ? ' cluster, ' : ' clusters, ') +
+    single + (single === 1 ? ' pin' : ' pins');
+  if (status.textContent !== text) status.textContent = text;
+  inBtn.setAttribute('aria-disabled', z === MAX_ZOOM_LEVEL);
+  outBtn.setAttribute('aria-disabled', z === MIN_ZOOM_LEVEL);
+
+  t = reduced.matches ? 1 : 0;
+  last = performance.now();
+  render();
+  if (t < 1 && !raf) raf = requestAnimationFrame(tick);
+}
+
+function makeCluster(members) {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'cluster';
+  el.textContent = members.length;
+  el.setAttribute('aria-label', members.length + ' places, zoom in');
+  el.addEventListener('click', function (e) {
+    if (moved && e.detail) return;  // the end of a map drag, not a tap
+    openCluster(members);
+  });
+  map.append(el);
+  return { el: el, members: members };
+}
+
+function openCluster(members) {
+  const xs = members.map(function (p) { return p.x; }), ys = members.map(function (p) { return p.y; });
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  function fits(z) {
+    return (x1 - x0) * scale(z) <= map.clientWidth - 2 * FIT_PAD_PX &&
+      (y1 - y0) * scale(z) <= map.clientHeight - 2 * FIT_PAD_PX;
+  }
+  function joined(z) {
+    return groupsAt(z).some(function (g) { return members.every(function (p) { return g.members.includes(p); }); });
+  }
+  let z = to.z + 1;
+  while (z < MAX_ZOOM_LEVEL && (fits(z + 1) || joined(z))) z++;
+  setView(z, (x0 + x1) / 2, (y0 + y1) / 2);
+}
+
+// Change zoom while the map point at (px, py), measured from the map centre, stays put.
+function zoomBy(step, px, py) {
+  const z = clamp(to.z + step, MIN_ZOOM_LEVEL, MAX_ZOOM_LEVEL);
+  if (z === to.z) return;
+  const k = 1 / scale(to.z) - 1 / scale(z);
+  setView(z, to.cx + px * k, to.cy + py * k);
+}
+
+function render() {
+  const e = 1 - Math.pow(1 - t, 3);
+  const z = from.z + (to.z - from.z) * e;
+  const s = scale(z);
+  // Move the centre in step with the scale, so the zoom heads straight for its goal.
+  const u = from.z === to.z ? e : (1 / scale(from.z) - 1 / s) / (1 / scale(from.z) - 1 / scale(to.z));
+  view = { z: z, cx: from.cx + (to.cx - from.cx) * u, cy: from.cy + (to.cy - from.cy) * u };
+  const w = map.clientWidth, h = map.clientHeight;
+  const ox = w / 2 - view.cx * s, oy = h / 2 - view.cy * s;
+  function place(el, x, y) { el.style.transform = 'translate(' + (ox + x * s) + 'px,' + (oy + y * s) + 'px)'; }
+
+  land.style.width = land.style.height = s + 'px';
+  place(land, 0, 0);
+  pins.forEach(function (p) {
+    p.dx = p.sx + (p.tx - p.sx) * e;
+    p.dy = p.sy + (p.ty - p.sy) * e;
+    p.el.style.visibility = p.clustered && t === 1 ? 'hidden' : 'visible';
+    place(p.el, p.dx, p.dy);
+  });
+  // A cluster sits at the middle of its own pins, so it slides out of, or into, wherever they come from.
+  clusters.forEach(function (c) {
+    let x = 0, y = 0;
+    c.members.forEach(function (p) { x += p.dx / c.members.length; y += p.dy / c.members.length; });
+    place(c.el, x, y);
+    const sx = ox + x * s, sy = oy + y * s;
+    c.el.style.visibility = sx < -22 || sy < -22 || sx > w + 22 || sy > h + 22 ? 'hidden' : 'visible';
+  });
+}
+
+function tick(now) {
+  t = Math.min(1, t + Math.max(0, now - last) / ZOOM_MS);
+  last = now;
+  render();
+  raf = t < 1 ? requestAnimationFrame(tick) : 0;
+}
+
+inBtn.addEventListener('click', function () { zoomBy(1, 0, 0); });
+outBtn.addEventListener('click', function () { zoomBy(-1, 0, 0); });
+
+map.addEventListener('wheel', function (e) {
+  const step = e.deltaY < 0 ? 1 : -1;
+  if (t === 1 && clamp(to.z + step, MIN_ZOOM_LEVEL, MAX_ZOOM_LEVEL) === to.z) { wheel = 0; return; }  // let the page scroll
+  e.preventDefault();
+  if (t < 1 || drag) { wheel = 0; return; }
+  wheel += e.deltaY * (e.deltaMode === 1 ? 20 : e.ctrlKey ? 10 : 1);
+  if (Math.abs(wheel) < WHEEL_STEP_PX) return;
+  const r = map.getBoundingClientRect();
+  zoomBy(wheel < 0 ? 1 : -1, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+  wheel = 0;
+}, { passive: false });
+
+map.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  moved = false;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, cx: to.cx, cy: to.cy };
+});
+map.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!moved) {
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < DRAG_SLOP_PX) return;
+    moved = true;
+    map.setPointerCapture(e.pointerId);
+    map.classList.add('dragging');
+  }
+  const s = scale(view.z);
+  const cx = clampCentre(to.cx - (e.clientX - drag.x) / s, to.z, map.clientWidth);
+  const cy = clampCentre(to.cy - (e.clientY - drag.y) / s, to.z, map.clientHeight);
+  from = { z: from.z, cx: from.cx + cx - to.cx, cy: from.cy + cy - to.cy };
+  to = { z: to.z, cx: cx, cy: cy };
+  drag.x = e.clientX; drag.y = e.clientY;
+  render();
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag = null;
+  map.classList.remove('dragging');
+}
+// On window: a press that has not become a drag is not captured and may end outside the map.
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
+
+map.addEventListener('keydown', function (e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const step = PAN_KEY_PX / scale(to.z);
+  if (e.key === '+' || e.key === '=') zoomBy(1, 0, 0);
+  else if (e.key === '-' || e.key === '_') zoomBy(-1, 0, 0);
+  else if (e.key === 'ArrowLeft') setView(to.z, to.cx - step, to.cy);
+  else if (e.key === 'ArrowRight') setView(to.z, to.cx + step, to.cy);
+  else if (e.key === 'ArrowUp') setView(to.z, to.cx, to.cy - step);
+  else if (e.key === 'ArrowDown') setView(to.z, to.cx, to.cy + step);
+  else if (e.key === 'Escape' && drag && moved) {
+    const back = drag;
+    drag = null;
+    map.classList.remove('dragging');
+    setView(to.z, back.cx, back.cy);
+  } else return;
+  e.preventDefault();
+});
+
+new ResizeObserver(function () { setView(to.z, to.cx, to.cy); }).observe(map);
+setView(MIN_ZOOM_LEVEL, 0.5, 0.5);
+</script>
+</body>
+</html>

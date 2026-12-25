@@ -4,6 +4,7 @@ name: Card swipe stack
 also_called: swipeable cards, card stack, swipe to dismiss cards
 tier: standard
 sources: unverified
+popularised: Tinder=https://www.cnbc.com/2017/01/06/how-a-tinder-founder-came-up-with-swiping-and-changed-dating-forever.html
 component: card
 behaviour: swipe
 motion: spring

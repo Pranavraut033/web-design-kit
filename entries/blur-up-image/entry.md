@@ -4,6 +4,7 @@ name: Blur-up image
 also_called: low-quality placeholder
 tier: standard
 sources: unverified
+popularised: Facebook=https://www.mux.com/blog/blurry-image-placeholders-on-the-web
 component: image
 behaviour: none
 motion: blur, fade

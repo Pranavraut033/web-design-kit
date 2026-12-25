@@ -1,0 +1,401 @@
+<!-- ponytail: five block types in a fixed order, no recent-first sorting, no @ or : triggers, plain text only; undo does not step back through block changes -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slash command menu</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0; --shadow: rgba(0, 0, 0, 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333; --shadow: rgba(0, 0, 0, 0.5);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.wrap { position: relative; width: 100%; }
+.editor {
+  position: relative; height: 308px; overflow-y: auto; border-radius: 6px; cursor: text;
+  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 28px; caret-color: var(--accent);
+}
+.editor:focus { outline: none; }
+.editor:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+.line { position: relative; min-height: 28px; }
+.line[data-type="heading"] { font-size: 20px; font-weight: 600; }
+.line[data-type="bullet"], .line[data-type="todo"] { padding-left: 26px; }
+.line[data-type="bullet"]::before {
+  content: ""; position: absolute; left: 8px; top: 11px; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--text);
+}
+.line[data-type="todo"]::before {
+  content: ""; position: absolute; left: 2px; top: 6px; width: 16px; height: 16px;
+  border: 1.5px solid var(--muted); border-radius: 4px;
+}
+.rule { height: 28px; display: flex; align-items: center; user-select: none; -webkit-user-select: none; }
+.rule::before { content: ""; flex: 1; height: 1px; background: var(--muted); }
+
+.tools { display: flex; justify-content: space-between; margin-top: 8px; }
+.tools button {
+  height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.tools button:hover { background: var(--track); }
+.tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.menu {
+  position: absolute; left: 0; top: 0; z-index: 1; width: 184px; padding: 4px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 6px 20px var(--shadow); font-size: 14px; line-height: 34px;
+  opacity: 0; visibility: hidden; user-select: none; -webkit-user-select: none;
+}
+.menu.open { opacity: 1; visibility: visible; transition: opacity var(--fade-ms) cubic-bezier(0.2, 0, 0, 1); }
+.option { height: 34px; padding: 0 10px; border-radius: 6px; cursor: pointer; }
+.option[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.none { padding: 0 10px; color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .menu.open { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="wrap" id="wrap">
+      <div class="editor" id="editor" contenteditable="true" role="textbox" aria-multiline="true"
+        aria-label="Trip notes. Type a slash for block types." aria-haspopup="listbox" aria-controls="list" spellcheck="false"></div>
+      <div class="menu" id="menu">
+        <div id="list" role="listbox" aria-label="Block types"></div>
+        <div class="none" id="none" hidden>No results</div>
+      </div>
+      <div class="tools">
+        <button type="button" id="insert">Type / for me</button>
+        <button type="button" id="reset">Reset</button>
+      </div>
+      <p class="sr" id="live" aria-live="polite"></p>
+    </div>
+  </div>
+  <p class="hint">Click in the text and type /, then letters such as /to. Escape closes the list.</p>
+</main>
+<script>
+const FADE_MS = 120;
+const MENU_GAP_PX = 4;
+const EDGE_PX = 16;  // how far the menu may reach into the stage padding
+
+const TYPES = [
+  { id: 'text', label: 'Text', words: 'text plain paragraph' },
+  { id: 'heading', label: 'Heading', words: 'heading title' },
+  { id: 'bullet', label: 'Bulleted list', words: 'bulleted list bullet' },
+  { id: 'todo', label: 'To-do list', words: 'to-do list todo checkbox' },
+  { id: 'rule', label: 'Divider', words: 'divider line rule' }
+];
+const START = [['heading', 'Weekend trip'], ['text', 'Book the train on Friday.'], ['text', '']];
+
+const wrap = document.getElementById('wrap');
+const editor = document.getElementById('editor');
+const menu = document.getElementById('menu');
+const list = document.getElementById('list');
+const none = document.getElementById('none');
+const live = document.getElementById('live');
+const sel = getSelection();
+
+menu.style.setProperty('--fade-ms', FADE_MS + 'ms');
+
+let ctx = null;        // the open menu's { line, start, end, query }, or null when closed
+let matches = [];
+let active = 0;
+let above = false;
+let pressing = false;  // a pointer is down on the menu
+let caret = null;      // last caret in the text: { line, off }
+
+/* Lines: each child of the editor is a .line (plain text) or a .rule */
+function setText(line, text) {
+  if (text) line.textContent = text;
+  else line.innerHTML = '<br>';
+}
+function makeLine(type, text) {
+  const line = document.createElement('div');
+  line.className = 'line';
+  line.dataset.type = type;
+  setText(line, text);
+  return line;
+}
+function makeRule() {
+  const rule = document.createElement('div');
+  rule.className = 'rule';
+  rule.contentEditable = 'false';
+  rule.setAttribute('role', 'separator');
+  return rule;
+}
+function currentLine() {
+  let n = sel.anchorNode;
+  if (!n || !editor.contains(n)) return null;
+  if (n === editor) n = editor.childNodes[Math.min(sel.anchorOffset, editor.childNodes.length - 1)];
+  while (n && n.parentNode !== editor) n = n.parentNode;
+  return n && n.nodeType === 1 && n.matches('.line') ? n : null;
+}
+function caretOffset(line) {
+  const r = document.createRange();
+  r.selectNodeContents(line);
+  r.setEnd(sel.anchorNode, sel.anchorOffset);
+  return r.toString().length;
+}
+function pointAt(line, off) {
+  const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let n, last = null;
+  while ((n = walk.nextNode())) {
+    if (off <= n.length) return [n, off];
+    off -= n.length;
+    last = n;
+  }
+  return last ? [last, last.length] : [line, 0];
+}
+function placeCaret(line, off) {
+  const p = pointAt(line, off);
+  sel.collapse(p[0], p[1]);
+  caret = { line: line, off: off };
+  const bottom = line.offsetTop + line.offsetHeight;
+  if (bottom > editor.scrollTop + editor.clientHeight) editor.scrollTop = bottom - editor.clientHeight;
+  else if (line.offsetTop < editor.scrollTop) editor.scrollTop = line.offsetTop;
+}
+function normalise() {  // browser edits can leave stray nodes behind
+  let stray = null;
+  Array.from(editor.childNodes).forEach(function (n) {
+    if (n.nodeType === 1 && n.matches('.rule')) return;
+    if (n.nodeType === 1 && n.matches('.line')) {
+      if (n.querySelector(':not(br)') || !n.firstChild) {
+        const off = currentLine() === n ? caretOffset(n) : -1;
+        setText(n, n.textContent);
+        if (off >= 0) placeCaret(n, off);
+      }
+      return;
+    }
+    stray = makeLine('text', n.textContent);
+    n.replaceWith(stray);
+  });
+  if (!editor.querySelector('.line')) {
+    stray = makeLine('text', '');
+    editor.append(stray);
+  }
+  if (stray) placeCaret(stray, stray.textContent.length);
+}
+
+/* Menu */
+function findSlash() {  // the last slash before the caret, with no space after it
+  const line = sel.isCollapsed ? currentLine() : null;
+  if (!line) return null;
+  const end = caretOffset(line);
+  const m = line.textContent.slice(0, end).match(/\/([^\s\/]*)$/);
+  return m && { line: line, start: end - m[1].length - 1, end: end, query: m[1].toLowerCase() };
+}
+function position() {
+  const r = document.createRange();
+  const from = pointAt(ctx.line, ctx.start), to = pointAt(ctx.line, ctx.start + 1);
+  r.setStart(from[0], from[1]);
+  r.setEnd(to[0], to[1]);
+  const rects = r.getClientRects();
+  const slash = rects[rects.length - 1] || ctx.line.getBoundingClientRect();
+  const box = wrap.getBoundingClientRect();
+  const top = slash.top - box.top, bottom = slash.bottom - box.top;
+  const h = menu.offsetHeight;
+  const lowest = box.height + EDGE_PX - h;
+  if (above === null) above = bottom + MENU_GAP_PX > lowest;
+  const y = above ? top - MENU_GAP_PX - h : bottom + MENU_GAP_PX;
+  menu.style.top = Math.max(-EDGE_PX, Math.min(lowest, y)) + 'px';
+  menu.style.left = Math.max(0, Math.min(box.width - menu.offsetWidth, slash.left - box.left)) + 'px';
+}
+function highlight(i) {
+  active = i;
+  Array.from(list.children).forEach(function (el, n) { el.setAttribute('aria-selected', n === i); });
+  if (matches.length) editor.setAttribute('aria-activedescendant', 'opt-' + matches[i].id);
+  else editor.removeAttribute('aria-activedescendant');
+}
+function renderMenu() {
+  matches = TYPES.filter(function (t) {
+    return t.words.split(' ').some(function (w) { return w.startsWith(ctx.query); });
+  });
+  list.replaceChildren.apply(list, matches.map(function (t, i) {
+    const el = document.createElement('div');
+    el.className = 'option';
+    el.id = 'opt-' + t.id;
+    el.setAttribute('role', 'option');
+    el.textContent = t.label;
+    el.addEventListener('pointermove', function () { if (active !== i) highlight(i); });
+    el.addEventListener('click', function () { choose(t); });
+    return el;
+  }));
+  none.hidden = matches.length > 0;
+  highlight(0);
+  position();
+  live.textContent = matches.length ? matches.length + ' block types, ' + matches[0].label : 'No results';
+}
+function openMenu() {
+  ctx = findSlash();
+  if (!ctx) return;
+  above = null;
+  renderMenu();
+  menu.classList.add('open');
+}
+function closeMenu(message) {
+  if (!ctx) return;
+  ctx = null;
+  menu.classList.remove('open');
+  editor.removeAttribute('aria-activedescendant');
+  live.textContent = message || 'Menu closed';
+}
+function refresh() {  // follow the caret and the typed letters while open
+  if (pressing) return;
+  const line = currentLine();
+  if (line) caret = { line: line, off: caretOffset(line) };
+  if (!ctx || !line) return;
+  const next = findSlash();
+  if (!next || next.line !== ctx.line || next.start !== ctx.start) return closeMenu();
+  const changed = next.query !== ctx.query;
+  ctx = next;
+  if (changed) renderMenu();
+}
+function choose(type) {
+  const line = ctx.line, text = line.textContent;
+  const rest = (text.slice(0, ctx.start) + text.slice(ctx.end)).trimEnd();
+  let target = line;
+  closeMenu(type.label + ' inserted');
+  setText(line, rest);
+  if (type.id === 'rule') {
+    const rule = makeRule();
+    if (rest) {
+      target = makeLine('text', '');
+      line.after(rule, target);
+    } else {
+      line.before(rule);
+      line.dataset.type = 'text';
+    }
+  } else if (rest) {
+    target = makeLine(type.id, '');
+    line.after(target);
+  } else {
+    line.dataset.type = type.id;
+  }
+  editor.focus({ preventScroll: true });
+  placeCaret(target, 0);
+}
+
+/* Text editing */
+function splitLine() {
+  if (!sel.isCollapsed) { sel.deleteFromDocument(); normalise(); }
+  const line = currentLine();
+  if (!line) return;
+  const off = caretOffset(line), text = line.textContent, type = line.dataset.type;
+  const isList = type === 'bullet' || type === 'todo';
+  if (isList && !text) { line.dataset.type = 'text'; return; }
+  const next = makeLine(isList ? type : 'text', text.slice(off));
+  setText(line, text.slice(0, off));
+  line.after(next);
+  placeCaret(next, 0);
+}
+function joinBack(line) {
+  const prev = line.previousElementSibling;
+  if (line.dataset.type !== 'text') line.dataset.type = 'text';
+  else if (prev && prev.matches('.rule')) prev.remove();
+  else if (prev) {
+    const off = prev.textContent.length;
+    setText(prev, prev.textContent + line.textContent);
+    line.remove();
+    placeCaret(prev, off);
+  }
+}
+editor.addEventListener('beforeinput', function (e) {
+  if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+    e.preventDefault();
+    if (ctx && matches.length) return choose(matches[active]);
+    closeMenu();
+    splitLine();
+  } else if (e.inputType === 'deleteContentBackward' && sel.isCollapsed) {
+    const line = currentLine();
+    if (line && caretOffset(line) === 0) { e.preventDefault(); joinBack(line); }
+  } else if (e.inputType.startsWith('format')) {
+    e.preventDefault();
+  }
+});
+editor.addEventListener('input', function (e) {
+  normalise();
+  refresh();
+  if (!ctx && e.data && e.data.endsWith('/')) openMenu();
+});
+editor.addEventListener('paste', function (e) {
+  e.preventDefault();
+  document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' '));
+});
+editor.addEventListener('keydown', function (e) {
+  if (!ctx || e.isComposing) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu('Menu closed, slash kept'); }
+  else if (e.key === 'Tab') closeMenu();
+  else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && matches.length) {
+    e.preventDefault();
+    highlight((active + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
+  }
+});
+editor.addEventListener('scroll', function () { if (ctx) position(); });
+document.addEventListener('selectionchange', refresh);
+
+/* Pressing the menu may take focus from the text: give it back */
+menu.addEventListener('pointerdown', function (e) { e.preventDefault(); pressing = true; });
+document.addEventListener('pointerdown', function (e) {
+  if (!menu.contains(e.target) && !editor.contains(e.target)) closeMenu();
+});
+function release() {
+  if (!pressing) return;
+  setTimeout(function () {  // after the click, if there is one
+    pressing = false;
+    if (!ctx) return;
+    const line = ctx.line, end = ctx.end;
+    editor.focus({ preventScroll: true });
+    placeCaret(line, end);
+  }, 0);
+}
+document.addEventListener('pointerup', release);
+document.addEventListener('pointercancel', release);
+
+document.getElementById('insert').addEventListener('click', function () {
+  let line = caret && editor.contains(caret.line) ? caret.line : editor.querySelector('.line:last-child');
+  if (!line) { line = makeLine('text', ''); editor.append(line); }
+  const text = line.textContent;
+  const off = caret && caret.line === line ? Math.min(caret.off, text.length) : text.length;
+  closeMenu();
+  setText(line, text.slice(0, off) + '/' + text.slice(off));
+  editor.focus({ preventScroll: true });
+  placeCaret(line, off + 1);
+  openMenu();
+});
+function reset() {
+  closeMenu();
+  caret = null;
+  editor.replaceChildren.apply(editor, START.map(function (s) { return makeLine(s[0], s[1]); }));
+}
+document.getElementById('reset').addEventListener('click', reset);
+reset();
+</script>
+</body>
+</html>

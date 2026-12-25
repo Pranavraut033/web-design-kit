@@ -1,6 +1,8 @@
 ---
 name: reference-sites
 description: Keep and use the owner's own library of reference websites, so art direction starts from their taste. Adds a site the owner names, picks 2 or 3 that fit a brief, or finds new candidates for approval. Use when the user says "add this site to my references", "save this as inspiration", "which of my references fit this product", "find me reference sites for a landing page", or when marketing-website needs references. Not for building the page (marketing-website) or for researching a brand's palette and type (brand-first-design).
+metadata:
+  author: Pranav Raut
 ---
 
 # Reference sites

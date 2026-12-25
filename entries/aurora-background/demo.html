@@ -60,7 +60,7 @@ h1 { margin: 0; font-size: 26px; line-height: 1.2; text-align: center; }
     <div class="patch p2" aria-hidden="true"></div>
     <h1>Good evening</h1>
     <p class="sub">The colours drift slowly behind this text.</p>
-    <button class="pause" id="pause" type="button" aria-pressed="false">Pause</button>
+    <button class="pause" id="pause" type="button">Pause</button>
   </div>
   <p class="hint">It moves by itself. Pause to stop the drift.</p>
 </main>
@@ -97,7 +97,6 @@ function apply() {
 }
 pause.addEventListener('click', function () {
   paused = !paused;
-  pause.setAttribute('aria-pressed', paused);
   pause.textContent = paused ? 'Play' : 'Pause';
   apply();
 });

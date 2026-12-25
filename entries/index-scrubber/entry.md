@@ -4,6 +4,7 @@ name: A to Z index scrubber
 also_called: index, section index
 tier: official
 sources: https://developer.apple.com/design/human-interface-guidelines/lists-and-tables
+originated: Apple=https://patents.google.com/patent/EP2107447B1/en
 component: list
 behaviour: drag, tap
 motion: jump

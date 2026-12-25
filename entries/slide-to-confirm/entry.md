@@ -4,6 +4,7 @@ name: Slide to confirm
 also_called: slide to power off, slide to unlock
 tier: official
 sources: https://support.apple.com/guide/iphone/learn-gestures-to-navigate-iphone-iphfdf164cac/ios
+popularised: Apple=https://www.cultofmac.com/490394/iphone-slide-to-unlock-bas-ording/
 component: slider
 behaviour: drag
 motion: slide

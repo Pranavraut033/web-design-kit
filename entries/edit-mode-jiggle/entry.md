@@ -4,6 +4,7 @@ name: Edit-mode jiggle
 also_called: jiggle mode, jiggling app icons
 tier: official
 sources: https://support.apple.com/guide/iphone/move-apps-and-widgets-on-the-home-screen-iphd2fc8ce30/ios, https://www.nngroup.com/articles/microinteractions/
+originated: Apple=https://tidbits.com/2008/01/25/everything-you-need-to-know-about-iphone-1-1-3/
 component: icon grid
 behaviour: hold, drag
 motion: wiggle

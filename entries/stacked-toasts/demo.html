@@ -1,4 +1,4 @@
-<!-- ponytail: a fixed toast height and a fake app window; no swipe to dismiss, and timers are not paused when the tab is hidden -->
+<!-- ponytail: a fake app window and Undo only says so; a swipe goes right or down only, and starts on the message, not on a button -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -40,12 +40,20 @@ main {
 .win button:focus-visible, .toast:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .add { display: block; margin: 20px auto; min-height: 44px; padding: 0 20px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 500; }
 .toasts { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 0; margin: 0; padding: 0; list-style: none; }
-.toast { position: absolute; left: 0; right: 0; bottom: 0; height: var(--toast-h); display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 14px var(--shadow); font-size: 14px; transform-origin: center top; transition: transform var(--move-ms) cubic-bezier(0.2, 0, 0, 1), opacity var(--move-ms) ease-out; }
-.toast span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--move-ms); }
+.toast { position: absolute; left: 0; right: 0; bottom: 0; min-height: var(--toast-h); overflow: hidden; display: flex; align-items: center; padding: 6px 6px 6px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 14px var(--shadow); font-size: 14px; transform-origin: center top; transition: transform var(--move-ms) cubic-bezier(0.2, 0, 0, 1), opacity var(--move-ms) ease-out, height var(--move-ms) cubic-bezier(0.2, 0, 0, 1); touch-action: none; user-select: none; -webkit-user-select: none; }
+/* The swipe offset is the separate translate property, so it never fights the stacking transform. */
+.toast.swiped { transition: translate var(--move-ms) ease-out, opacity var(--move-ms) ease-out; }
+.toast span { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--max-lines); line-height: 1.35; transition: opacity var(--move-ms); }
 .toast.behind span, .toast.behind button { opacity: 0; }
-.toast button { width: 44px; height: 44px; border-radius: 8px; background: transparent; color: var(--muted); font-size: 18px; }
+.toast button { flex: none; width: 44px; height: 44px; border-radius: 8px; background: transparent; color: var(--muted); font-size: 18px; }
+.toast .undo { width: auto; min-width: 44px; padding: 0 4px; color: var(--accent); font-size: 14px; font-weight: 500; }
+.toast button:hover, .clear:hover { background: var(--track); }
+.toast button:active, .clear:active { transform: scale(0.96); }
+/* Clear all sits past the far end of the spread list and exists only while the pile is open. */
+.clear { position: absolute; right: 0; top: 0; min-height: 36px; padding: 0 14px; border-radius: 18px; background: var(--surface); color: var(--muted); border: 1px solid var(--line) !important; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity var(--move-ms); }
+.clear.on { opacity: 1; pointer-events: auto; }
 :root { --shadow: rgba(0, 0, 0, 0.18); }
-@media (prefers-reduced-motion: reduce) { .toast { transition: opacity 150ms; } .toast span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { transition: opacity 150ms; } .toast span { transition: none; } .toast button:active, .clear:active { transform: none; } }
 </style>
 </head>
 <body>
@@ -53,51 +61,84 @@ main {
   <div class="stage">
     <div class="win" id="win">
       <button class="add" id="add" type="button">Show a toast</button>
-      <ol class="toasts" id="toasts" aria-live="polite" aria-label="Notifications"></ol>
+      <div class="toasts" id="toasts">
+        <button class="clear" id="clear" type="button">Clear all</button>
+        <ol id="list" aria-live="polite" aria-label="Notifications" style="margin:0;padding:0;list-style:none"></ol>
+      </div>
     </div>
   </div>
-  <p class="hint">Point at the pile, tap it or Tab into it to spread it out. Timers wait while it is open.</p>
+  <p class="hint">Point at the pile, tap it or Tab into it to spread it out. Timers wait while it is open. Swipe a toast right or down to dismiss it, or use the buttons.</p>
 </main>
 <script>
 const TOAST_MS = 5000;
 const MOVE_MS = 350;
-const TOAST_HEIGHT_PX = 56;
+const TOAST_HEIGHT_PX = 56;       // least height; a toast with more text is taller
+const MAX_LINES = 3;              // longer text is cut, so four open toasts and Clear all fit a narrow window
 const PEEK_PX = 10;
 const SCALE_STEP_RATIO = 0.05;
 const GAP_PX = 8;
 const VISIBLE_COUNT = 3;
-const MAX_TOASTS = 5;
+const MAX_TOASTS = 4;
+const CLEAR_HEIGHT_PX = 36;       // height of the Clear all button
+const CLEAR_STAGGER_MS = 60;      // delay between toasts leaving on Clear all
+const UNDONE_MS = 900;            // how long a toast says Undone before it leaves
 const SEED_MS = 250;
+const SWIPE_START_PX = 4;         // travel before a press counts as a swipe
+const SWIPE_PX = 45;              // let go past this and the toast leaves
+const SWIPE_PX_PER_S = 300;       // or let go faster than this
+const VELOCITY_WINDOW_MS = 80;
+const STIFFNESS = 400;            // spring that returns a toast let go too early
+const DAMPING = 30;
+const MAX_STEP_S = 0.032;
 
 const win = document.getElementById('win');
 const add = document.getElementById('add');
 const box = document.getElementById('toasts');
+const list = document.getElementById('list');
+const clear = document.getElementById('clear');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const messages = ['File uploaded', 'Message sent', 'Settings saved', 'Link copied', 'Backup finished', 'Invite accepted'];
+// A message with undo: true gets an Undo button.
+const messages = [
+  { text: 'Link copied' },
+  { text: 'Archived 1 chat', undo: true },
+  { text: 'Moved “Trip plan” to Shared for the whole team', undo: true },
+  { text: 'Settings saved' },
+  { text: 'Renamed “Draft” to “Final”', undo: true },
+  { text: 'Backup finished' },
+];
 
 win.style.setProperty('--toast-h', TOAST_HEIGHT_PX + 'px');
+win.style.setProperty('--max-lines', MAX_LINES);
 win.style.setProperty('--move-ms', MOVE_MS + 'ms');
 
 let toasts = [];          // newest first
 let count = 0;
 let hovered = false, focused = false, tapped = false, spread = false;
+let drag = null;
 
 function layout() {
-  // The list covers its gaps while spread, so the pointer does not leave it between toasts or after a dismiss.
-  box.style.height = (spread ? toasts.length * (TOAST_HEIGHT_PX + GAP_PX) - GAP_PX : 0) + 'px';
+  // Closed, every toast takes the front toast's height, so a tall older one does not stick out. Spread, each has its own.
+  const front = toasts[0] ? toasts[0].h : 0;
+  const showClear = spread && toasts.length > 1;
+  let y = 0;
   toasts.forEach(function (t, i) {
-    const y = spread ? -i * (TOAST_HEIGHT_PX + GAP_PX) : -i * PEEK_PX;
-    const scale = spread ? 1 : 1 - i * SCALE_STEP_RATIO;
     const shown = spread || i < VISIBLE_COUNT;
     t.el.style.zIndex = MAX_TOASTS - i;
     t.el.style.opacity = shown ? 1 : 0;
     t.el.style.pointerEvents = shown ? 'auto' : 'none';
-    t.el.style.transform = 'translateY(' + y + 'px) scale(' + scale + ')';
+    t.el.style.height = (spread ? t.h : front) + 'px';
+    t.el.style.transform = 'translateY(' + (spread ? -y : -i * PEEK_PX) + 'px) scale(' + (spread ? 1 : 1 - i * SCALE_STEP_RATIO) + ')';
     t.el.classList.toggle('behind', !spread && i > 0);
+    t.el.inert = !spread && i > 0;                    // a covered toast's buttons cannot be reached
+    y += t.h + GAP_PX;
   });
+  // The box covers its gaps while spread, so the pointer does not leave it between toasts or after a dismiss.
+  box.style.height = (spread ? y - GAP_PX + (showClear ? CLEAR_HEIGHT_PX + GAP_PX : 0) : 0) + 'px';
+  clear.classList.toggle('on', showClear);
 }
 
 function arm(t) {
+  if (t.timer) return;
   t.since = performance.now();
   t.timer = setTimeout(function () { remove(t); }, t.left);
 }
@@ -110,51 +151,140 @@ function disarm(t) {
 }
 
 function update() {
-  const next = (hovered || focused || tapped) && toasts.length > 0;
-  if (next !== spread) {
-    spread = next;
-    toasts.forEach(spread ? disarm : arm);
-  }
+  spread = (hovered || focused || tapped) && toasts.length > 0;
+  toasts.forEach(spread || drag || document.hidden ? disarm : arm);   // both do nothing if already so
   layout();
 }
 
-function remove(t) {
+function remove(t, swiped) {
   if (t.gone) return;
   t.gone = true;
   disarm(t);
+  cancelAnimationFrame(t.raf);
+  if (drag && drag.t === t) drag = null;
   toasts = toasts.filter(function (o) { return o !== t; });
   const hadFocus = t.el.contains(document.activeElement);
   t.el.style.opacity = 0;
   t.el.style.pointerEvents = 'none';
-  if (!reduced.matches) t.el.style.transform += ' translateX(40px)';
+  if (swiped && !reduced.matches) {                   // carry on the way it was going
+    t.el.classList.add('swiped');
+    t.el.style.translate = t.axis === 'x' ? '110% 0' : '0 ' + (t.off + t.h) + 'px';
+  } else if (!reduced.matches) t.el.style.transform += ' translateX(40px)';
   setTimeout(function () { t.el.remove(); }, MOVE_MS);
-  if (hadFocus) (toasts[0] ? toasts[0].el.querySelector('button') : add).focus();
+  if (hadFocus) (toasts[0] ? toasts[0].el.querySelector('button:last-child') : add).focus();
   if (!toasts.length) { hovered = false; tapped = false; }
   update();
 }
 
 function push() {
+  const m = messages[count++ % messages.length];
   const el = document.createElement('li');
   el.className = 'toast';
   const text = document.createElement('span');
-  text.textContent = messages[count++ % messages.length];
+  text.textContent = m.text;
+  el.append(text);
+  const t = { el: el, h: 0, left: TOAST_MS, since: 0, timer: 0, gone: false, axis: 'x', off: 0, raf: 0 };
+  if (m.undo) {
+    const undo = document.createElement('button');
+    undo.type = 'button'; undo.className = 'undo'; undo.textContent = 'Undo';
+    undo.setAttribute('aria-label', 'Undo: ' + m.text);
+    undo.addEventListener('click', function () {      // the toast confirms, then leaves
+      if (undo === document.activeElement) close.focus();   // or focus is lost and the pile folds
+      text.textContent = 'Undone'; undo.remove(); t.h = TOAST_HEIGHT_PX; layout();
+      setTimeout(function () { remove(t); }, UNDONE_MS);
+    });
+    el.append(undo);
+  }
   const close = document.createElement('button');
   close.type = 'button';
-  close.setAttribute('aria-label', 'Dismiss ' + text.textContent);
+  close.setAttribute('aria-label', 'Dismiss: ' + m.text);
   close.textContent = '\u00d7';
-  el.append(text, close);
-  const t = { el: el, left: TOAST_MS, since: 0, timer: 0, gone: false };
   close.addEventListener('click', function () { remove(t); });
+  el.append(close);
   el.style.opacity = 0;
   if (!reduced.matches) el.style.transform = 'translateY(100%)';
-  box.prepend(el);
-  el.getBoundingClientRect();     // commit the start position so the entry animates
+  list.prepend(el);
+  t.h = el.offsetHeight;          // its own height, read before layout() sets one; also commits the start position
   toasts.unshift(t);
-  if (!spread) arm(t);
   while (toasts.length > MAX_TOASTS) remove(toasts[toasts.length - 1]);
   update();
 }
 
+function place(t) { t.el.style.translate = t.axis === 'x' ? t.off + 'px 0' : '0 ' + t.off + 'px'; }
+
+function springBack(t, v) {
+  if (reduced.matches) { t.off = 0; place(t); return; }
+  let last = performance.now();
+  t.raf = requestAnimationFrame(function step(now) {
+    const dt = Math.max(0, Math.min((now - last) / 1000, MAX_STEP_S));
+    last = now;
+    v += (-STIFFNESS * t.off - DAMPING * v) * dt;
+    t.off += v * dt;
+    const rest = Math.abs(t.off) < 0.01 && Math.abs(v) < 0.01;
+    if (rest) t.off = 0;
+    place(t);
+    t.raf = rest ? 0 : requestAnimationFrame(step);
+  });
+}
+
+// Finger speed along the swipe over the last few samples, px per second. Zero if the finger paused.
+function fingerSpeed(axis, samples, now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (b[axis] - a[axis]) / (b.t - a.t) * 1000 : 0;
+}
+
+list.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag || e.target.closest('button')) return;
+  const t = toasts.find(function (o) { return o.el.contains(e.target); });
+  if (!t) return;
+  t.el.setPointerCapture(e.pointerId);
+  cancelAnimationFrame(t.raf);                        // a toast on its way back is caught where it is
+  drag = { id: e.pointerId, t: t, x: e.clientX, y: e.clientY, from: t.off, on: t.off !== 0, samples: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }] };
+  update();
+});
+
+list.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const t = drag.t, dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.samples.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+  if (!drag.on) {
+    if (Math.max(dx, dy) < SWIPE_START_PX) return;
+    drag.on = true;
+    t.axis = dx >= dy ? 'x' : 'y';
+  }
+  t.off = Math.max(0, drag.from + (t.axis === 'x' ? dx : dy));
+  place(t);
+});
+
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag, t = d.t;
+  drag = null;
+  // The mouse may have been let go off the pile, and the leaving toast cannot be relied on to say so.
+  if (e.pointerType === 'mouse') hovered = box.contains(document.elementFromPoint(e.clientX, e.clientY));
+  if (d.on) {
+    e.stopPropagation();                              // a swipe is not a tap, so it does not open the pile
+    let speed = 0;
+    if (e.type === 'pointerup') {
+      d.samples.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
+      speed = fingerSpeed(t.axis, d.samples, e.timeStamp);
+      if (t.off > 0 && (speed > SWIPE_PX_PER_S || (t.off > SWIPE_PX && speed > -SWIPE_PX_PER_S))) { remove(t, true); return; }
+    }
+    springBack(t, Math.max(speed, -SWIPE_PX_PER_S));
+  }
+  update();
+}
+list.addEventListener('pointerup', release);
+list.addEventListener('pointercancel', release);
+document.addEventListener('visibilitychange', update);
+
+clear.addEventListener('click', function () {       // newest leaves first, the rest follow
+  toasts.slice().forEach(function (t, i) { setTimeout(function () { remove(t); }, reduced.matches ? 0 : i * CLEAR_STAGGER_MS); });
+  add.focus();
+});
 add.addEventListener('click', push);
 box.addEventListener('pointerover', function (e) { if (e.pointerType === 'mouse') { hovered = true; update(); } });
 box.addEventListener('pointerout', function (e) {

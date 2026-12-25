@@ -4,6 +4,7 @@ name: 3D rotating carousel
 also_called: Cover Flow
 tier: award
 sources: https://scroll-driven-animations.style/
+originated: Andrew Coulter Enright=https://512pixels.net/2023/10/the-history-of-cover-flow/
 component: carousel
 behaviour: scroll
 motion: 3D rotate

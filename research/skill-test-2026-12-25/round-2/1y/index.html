@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagewell: pick your book club's next book and date</title>
+<meta name="description" content="Pagewell helps book clubs pick the next book, vote on it and agree a date to meet. It is free.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231d2f7a'/%3E%3Crect x='7' y='6' width='7' height='20' fill='%23f2b622'/%3E%3Crect x='17' y='9' width='8' height='17' fill='%23e4eefb'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#main">Pagewell</a>
+  <a class="btn small" href="#start">Start a club</a>
+</header>
+
+<main id="main">
+<div class="story">
+  <section class="hero step" data-step="0" aria-labelledby="h">
+    <h1 id="h">Choose the book. Agree the date.</h1>
+    <p class="lede">Pagewell helps your book club pick its next book, vote on it and settle when to meet. It is free.</p>
+    <p class="act"><a class="btn" href="#start">Start a club</a></p>
+  </section>
+
+  <div class="stage">
+    <figure class="card" id="card" data-step="0">
+      <figcaption>Illustration with example books and dates. Try it: nothing is saved or sent.</figcaption>
+      <form autocomplete="off">
+        <fieldset class="books">
+          <legend>Our next book</legend>
+          <div class="three">
+          <label><input type="radio" name="book" value="Middlemarch"><span class="t">Middlemarch<small>George Eliot</small></span><span class="stamp" aria-hidden="true">Voted</span></label>
+          <label><input type="radio" name="book" value="Frankenstein"><span class="t">Frankenstein<small>Mary Shelley</small></span><span class="stamp" aria-hidden="true">Voted</span></label>
+          <label><input type="radio" name="book" value="The Moonstone"><span class="t">The Moonstone<small>Wilkie Collins</small></span><span class="stamp" aria-hidden="true">Voted</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="dates">
+          <legend>When we meet</legend>
+          <div class="row">
+          <label><input type="radio" name="date" value="Thursday the 14th"><span class="d">Thu<b>14</b></span></label>
+          <label><input type="radio" name="date" value="Tuesday the 19th"><span class="d">Tue<b>19</b></span></label>
+          <label><input type="radio" name="date" value="Saturday the 23rd"><span class="d">Sat<b>23</b></span></label>
+          </div>
+        </fieldset>
+      </form>
+      <p class="result" id="result">Tap a book to vote, then tap a date.</p>
+      <p class="sr" id="live" role="status"></p>
+    </figure>
+  </div>
+
+  <section class="step how" data-step="1">
+    <h2>Put the books on the table</h2>
+    <p>Gather the titles your club is thinking about, so the choice is in one place.</p>
+  </section>
+  <section class="step how" data-step="2">
+    <h2>Vote on the next one</h2>
+    <p>Members vote on the book, and you have your answer to “so what are we reading?”</p>
+  </section>
+  <section class="step how" data-step="3">
+    <h2>Settle the date</h2>
+    <p>Agree when to meet, while everyone is still thinking about the book.</p>
+  </section>
+</div>
+
+<section class="close" id="start" aria-labelledby="c">
+  <h2 id="c">Get your club started</h2>
+  <p>Pagewell is free. Bring your readers and choose the first book together.</p>
+  <p><a class="btn ink" href="#start">Start a club</a></p>
+  <p class="needs">[NEEDS: web address of the page where a club is created. This button does not lead anywhere yet.]</p>
+</section>
+</main>
+
+<footer>Pagewell, for book clubs.</footer>
+<script src="script.js" defer></script>
+</body>
+</html>

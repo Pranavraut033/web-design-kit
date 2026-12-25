@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerlark: bookkeeping for small restaurants, with food cost per dish</title>
+<meta name="description" content="Photograph your supplier invoices. Ledgerlark reads each line, matches it to the delivery and flags price rises, so you see food cost per dish each morning. 30 day trial, no card needed.">
+<meta name="theme-color" content="#F3AFC1">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Asap:wght@400..800&family=Sansita:wght@800&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+<noscript><style>.knob, .hint { display: none; }</style></noscript>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top wrap">
+  <a class="logo" href="#main" aria-label="Ledgerlark, top of page"><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><span>Ledgerlark</span></a>
+  <p class="what">Bookkeeping for small restaurants</p>
+  <nav aria-label="Main">
+    <a class="link" href="#how">How it works</a>
+    <a class="link" href="#morning">Cost per dish</a>
+    <a class="btn small" href="#trial">Start the 30 day trial</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="hero wrap" aria-labelledby="h1">
+  <h1 id="h1"><span class="l1">The salmon <br class="ph">went up.</span> <span class="l2">Here is what <br class="ph">it did to <br class="ph">your menu.</span></h1>
+
+  <p class="lead">Photograph your supplier invoices. Ledgerlark reads each line, matches it to the delivery and flags what got dearer. Each morning you see what every dish costs you.</p>
+
+  <div class="board" id="board">
+    <label class="sr" for="price">Salmon price per kilo. Raise it to see the cost of each dish change.</label>
+    <input class="sr" id="price" type="range" min="19" max="30" step="0.1" value="22.4" aria-valuetext="€22.40 a kilo, last invoice €18.90">
+    <svg id="fish" viewBox="0 -14 1312 280" preserveAspectRatio="xMinYMin meet" aria-hidden="true" data-grab>
+      <defs>
+        <clipPath id="clip"><path d="M4.0,142 C30.0,112 80.0,78 160.0,62 C258.6,40 355.3,26 461.8,30 C607.0,34 742.5,78 847.6,104 C879.6,98 929.6,60 975.6,26 C951.6,76 941.6,100 941.6,132 C941.6,164 953.6,192 979.6,242 C929.6,208 879.6,172 845.6,160 C742.5,186 626.4,228 461.8,232 C326.3,236 200.0,214 120.0,190 C80.0,178 44.0,172 20.0,160 C28.0,156 36.0,154 46.0,152 C30.0,150 14.0,148 4.0,142 Z"/></clipPath>
+        <pattern id="flesh" width="46" height="280" patternUnits="userSpaceOnUse"><path d="M-10,-20 C22,60 22,150 -10,290 M36,-20 C68,60 68,150 36,290" class="grain"/></pattern>
+      </defs>
+      <path class="ink" data-p="fins" d="M417.3,34 C430.8,4 473.4,-10 514.1,-6 C516.0,10 533.4,26 560.5,38 Z M750.3,82 C759.9,60 779.3,54 794.8,58 C789.0,72 792.8,84 802.5,94 Z M506.3,230 C527.6,250 558.6,262 587.6,260 C583.8,244 579.9,232 568.3,220 Z M717.3,190 C732.8,216 761.9,234 790.9,232 C783.2,212 787.0,190 794.8,172 Z"/>
+      <g clip-path="url(#clip)">
+        <rect class="belly" x="0" y="-14" width="2600" height="280"/>
+        <g><rect id="growth" class="rise" x="826.6" y="-14" width="2600" height="280"/></g>
+        <path class="ink" data-p="back" d="M4.0,142 C30.0,112 80.0,78 160.0,62 C258.6,40 355.3,26 461.8,30 C607.0,34 742.5,78 847.6,104 C879.6,98 929.6,60 975.6,26 C951.6,76 941.6,100 941.6,132 C909.6,130 879.6,126 847.6,122 C723.2,108 607.0,88 461.8,84 C336.0,81 248.9,88 196.0,100 C130.0,112 66.0,118 4.0,142 Z"/>
+        <path class="fine" data-p="lines" d="M326.3,206 C413.4,214 510.2,212 626.4,196"/>
+      </g>
+      <g id="dots" class="dots"><circle cx="235.3" cy="66" r="5"/><circle cx="274.0" cy="54" r="4"/><circle cx="297.3" cy="74" r="6"/><circle cx="339.9" cy="50" r="5"/><circle cx="367.0" cy="68" r="4"/><circle cx="403.7" cy="56" r="6"/><circle cx="444.4" cy="44" r="4"/><circle cx="461.8" cy="66" r="5"/><circle cx="506.3" cy="52" r="6"/><circle cx="548.9" cy="70" r="4"/><circle cx="578.0" cy="56" r="5"/><circle cx="622.5" cy="74" r="5"/><circle cx="661.2" cy="84" r="4"/><circle cx="699.9" cy="88" r="5"/><circle cx="746.4" cy="100" r="4"/><circle cx="787.0" cy="106" r="4"/></g>
+      <path class="stroke thin" data-p="gill2" d="M178.0,96 C208.0,122 212.0,164 186.0,192"/>
+      <path class="stroke" data-p="gill" d="M200.0,74 C245.0,112 248.9,172 208.0,206"/>
+      <path class="ink" data-p="pec" d="M231.5,178 C270.2,172 314.7,188 343.7,216 C303.1,224 260.5,212 229.5,194 Z"/>
+      <path class="stroke" data-p="mouth" d="M46.0,152 C62.0,155 76.0,160 88.0,168"/>
+      <path class="rays" data-p="rays" d="M871.6,112 C899.6,102 929.6,78 953.6,54 M875.6,122 C901.6,116 923.6,106 939.6,92 M875.6,146 C901.6,154 925.6,170 945.6,190 M869.6,156 C899.6,168 929.6,192 957.6,218"/>
+      <path class="stroke" data-p="outline" d="M4.0,142 C30.0,112 80.0,78 160.0,62 C258.6,40 355.3,26 461.8,30 C607.0,34 742.5,78 847.6,104 C879.6,98 929.6,60 975.6,26 C951.6,76 941.6,100 941.6,132 C941.6,164 953.6,192 979.6,242 C929.6,208 879.6,172 845.6,160 C742.5,186 626.4,228 461.8,232 C326.3,236 200.0,214 120.0,190 C80.0,178 44.0,172 20.0,160 C28.0,156 36.0,154 46.0,152 C30.0,150 14.0,148 4.0,142 Z"/>
+      <circle class="eye" cx="104" cy="122" r="13"/><circle class="ink" cx="102" cy="122" r="6.5"/>
+    </svg>
+    <p class="tag" aria-hidden="true"><b data-bind="price">€22.40</b><span>a kilo, up <span data-bind="pct">18.5%</span></span></p>
+    <span class="knob" data-grab aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M12 9l-7 7 7 7M20 9l7 7-7 7"/></svg></span>
+    <span class="hint" aria-hidden="true">Pull the tail</span>
+    <div class="ruler" aria-hidden="true"><i style="left:0.000%" class="five">€0</i><i style="left:3.333%"></i><i style="left:6.667%"></i><i style="left:10.000%"></i><i style="left:13.333%"></i><i style="left:16.667%" class="five">€5</i><i style="left:20.000%"></i><i style="left:23.333%"></i><i style="left:26.667%"></i><i style="left:30.000%"></i><i style="left:33.333%" class="five">€10</i><i style="left:36.667%"></i><i style="left:40.000%"></i><i style="left:43.333%"></i><i style="left:46.667%"></i><i style="left:50.000%" class="five">€15</i><i style="left:53.333%"></i><i style="left:56.667%"></i><i style="left:60.000%"></i><i style="left:63.333%"></i><i style="left:66.667%" class="five">€20</i><i style="left:70.000%"></i><i style="left:73.333%"></i><i style="left:76.667%"></i><i style="left:80.000%"></i><i style="left:83.333%" class="five">€25</i><i style="left:86.667%"></i><i style="left:90.000%"></i><i style="left:93.333%"></i><i style="left:96.667%"></i><i style="left:100.000%" class="five">€30</i><span class="was"><b>€18.90</b> last invoice</span></div>
+  </div>
+
+  <ul class="plates" aria-label="What each salmon dish costs to make, sample figures">
+    <li><span>Salmon, lentils, mustard</span><b data-bind="cost-lentils">€5.01</b><small>was €4.38</small></li>
+    <li><span>Tagliatelle, salmon, dill</span><b data-bind="cost-pasta">€3.49</b><small>was €3.11</small></li>
+    <li><span>Salmon tartare, cucumber</span><b data-bind="cost-tartare">€2.73</b><small>was €2.41</small></li>
+  </ul>
+
+  <div class="act">
+    <a class="btn" href="#trial">Start the 30 day trial</a>
+    <p>No card needed. Then €49 a month per restaurant.</p>
+  </div>
+  <p class="note">Illustration with sample prices and dishes.</p>
+  <p class="sr" id="said" role="status"></p>
+</section>
+
+<section class="how wrap" id="how" aria-labelledby="h-how">
+  <h2 id="h-how">You take one photo. Ledgerlark does the typing.</h2>
+  <div class="story">
+    <div class="stagebox">
+      <div class="stage" id="stage" data-step="4" role="img" aria-label="Illustration with sample data: a supplier invoice is photographed, read line by line, matched to a delivery note, and its salmon line is flagged as dearer than last time.">
+        <div class="handset"><i></i></div>
+        <div class="paper invoice">
+          <div class="phead"><b>Quayside Provisions</b><span>Invoice 4471<br>Tuesday delivery</span></div>
+          <div class="row heads"><span>Product</span><span>Quantity</span><span>Price</span><span>Total</span></div>
+          <div class="row r1"><span>Salmon fillet</span><span>4.2 kg</span><span data-bind="plain">22.40</span><span data-bind="line">94.08</span></div>
+          <div class="row r2"><span>Lemons, box</span><span>3</span><span>8.50</span><span>25.50</span></div>
+          <div class="row r3"><span>Puy lentils</span><span>5 kg</span><span>4.60</span><span>23.00</span></div>
+          <div class="row r4"><span>Butter</span><span>5 kg</span><span>9.20</span><span>46.00</span></div>
+          <div class="row r5"><span>Cream</span><span>10 l</span><span>5.20</span><span>52.00</span></div>
+          <div class="row r6"><span>Dill, bunch</span><span>6</span><span>1.10</span><span>6.60</span></div>
+          <div class="row sum"><span>Total</span><span></span><span></span><span data-bind="sum">247.18</span></div>
+          <div class="crease"></div>
+        </div>
+        <div class="paper delivery">
+          <div class="phead"><b>Delivery note</b><span>What came in</span></div>
+          <div class="row heads"><span>Received</span><span></span></div>
+          <div class="row"><span>4.2 kg</span><svg class="tick" viewBox="0 0 24 24"><path d="M4 13l5 6L20 5"/></svg></div>
+          <div class="row short"><span>2 boxes</span><em>1 short</em></div>
+          <div class="row"><span>5 kg</span><svg class="tick" viewBox="0 0 24 24"><path d="M4 13l5 6L20 5"/></svg></div>
+          <div class="row"><span>5 kg</span><svg class="tick" viewBox="0 0 24 24"><path d="M4 13l5 6L20 5"/></svg></div>
+          <div class="row"><span>10 l</span><svg class="tick" viewBox="0 0 24 24"><path d="M4 13l5 6L20 5"/></svg></div>
+          <div class="row"><span>6</span><svg class="tick" viewBox="0 0 24 24"><path d="M4 13l5 6L20 5"/></svg></div>
+        </div>
+        <div class="flag">
+          <b data-bind="flag">Salmon fillet is up 18.5%</b>
+          <ol>
+            <li><svg viewBox="0 -4 1690 250" preserveAspectRatio="xMinYMid meet"><path d="M4.0,142 C30.1,112 80.2,78 160.4,62 C260.6,40 360.9,26 471.1,30 C621.5,34 761.8,78 870.1,104 C902.2,98 952.3,60 998.4,26 C974.3,76 964.3,100 964.3,132 C964.3,164 976.3,192 1002.4,242 C952.3,208 902.2,172 868.1,160 C761.8,186 641.5,228 471.1,232 C330.8,236 200.5,214 120.3,190 C80.2,178 44.1,172 20.0,160 C28.1,156 36.1,154 46.1,152 C30.1,150 14.0,148 4.0,142 Z"/></svg><span>€17.90</span></li>
+            <li><svg viewBox="0 -4 1690 250" preserveAspectRatio="xMinYMid meet"><path d="M4.1,142 C30.6,112 81.5,78 163.1,62 C265.0,40 366.9,26 479.0,30 C631.9,34 774.6,78 884.7,104 C917.3,98 968.2,60 1015.1,26 C990.7,76 980.5,100 980.5,132 C980.5,164 992.7,192 1019.2,242 C968.2,208 917.3,172 882.6,160 C774.6,186 652.3,228 479.0,232 C336.3,236 203.8,214 122.3,190 C81.5,178 44.8,172 20.4,160 C28.5,156 36.7,154 46.9,152 C30.6,150 14.3,148 4.1,142 Z"/></svg><span>€18.20</span></li>
+            <li><svg viewBox="0 -4 1690 250" preserveAspectRatio="xMinYMid meet"><path d="M4.2,142 C31.8,112 84.7,78 169.3,62 C275.2,40 381.0,26 497.4,30 C656.2,34 804.4,78 918.7,104 C952.6,98 1005.5,60 1054.2,26 C1028.8,76 1018.2,100 1018.2,132 C1018.2,164 1030.9,192 1058.4,242 C1005.5,208 952.6,172 916.6,160 C804.4,186 677.4,228 497.4,232 C349.3,236 211.7,214 127.0,190 C84.7,178 46.6,172 21.2,160 C29.6,156 38.1,154 48.7,152 C31.8,150 14.8,148 4.2,142 Z"/></svg><span>€18.90</span></li>
+            <li class="now"><svg id="nowfish" viewBox="0 -4 1690 250" preserveAspectRatio="xMinYMid meet"><path d="M5.0,142 C37.6,112 100.4,78 200.7,62 C326.1,40 451.6,26 589.6,30 C777.7,34 953.3,78 1088.8,104 C1129.0,98 1191.7,60 1249.4,26 C1219.3,76 1206.7,100 1206.7,132 C1206.7,164 1221.8,192 1254.4,242 C1191.7,208 1129.0,172 1086.3,160 C953.3,186 802.8,228 589.6,232 C414.0,236 250.9,214 150.5,190 C100.4,178 55.2,172 25.1,160 C35.1,156 45.2,154 57.7,152 C37.6,150 17.6,148 5.0,142 Z"/></svg><span data-bind="price">€22.40</span></li>
+          </ol>
+        </div>
+      </div>
+      <p class="note">Illustration with sample data.</p>
+    </div>
+    <ol class="steps">
+      <li class="step"><h3>Photograph the invoice</h3><p>The driver hands you the paper. You take a picture of it and get back to the prep list.</p></li>
+      <li class="step"><h3>It reads each line</h3><p>Product, quantity, price and total come off the paper and go into your books, one line at a time.</p></li>
+      <li class="step"><h3>It checks what turned up</h3><p>Each line is matched to the delivery. On this one you were billed for three boxes of lemons and two came in.</p></li>
+      <li class="step"><h3>It flags what got dearer</h3><p>Prices are compared ingredient by ingredient. Salmon was €18.90 a kilo last time. Today it is <span data-bind="price">€22.40</span>, so it gets a flag.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="morning" id="morning" aria-labelledby="h-morning">
+  <div class="wrap">
+    <div class="intro">
+    <h2 id="h-morning">Your menu, with the prices guests never see.</h2>
+    <p class="lead">Each morning it shows what every plate costs you in ingredients. Salmon is at <strong data-bind="price">€22.40</strong> a kilo here because that is where the fish was left. <a href="#board">Pull the tail again</a> and these change too.</p>
+    </div>
+
+    <div class="menu">
+      <div class="card">
+        <h3>To start</h3>
+        <button class="dish" type="button" data-dish="tartare" aria-pressed="false"><span class="nm">Salmon tartare, cucumber</span><b data-bind="cost-tartare">€2.73</b><span class="of">Salmon, cucumber, capers and shallot, rye bread</span><span class="df up" data-bind="diff-tartare">+€0.32</span></button>
+        <button class="dish" type="button" data-dish="soup" aria-pressed="false"><span class="nm">Onion soup, Gruyère</span><b data-bind="cost-soup">€1.84</b><span class="of">Gruyère, beef stock, onions, bread, butter</span><span class="df" data-bind="diff-soup">no change</span></button>
+        <h3>Mains</h3>
+        <button class="dish" type="button" data-dish="lentils" aria-pressed="true"><span class="nm">Salmon, lentils, mustard</span><b data-bind="cost-lentils">€5.01</b><span class="of">Salmon, Puy lentils, mustard and herbs, cream, butter</span><span class="df up" data-bind="diff-lentils">+€0.63</span></button>
+        <button class="dish" type="button" data-dish="pasta" aria-pressed="false"><span class="nm">Tagliatelle, salmon, dill</span><b data-bind="cost-pasta">€3.49</b><span class="of">Salmon, cream, fresh tagliatelle, dill and lemon</span><span class="df up" data-bind="diff-pasta">+€0.38</span></button>
+        <button class="dish" type="button" data-dish="chicken" aria-pressed="false"><span class="nm">Roast chicken, leeks</span><b data-bind="cost-chicken">€3.92</b><span class="of">Chicken, leeks, stock and thyme, potatoes, butter</span><span class="df" data-bind="diff-chicken">no change</span></button>
+        <h3>To finish</h3>
+        <button class="dish" type="button" data-dish="tart" aria-pressed="false"><span class="nm">Lemon tart</span><b data-bind="cost-tart">€1.36</b><span class="of">Eggs, butter, lemons, cream, flour and sugar</span><span class="df" data-bind="diff-tart">no change</span></button>
+      </div>
+      <div class="plate">
+        <div class="china">
+          <svg viewBox="-230 -230 460 460" aria-hidden="true"><circle class="rim" r="226"/><circle class="band" r="207"/><circle class="well" r="172"/><g id="wedges"><path class="w-salmon" transform="translate(5.8 8.2)" d="M2.4 -152.0A152 152 0 1 1 -144.0 -48.6L-96.6 -32.6A102 102 0 1 0 1.6 -102.0Z"/><path class="w-leaf" transform="translate(0.0 0.0)" d="M-142.4 -53.2A152 152 0 0 1 -107.0 -107.9L-71.8 -72.4A102 102 0 0 0 -95.5 -35.7Z"/><path class="w-butter" transform="translate(0.0 0.0)" d="M-103.5 -111.3A152 152 0 0 1 -73.6 -133.0L-49.4 -89.3A102 102 0 0 0 -69.5 -74.7Z"/><path class="w-cream" transform="translate(0.0 0.0)" d="M-69.3 -135.3A152 152 0 0 1 -36.4 -147.6L-24.4 -99.0A102 102 0 0 0 -46.5 -90.8Z"/><path class="w-crust" transform="translate(0.0 0.0)" d="M-31.6 -148.7A152 152 0 0 1 -2.4 -152.0L-1.6 -102.0A102 102 0 0 0 -21.2 -99.8Z"/></g></svg>
+          <p><b id="platecost">€5.01</b><span id="platename">Salmon, lentils, mustard</span></p>
+        </div>
+        <ul id="legend"><li><i class="w-salmon"></i><span>Salmon</span><small>180 g</small><b>€4.03</b></li><li><i class="w-leaf"></i><span>Puy lentils</span><small>80 g</small><b>€0.37</b></li><li><i class="w-butter"></i><span>Mustard and herbs</span><small>15 g</small><b>€0.22</b></li><li><i class="w-cream"></i><span>Cream</span><small>40 ml</small><b>€0.21</b></li><li><i class="w-crust"></i><span>Butter</span><small>20 g</small><b>€0.18</b></li></ul>
+      </div>
+    </div>
+    <p class="note">Illustration with sample dishes and prices. Pick a dish to see what is on the plate.</p>
+  </div>
+</section>
+
+<section class="trial" id="trial" aria-labelledby="h-trial">
+  <div class="wrap">
+    <div>
+      <h2 id="h-trial">Thirty mornings free. Then €49 a month.</h2>
+      <p class="lead">Photograph the next invoice that comes through the back door, and see what your dishes cost in the morning.</p>
+      <div class="larks" aria-hidden="true"><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg></div>
+    </div>
+    <!-- [NEEDS: whether the 49 EUR price includes VAT] -->
+    <form class="bill" id="trialform" method="post" novalidate>
+      <div class="billhead"><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><b>Ledgerlark</b><span>The one invoice you will not have to photograph</span></div>
+      <dl>
+        <div><dt>Day 1 to day 30</dt><dd>€0</dd></div>
+        <div><dt>Each month after that, per restaurant</dt><dd>€49</dd></div>
+        <div><dt>Card details to start</dt><dd class="none">none</dd></div>
+      </dl>
+      <!-- [NEEDS: where sign-ups are sent, and the privacy wording that goes beside this field] -->
+      <div class="sign">
+        <div class="field">
+          <label for="email">Your email</label>
+          <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="emailerr">
+          <p class="err" id="emailerr" hidden></p>
+        </div>
+        <button class="btn" type="submit">Start the 30 day trial</button>
+      </div>
+      <p class="sent" id="sent" role="status"><noscript>Sign-up is not open yet.</noscript></p>
+    </form>
+  </div>
+</section>
+</main>
+
+<footer class="wrap">
+  <a class="logo" href="#main" aria-label="Ledgerlark, back to top"><svg class="lark" viewBox="0 0 40 32" aria-hidden="true"><path d="M2 14 10 11C16 7 21 10 21 16V18L38 2C37 20 27 30 17 30 10 30 7 25 8 17Z"/><circle cx="14.5" cy="15" r="1.9"/></svg><span>Ledgerlark</span></a>
+  <p>Bookkeeping for small restaurants.</p>
+  <nav aria-label="Footer"><a class="link" href="#how">How it works</a><a class="link" href="#morning">Cost per dish</a><a class="link" href="#trial">Price and trial</a></nav>
+</footer>
+</body>
+</html>

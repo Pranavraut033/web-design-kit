@@ -1,0 +1,284 @@
+<!-- ponytail: panels are smaller than on a real site so they fit a card; links only report what was chosen; no separate small-screen menu, a tap opens the same panel -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morphing dropdown menu</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+  --shadow: rgba(0, 0, 0, 0.18);
+  --move-ms: 400ms; --swing-ms: 300ms; --fade-ms: 200ms;
+  --tilt-deg: -15deg; --perspective-px: 2000px; --shift-px: 20px; --gap-px: 10px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+    --shadow: rgba(0, 0, 0, 0.5);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+button {
+  font: inherit; color: var(--text); cursor: pointer; border: 0; background: none;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Only the menu row and the panel count as inside; the row's bottom padding bridges the gap. */
+.wrap { position: relative; width: 100%; margin-bottom: 220px; }
+.nav { display: flex; padding-bottom: var(--gap-px); }
+.nav button { flex: 1; height: 44px; padding: 0; border-radius: 10px; font-weight: 500; transition: color 150ms; }
+.nav button[aria-expanded="true"] { color: var(--accent); }
+
+.pop {
+  position: absolute; left: 0; right: 0; top: 100%; pointer-events: none;
+  transform-origin: 50% 0; opacity: 0; visibility: hidden;
+  transform: perspective(var(--perspective-px)) rotateX(var(--tilt-deg));
+  transition: transform var(--swing-ms) var(--ease), opacity var(--swing-ms) var(--ease), visibility 0s var(--swing-ms);
+}
+.pop.open {
+  opacity: 1; visibility: visible; transform: perspective(var(--perspective-px)) rotateX(0deg);
+  transition: transform var(--swing-ms) var(--ease), opacity var(--swing-ms) var(--ease), visibility 0s;
+}
+.arrow {
+  position: absolute; left: -7px; top: -6px;
+  transition: transform var(--move-ms) var(--ease);
+}
+.arrow::before {
+  content: ""; display: block; width: 14px; height: 14px; transform: rotate(45deg);
+  background: var(--surface); box-shadow: 0 0 0 1px var(--line); border-radius: 3px 0 0 0;
+}
+.box {
+  position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: auto;
+  background: var(--surface); border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--line), 0 10px 28px var(--shadow);
+  transition: transform var(--move-ms) var(--ease), width var(--move-ms) var(--ease), height var(--move-ms) var(--ease);
+}
+.grey {
+  position: absolute; left: 0; right: 0; bottom: 0; background: var(--track);
+  transition: height var(--move-ms) var(--ease);
+}
+.sec {
+  position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--fade-ms) linear, transform var(--move-ms) var(--ease), visibility 0s var(--swing-ms);
+}
+.sec.before { transform: translateX(calc(-1 * var(--shift-px))); }
+.sec.after { transform: translateX(var(--shift-px)); }
+.sec.on { opacity: 1; }
+.pop.open .sec.on {
+  visibility: visible; pointer-events: auto;
+  transition: opacity var(--fade-ms) linear, transform var(--move-ms) var(--ease), visibility 0s;
+}
+.pop.still * { transition: none !important; }
+.links { padding: 6px; }
+.links button { display: block; width: 100%; height: 44px; padding: 0 12px; border-radius: 7px; text-align: left; }
+.links button:focus-visible { background: var(--track); }
+@media (hover: hover) { .links button:hover { color: var(--accent); } }
+.low { margin: 0; padding: 10px 18px; font-size: 13px; line-height: 20px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow, .box, .grey, .pop.open .sec.on, .nav button { transition: none; }
+  .sec { transition: visibility 0s 120ms; }
+  .sec.before, .sec.after { transform: none; }
+  .pop { transform: none; transition: opacity 120ms linear, visibility 0s 120ms; }
+  .pop.open { transform: none; transition: opacity 120ms linear, visibility 0s; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="wrap" id="wrap">
+      <nav class="nav" aria-label="Main">
+        <button type="button" aria-expanded="false" aria-controls="sec-0">Trips</button>
+        <button type="button" aria-expanded="false" aria-controls="sec-1">Recipes</button>
+        <button type="button" aria-expanded="false" aria-controls="sec-2">Help</button>
+      </nav>
+      <div class="pop still" id="pop" inert>
+        <div class="arrow" id="arrow"></div>
+        <div class="box" id="box">
+          <div class="grey" id="grey"></div>
+          <div class="sec" id="sec-0" style="width: 236px">
+            <div class="links"><button type="button">Weekend by the sea</button><button type="button">Mountain cabins</button><button type="button">City walks</button></div>
+            <p class="low">New: plan a route with stops and share the packing list.</p>
+          </div>
+          <div class="sec" id="sec-1" style="width: 200px">
+            <div class="links"><button type="button">Quick dinners</button><button type="button">Baking</button></div>
+            <p class="low">In season: pumpkin</p>
+          </div>
+          <div class="sec" id="sec-2" style="width: 150px">
+            <div class="links"><button type="button">Questions</button><button type="button">Contact</button></div>
+            <p class="low">Answers on weekdays, usually within a day.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Point at an item, then move along the row. Or tap. With a keyboard: Tab and the arrow keys.</p>
+</main>
+<script>
+const CLOSE_DELAY_MS = 120;
+const MORPH_MIN_OPACITY = 0.05;
+
+const wrap = document.getElementById('wrap');
+const pop = document.getElementById('pop');
+const arrow = document.getElementById('arrow');
+const box = document.getElementById('box');
+const grey = document.getElementById('grey');
+const status = document.getElementById('status');
+const tabs = Array.from(document.querySelectorAll('.nav button'));
+const secs = Array.from(document.querySelectorAll('.sec'));
+
+let active = -1;
+let closeTimer = 0;
+let quiet = false;   // focus moved by script: do not open
+
+function place(i) {
+  const tab = tabs[i], sec = secs[i];
+  const centre = tab.offsetLeft + tab.offsetWidth / 2;
+  const left = Math.max(0, Math.min(centre - sec.offsetWidth / 2, wrap.clientWidth - sec.offsetWidth));
+  arrow.style.transform = 'translateX(' + centre + 'px)';
+  box.style.transform = 'translateX(' + left + 'px)';
+  box.style.width = sec.offsetWidth + 'px';
+  box.style.height = sec.offsetHeight + 'px';
+  grey.style.height = sec.querySelector('.low').offsetHeight + 'px';
+  secs.forEach(function (s, n) {
+    s.classList.toggle('before', n < i);
+    s.classList.toggle('on', n === i);
+    s.classList.toggle('after', n > i);
+  });
+}
+
+function show(i) {
+  clearTimeout(closeTimer);
+  if (i === active) return;
+  // Still visible: morph from wherever it is. Fully closed: open in place, without a slide from the old spot.
+  const morph = active >= 0 || parseFloat(getComputedStyle(pop).opacity) > MORPH_MIN_OPACITY;
+  active = i;
+  pop.inert = false;
+  pop.classList.toggle('still', !morph);
+  place(i);
+  void pop.offsetWidth;
+  pop.classList.remove('still');
+  pop.classList.add('open');
+  tabs.forEach(function (t, n) { t.setAttribute('aria-expanded', n === i); });
+}
+
+function close() {
+  clearTimeout(closeTimer);
+  if (active < 0) return;
+  active = -1;
+  pop.classList.remove('open');
+  pop.inert = true;
+  tabs.forEach(function (t) { t.setAttribute('aria-expanded', 'false'); });
+}
+
+function focusTab(i) {
+  quiet = true;
+  tabs[i].focus({ preventScroll: true });
+  quiet = false;
+}
+function enter(i) {
+  show(i);
+  secs[i].querySelector('button').focus({ preventScroll: true });
+}
+
+tabs.forEach(function (tab, i) {
+  tab.addEventListener('pointerenter', function (e) {
+    if (e.pointerType !== 'touch') show(i);
+  });
+  let wasOpen = false;
+  let touch = false;
+  tab.addEventListener('pointerdown', function (e) {
+    touch = e.pointerType === 'touch';
+    wasOpen = active === i;
+  });
+  tab.addEventListener('click', function (e) {
+    if (e.detail === 0) enter(i);
+    else if (touch && wasOpen) close();
+    else show(i);
+  });
+  tab.addEventListener('focus', function () {
+    if (!quiet && tab.matches(':focus-visible')) enter(i);
+  });
+  tab.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    enter(i);
+  });
+});
+
+wrap.addEventListener('pointerenter', function () { clearTimeout(closeTimer); });
+wrap.addEventListener('pointerleave', function (e) {
+  if (e.pointerType === 'touch' || pop.contains(document.activeElement)) return;  // keyboard is using the panel
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(close, CLOSE_DELAY_MS);
+});
+wrap.addEventListener('focusout', function (e) {
+  if (!wrap.contains(e.relatedTarget) && !wrap.matches(':hover')) close();
+});
+document.addEventListener('pointerdown', function (e) {
+  if (!wrap.contains(e.target)) close();
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || active < 0) return;
+  const i = active;
+  if (pop.contains(document.activeElement)) focusTab(i);
+  close();
+});
+
+secs.forEach(function (sec, i) {
+  const links = Array.from(sec.querySelectorAll('button'));
+  sec.addEventListener('click', function (e) {
+    const link = e.target.closest('button');
+    if (!link) return;
+    focusTab(i);
+    close();
+    status.textContent = 'Opened: ' + link.textContent;
+  });
+  sec.addEventListener('keydown', function (e) {
+    const n = links.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') links[(n + 1) % links.length].focus();
+    else if (e.key === 'ArrowUp') links[(n + links.length - 1) % links.length].focus();
+    else if (e.key === 'ArrowRight') enter((i + 1) % tabs.length);
+    else if (e.key === 'ArrowLeft') enter((i + tabs.length - 1) % tabs.length);
+    else if (e.key === 'Tab') {
+      // Tab goes item by item: step back to this item, then let the browser move on from it.
+      focusTab(i);
+      if (i === (e.shiftKey ? 0 : tabs.length - 1)) close();
+      return;
+    }
+    else if (!(e.key === 'Enter' && e.repeat)) return;
+    e.preventDefault();
+  });
+});
+
+addEventListener('resize', function () { if (active >= 0) place(active); });
+</script>
+</body>
+</html>

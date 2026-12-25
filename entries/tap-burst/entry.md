@@ -18,7 +18,7 @@ Tapping the button throws small particles outward, with a ring that grows and fa
 
 ## When to use
 
-For a rare, happy moment that the user chose: favourite, clap, reward. It plays when the state turns on.
+For a rare, happy moment that the user chose: favourite, star, reward. It plays when the state turns on. For a button that counts every press, use the applause button.
 
 ## When not to use
 

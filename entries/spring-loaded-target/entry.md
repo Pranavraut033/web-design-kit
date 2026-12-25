@@ -4,6 +4,7 @@ name: Spring-loaded drop target
 also_called: spring loading, spring-loaded folders
 tier: official
 sources: https://developer.apple.com/design/human-interface-guidelines/drag-and-drop, https://support.apple.com/guide/mac-help/change-pointer-control-settings-accessibility-unac899/mac
+originated: Apple=https://patents.google.com/patent/US6307545B1/en
 component: folder, button
 behaviour: drag, hold
 motion: flash, open

@@ -1,0 +1,401 @@
+<!-- ponytail: the video is a drawn scene run by a clock, with no sound; the mini player floats inside this small app only, not over other apps -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floating mini player</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root {
+  --sky: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  --hill: color-mix(in srgb, var(--accent) 65%, var(--surface));
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.app {
+  position: relative; overflow: hidden; overflow: clip; width: 100%; height: 300px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+}
+.app button { font: inherit; color: var(--text); cursor: pointer; touch-action: manipulation; }
+.app button:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
+[hidden] { display: none !important; }
+
+.watch { position: absolute; inset: auto 0 0 0; height: 122px; padding: 8px 12px 12px; }
+.watch h2, .browse h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 24px; }
+.watch p { margin: 0 0 8px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.watch button {
+  height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); font-size: 15px;
+}
+.browse { padding: 10px 0 0; }
+.browse h2 { padding: 0 12px; }
+.browse ul { margin: 0; padding: 0; list-style: none; }
+.browse li { display: flex; border-bottom: 1px solid var(--line); }
+.browse li button { height: 48px; border: 0; background: none; font-size: 15px; }
+.open { flex: 1; min-width: 0; padding: 0 12px; text-align: left; white-space: nowrap; }
+.save { flex: none; width: 72px; padding: 0; }
+.browse .save { font-size: 14px; color: var(--muted); }
+.browse .save[aria-pressed="true"] { color: var(--text); font-weight: 600; }
+
+.player {
+  position: absolute; left: 0; top: 0; z-index: 1; overflow: hidden; background: var(--sky);
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.player.mini { cursor: grab; touch-action: none; outline: 1px solid var(--muted); }
+.player.mini button { touch-action: none; }
+.player.dragging, .player.dragging button { cursor: grabbing; }
+.sun { position: absolute; width: 14%; aspect-ratio: 1; margin: -7% 0 0 -7%; border-radius: 50%; background: var(--surface); }
+.hill { position: absolute; width: 90%; height: 90%; border-radius: 50%; background: var(--hill); }
+.hill.a { left: -20%; top: 62%; }
+.hill.b { left: 40%; top: 72%; }
+.bar { position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: var(--track); }
+.bar div { height: 100%; background: var(--danger); transform-origin: left center; }
+.time {
+  position: absolute; right: 6px; bottom: 10px; padding: 0 5px; border-radius: 4px;
+  background: var(--surface); color: var(--text); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums;
+}
+.expand { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none; }
+.app .player .expand { cursor: inherit; }
+.ctl {
+  position: absolute; width: 44px; height: 44px; padding: 0; border: 0; background: none;
+  display: grid; place-items: center;
+}
+.ctl span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); }
+.ctl svg { width: 14px; height: 14px; fill: currentColor; stroke: currentColor; }
+.play { left: 0; bottom: 4px; }
+.close { right: 0; top: 0; }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The script makes the trip between full size and corner instant. */
+@media (prefers-reduced-motion: reduce) {
+  .player { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="app" id="app">
+      <section class="watch" id="watch" aria-label="Video page">
+        <h2 id="title"></h2>
+        <p>Short film, one minute</p>
+        <button id="back" type="button">Back to list</button>
+      </section>
+      <section class="browse" id="browse" aria-label="Video list" hidden>
+        <h2>Videos</h2>
+        <ul id="list"></ul>
+      </section>
+      <div class="player" id="player" role="group" aria-label="Video player">
+        <div class="sun" id="sun"></div>
+        <div class="hill a"></div>
+        <div class="hill b"></div>
+        <div class="bar"><div id="bar"></div></div>
+        <div class="time" id="time"></div>
+        <button class="expand" id="expand" type="button" aria-label="Back to full size" hidden></button>
+        <button class="ctl play" id="play" type="button"><span><svg viewBox="0 0 14 14" aria-hidden="true"><path id="icon"/></svg></span></button>
+        <button class="ctl close" id="close" type="button" aria-label="Close player" hidden><span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5 L11.5 11.5 M11.5 2.5 L2.5 11.5" stroke-width="2"/></svg></span></button>
+      </div>
+      <p class="sr" id="status" aria-live="polite"></p>
+    </div>
+  </div>
+  <p class="hint">Go back to the list: the video shrinks and plays on. Drag it, tap it to enlarge, or flick it sideways to close.</p>
+</main>
+<script>
+const STIFFNESS = 400;
+const DAMPING = 40;
+const MINI_WIDTH_PX = 148;
+const MARGIN_PX = 8;
+const RADIUS_PX = 10;
+const DRAG_SLOP_PX = 5;
+const FLICK_PX_PER_S = 700;
+const FLICK_MIN_PX = 24;
+const FLICK_MAX_AGE_MS = 80;
+const CLOSE_SHARE = 0.4;     // share of the mini player pushed past the side edge that closes it
+const VIDEO_S = 60;
+const VIDEOS = ['Lemon cake', 'A walk in the hills', 'Fixing a bicycle'];
+const PLAY_ICON = 'M3 1.5 L12 7 L3 12.5 Z';
+const PAUSE_ICON = 'M2.5 1.5 h3 v11 h-3 Z M8.5 1.5 h3 v11 h-3 Z';
+
+const app = document.getElementById('app');
+const player = document.getElementById('player');
+const watch = document.getElementById('watch');
+const browse = document.getElementById('browse');
+const list = document.getElementById('list');
+const title = document.getElementById('title');
+const back = document.getElementById('back');
+const expandBtn = document.getElementById('expand');
+const playBtn = document.getElementById('play');
+const closeBtn = document.getElementById('close');
+const icon = document.getElementById('icon');
+const sun = document.getElementById('sun');
+const bar = document.getElementById('bar');
+const time = document.getElementById('time');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let mode = 'full';               // full, mini or closed
+let current = 1;                 // index in VIDEOS
+let playing = !reduced.matches;
+let clock = 12;                  // seconds into the video; only opening another video resets it
+// Springs: size goes from 0 (full) to 1 (mini); x and y are the mini player's corner.
+const size = { x: 0, v: 0, target: 0 };
+const px = { x: 0, v: 0, target: 0 };
+const py = { x: 0, v: 0, target: 0 };
+let drag = null;
+let moved = false;
+let last = 0;
+let raf = 0;
+
+const openers = VIDEOS.map(function (name, i) {
+  const li = document.createElement('li');
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'open';
+  open.textContent = name;
+  open.setAttribute('aria-label', 'Play ' + name);
+  open.addEventListener('click', function () { openVideo(i); });
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'save';
+  save.textContent = 'Save';
+  save.setAttribute('aria-label', 'Save ' + name);
+  save.setAttribute('aria-pressed', 'false');
+  save.addEventListener('click', function () {
+    const on = save.getAttribute('aria-pressed') !== 'true';
+    save.setAttribute('aria-pressed', on);
+    save.textContent = on ? 'Saved' : 'Save';
+  });
+  li.append(open, save);
+  list.append(li);
+  return open;
+});
+
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+function miniHeight() { return MINI_WIDTH_PX * 9 / 16; }
+function maxX() { return app.clientWidth - MINI_WIDTH_PX - MARGIN_PX; }
+function maxY() { return app.clientHeight - miniHeight() - MARGIN_PX; }
+
+function render() {
+  const p = clamp(size.x, 0, 1);
+  const w = app.clientWidth;
+  const width = w + (MINI_WIDTH_PX - w) * p;
+  player.style.width = width + 'px';
+  player.style.height = width * 9 / 16 + 'px';
+  player.style.transform = 'translate(' + px.x * p + 'px,' + py.x * p + 'px)';
+  player.style.borderRadius = RADIUS_PX * p + 'px';
+
+  const done = clock / VIDEO_S;
+  sun.style.left = 5 + 90 * done + '%';
+  sun.style.top = 55 - 38 * Math.sin(done * Math.PI) + '%';
+  bar.style.transform = 'scaleX(' + done + ')';
+  const text = '0:' + String(Math.floor(clock)).padStart(2, '0');
+  if (time.textContent !== text) time.textContent = text;
+}
+
+// Everything that changes only when the state does.
+function update() {
+  const mini = mode === 'mini';
+  watch.hidden = mode !== 'full';
+  browse.hidden = mode === 'full';
+  expandBtn.hidden = closeBtn.hidden = !mini;
+  player.classList.toggle('mini', mode !== 'full');
+  title.textContent = VIDEOS[current];
+  icon.setAttribute('d', playing ? PAUSE_ICON : PLAY_ICON);
+  playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  wake();
+}
+
+function step(s, dt) {
+  if (reduced.matches) { s.x = s.target; s.v = 0; return false; }
+  s.v += (-STIFFNESS * (s.x - s.target) - DAMPING * s.v) * dt;
+  s.x += s.v * dt;
+  if (Math.abs(s.x - s.target) < 0.01 && Math.abs(s.v) < 0.01) { s.x = s.target; s.v = 0; return false; }
+  return true;
+}
+
+function tick(now) {
+  const real = Math.max(0, now - last) / 1000;
+  last = now;
+  const dt = Math.min(real, 0.032);
+  if (playing) clock = (clock + real) % VIDEO_S;  // real time, whatever the player's size is doing
+  let busy = step(size, dt);
+  if (!drag || !moved) {
+    busy = step(px, dt) || busy;
+    busy = step(py, dt) || busy;
+  }
+  if (mode === 'closed' && !busy) player.hidden = true;
+  render();
+  raf = playing || busy ? requestAnimationFrame(tick) : 0;
+}
+
+function wake() {
+  if (raf) return;
+  last = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+function shrink() {
+  mode = 'mini';
+  size.target = 1;
+  px.target = maxX(); py.target = maxY();
+  if (size.x < 0.01) { px.x = px.target; py.x = py.target; px.v = py.v = 0; }
+  status.textContent = 'Video moved to the corner' + (playing ? ' and still playing' : ', paused');
+  update();
+  openers[0].focus({ preventScroll: true });
+}
+
+function expand() {
+  mode = 'full';
+  size.target = 0;
+  status.textContent = 'Video at full size';
+  update();
+  back.focus({ preventScroll: true });
+}
+
+function openVideo(i) {
+  if (mode === 'closed') {
+    size.x = size.v = 0;
+    player.hidden = false;
+  }
+  if (mode === 'closed' || i !== current) {
+    clock = 0;
+    playing = true;
+  }
+  current = i;
+  expand();
+}
+
+// side: -1 or 1 slides the player out that way, 0 removes it at once.
+function closePlayer(side) {
+  const inside = player.contains(document.activeElement);
+  mode = 'closed';
+  playing = false;
+  if (side) px.target = side < 0 ? -MINI_WIDTH_PX - MARGIN_PX : app.clientWidth + MARGIN_PX;
+  else player.hidden = true;
+  status.textContent = 'Player closed';
+  update();
+  if (inside) openers[current].focus({ preventScroll: true });
+}
+
+function togglePlay() {
+  playing = !playing;
+  status.textContent = playing ? 'Playing' : 'Paused';
+  update();
+}
+
+back.addEventListener('click', shrink);
+playBtn.addEventListener('click', togglePlay);
+closeBtn.addEventListener('click', function () { closePlayer(0); });
+expandBtn.addEventListener('click', function (e) {
+  if (moved && e.detail) return;  // the end of a drag, not a tap
+  expand();
+});
+// On the mini player Space pauses and Enter enlarges, so Space must not press the enlarge button.
+expandBtn.addEventListener('keydown', function (e) {
+  if (e.key !== ' ') return;
+  e.preventDefault();
+  if (!e.repeat) togglePlay();
+});
+expandBtn.addEventListener('keyup', function (e) { if (e.key === ' ') e.preventDefault(); });
+
+player.addEventListener('pointerdown', function (e) {
+  if (mode !== 'mini' || e.button !== 0 || drag || e.target.closest('.ctl')) return;
+  moved = false;
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, at: e.timeStamp, vx: 0, vy: 0 };
+});
+player.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!moved) {
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < DRAG_SLOP_PX) return;
+    moved = true;
+    drag.homeX = px.target; drag.homeY = py.target;
+    player.setPointerCapture(e.pointerId);
+    player.classList.add('dragging');
+  }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  const dt = Math.max(1, e.timeStamp - drag.at) / 1000;
+  drag.vx = 0.7 * dx / dt + 0.3 * drag.vx;
+  drag.vy = 0.7 * dy / dt + 0.3 * drag.vy;
+  drag.x = e.clientX; drag.y = e.clientY; drag.at = e.timeStamp;
+  px.x += dx; py.x += dy;
+  render();
+});
+
+function release(e, cancelled) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  drag = null;
+  player.classList.remove('dragging');
+  if (!moved) return;
+  if (cancelled) { settle(d.homeX, d.homeY); return; }
+  const fresh = e.timeStamp - d.at < FLICK_MAX_AGE_MS;
+  px.v = fresh ? d.vx : 0;
+  py.v = fresh ? d.vy : 0;
+  const out = MINI_WIDTH_PX * CLOSE_SHARE;
+  const flick = Math.abs(e.clientX - d.x0) > FLICK_MIN_PX && Math.abs(px.v) > FLICK_PX_PER_S;
+  if (flick && Math.abs(px.v) > 2 * Math.abs(py.v)) closePlayer(px.v);
+  else if (px.x < -out) closePlayer(-1);
+  else if (px.x + MINI_WIDTH_PX > app.clientWidth + out) closePlayer(1);
+  else settle(px.x, py.x);
+}
+
+// Rest where it was let go, but fully inside the app.
+function settle(x, y) {
+  px.target = clamp(x, MARGIN_PX, maxX());
+  py.target = clamp(y, MARGIN_PX, maxY());
+  wake();
+}
+
+// On window: a press that has not become a drag is not captured and may end elsewhere.
+addEventListener('pointerup', function (e) { release(e, false); });
+addEventListener('pointercancel', function (e) { release(e, true); });
+
+addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  if (drag && moved) {
+    const d = drag;
+    drag = null;
+    player.classList.remove('dragging');
+    px.v = py.v = 0;
+    settle(d.homeX, d.homeY);
+  } else if (mode === 'mini' && player.contains(document.activeElement)) {
+    closePlayer(0);
+  }
+});
+
+new ResizeObserver(function () {
+  if (mode === 'mini' && !drag) settle(px.target, py.target);
+  render();
+}).observe(app);
+update();
+render();
+</script>
+</body>
+</html>

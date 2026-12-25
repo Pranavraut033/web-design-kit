@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rota: this week</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo" id="logo" aria-hidden="true"></span><span>Rota</span></div>
+  <div class="title">
+    <h1 id="range">This week</h1>
+    <p id="summary" role="status"></p>
+  </div>
+  <div class="actions">
+    <span class="sample">Sample data</span>
+    <button class="btn" id="reset" type="button">Reset week</button>
+    <button class="btn" id="print" type="button">Print for the wall</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="rail">
+    <section aria-labelledby="need-h">
+      <h2 id="need-h">Needs someone</h2>
+      <ul class="needs" id="needs"></ul>
+    </section>
+    <section aria-labelledby="off-h">
+      <h2 id="off-h">Off this week</h2>
+      <ul class="offs" id="offs"></ul>
+    </section>
+  </aside>
+
+  <section class="board" aria-label="Shifts this week">
+    <div class="grid-wrap"><table id="grid" role="grid" aria-label="Rota by person and day. Arrow keys move between shifts."></table></div>
+    <div class="days" id="days" role="group" aria-label="Choose a day"></div>
+    <div class="dayview" id="dayview"></div>
+  </section>
+</main>
+
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+
+<div class="toast" id="toast" hidden>
+  <p id="toast-msg"></p>
+  <button type="button" id="undo">Undo</button>
+  <button type="button" id="toast-close" aria-label="Close message">&#10005;</button>
+</div>
+<p class="sr" id="live" aria-live="polite"></p>
+<script src="app.js"></script>
+</body>
+</html>

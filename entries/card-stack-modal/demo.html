@@ -1,4 +1,4 @@
-<!-- ponytail: a drawn phone frame, not an iOS sheet; no pull-down to dismiss, no stacking of a second sheet and no haptics -->
+<!-- ponytail: a drawn phone frame, not a system sheet; no stacking of a second sheet and no haptics -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -46,7 +46,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h2 { margin: 0 0 14px; font-size: 20px; }
 .item { height: 54px; margin-bottom: 10px; padding: 15px 12px; border-radius: 12px; background: var(--track); font-size: 14px; }
 .open { position: absolute; left: 16px; right: 16px; bottom: 18px; min-height: 48px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 16px; border-radius: 18px 18px 0 0; background: var(--surface); border-top: 1px solid var(--line); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 16px; border-radius: 18px 18px 0 0; background: var(--surface); border-top: 1px solid var(--line); touch-action: none; cursor: grab; }
+/* More card below the frame, so pulling it up shows no gap. It overlaps by 1px, or a line shows between them at part-pixel offsets. */
+.sheet::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 41px; background: var(--surface); }
 .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
 .head button { min-width: 56px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--accent); }
 .field { height: 44px; margin-bottom: 10px; padding: 11px 12px; border-radius: 10px; background: var(--track); color: var(--muted); font-size: 14px; }
@@ -77,7 +79,7 @@ h2 { margin: 0 0 14px; font-size: 20px; }
       </div>
     </div>
   </div>
-  <p class="hint">Tap New event. Close with Cancel, Done or Escape.</p>
+  <p class="hint">Tap New event. Drag the card down to close it, or use Cancel, Done or Escape.</p>
 </main>
 <script>
 const STIFFNESS = 300;
@@ -90,6 +92,11 @@ const BACK_SHIFT_PX = 18;
 const BACK_RADIUS_PX = 14;
 const DIM_OPACITY = 0.25;
 const FADE_MS = 150;
+const CLOSE_RATIO = 0.33;         // share of the card's height
+const FLICK_PX_PER_S = 600;       // also the most upward speed kept on release
+const VELOCITY_WINDOW_MS = 80;
+const PULL_UP_PX = 24;            // the card never rises further than this
+const PULL_RESISTANCE = 0.55;
 
 const $ = function (id) { return document.getElementById(id); };
 const under = $('under'), dim = $('dim'), sheet = $('sheet'),
@@ -104,6 +111,7 @@ let v = 0;
 let open = false;
 let last = 0;
 let raf = 0;
+let drag = null;
 
 function render() {
   const p = Math.max(0, Math.min(1, 1 - y / travel));
@@ -129,25 +137,82 @@ function tick(now) {
   raf = y === to && v === 0 ? 0 : requestAnimationFrame(tick);
 }
 
+function run() {
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
 function set(next) {
   if (open === next) return;
   open = next;
+  drag = null;                                        // a button or Escape wins over a held card
+  const at = open ? 'none' : sheet.style.transform;   // a dragged card fades out where it was let go
   under.inert = open;
   sheet.inert = !open;
   if (reduced.matches) {
     y = open ? 0 : travel;
     render();
     // Fade the sheet both ways. Fading the screen behind would flash the dark backdrop.
-    const shown = { opacity: 1, transform: 'none', visibility: 'visible' };
-    const gone = { opacity: 0, transform: 'none', visibility: 'visible' };
+    const shown = { opacity: 1, transform: at, visibility: 'visible' };
+    const gone = { opacity: 0, transform: at, visibility: 'visible' };
     sheet.animate(open ? [gone, shown] : [shown, gone], FADE_MS);
-  } else if (!raf) {
-    last = performance.now();
-    raf = requestAnimationFrame(tick);
+  } else {
+    run();
   }
   sheet.style.visibility = open ? 'visible' : sheet.style.visibility;
   (open ? cancel : openBtn).focus({ preventScroll: true });
 }
+
+// Finger travel to card offset: 1:1 downward, with resistance above the open position. fingerAt is the inverse.
+function cardAt(d) {
+  return d >= 0 ? Math.min(d, travel) : -(1 - 1 / (-d * PULL_RESISTANCE / PULL_UP_PX + 1)) * PULL_UP_PX;
+}
+function fingerAt(c) {
+  return c >= 0 ? c : -(1 / (1 + c / PULL_UP_PX) - 1) * PULL_UP_PX / PULL_RESISTANCE;
+}
+
+// Finger speed over the last few samples, px per second. Zero if the finger paused.
+function fingerSpeed(samples, now) {
+  const recent = samples.filter(function (s) { return now - s.t <= VELOCITY_WINDOW_MS; });
+  if (recent.length < 2) return 0;
+  const a = recent[0], b = recent[recent.length - 1];
+  return b.t > a.t ? (b.y - a.y) / (b.t - a.t) * 1000 : 0;
+}
+
+sheet.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag || !open || e.target.closest('button')) return;
+  sheet.setPointerCapture(e.pointerId);
+  cancelAnimationFrame(raf);
+  raf = 0;
+  v = 0;
+  drag = { id: e.pointerId, start: e.clientY, from: e.clientY - fingerAt(y), samples: [{ t: e.timeStamp, y: e.clientY }] };
+});
+
+sheet.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.samples.push({ t: e.timeStamp, y: e.clientY });
+  if (drag.samples.length > 20) drag.samples.shift();
+  y = cardAt(e.clientY - drag.from);
+  render();
+});
+
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  let speed = 0, close = false;
+  if (e.type === 'pointerup') {
+    drag.samples.push({ t: e.timeStamp, y: e.clientY });
+    speed = fingerSpeed(drag.samples, e.timeStamp);
+    // Only a downward drag closes, so a tap while the card is still rising does not.
+    close = y > 0 && e.clientY > drag.start &&
+      (speed > FLICK_PX_PER_S || (y > travel * CLOSE_RATIO && speed > -FLICK_PX_PER_S));
+  }
+  drag = null;
+  v = y > 0 ? Math.max(speed, -FLICK_PX_PER_S) : 0;
+  if (close) set(false);
+  else if (reduced.matches) { y = 0; v = 0; render(); }
+  else run();
+}
+sheet.addEventListener('pointerup', release);
+sheet.addEventListener('pointercancel', release);
 
 openBtn.addEventListener('click', function () { set(true); });
 cancel.addEventListener('click', function () { set(false); });

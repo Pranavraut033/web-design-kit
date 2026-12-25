@@ -4,6 +4,7 @@ name: Wavy progress bar
 also_called: wavy progress indicator
 tier: official
 sources: https://raw.githubusercontent.com/material-components/material-components-android/master/docs/components/ProgressIndicator.md
+originated: Android=https://9to5google.com/2022/04/26/android-13-beta-1-squiggles-media-player/
 component: progress bar
 behaviour: none
 motion: wave

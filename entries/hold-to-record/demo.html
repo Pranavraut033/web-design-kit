@@ -1,0 +1,380 @@
+<!-- ponytail: no real microphone, the timer and waveform are generated; messages cannot be played, and Unsend is a visible button instead of a hold on the message; no haptics -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold to record</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+button {
+  border: 0; font: inherit; color: inherit; background: none; padding: 0; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.chat {
+  width: 100%; height: 148px; margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 8px;
+}
+.chat li {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; height: 44px;
+  animation: arrive 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes arrive { from { opacity: 0; transform: translateY(16px); } }
+.unsend { height: 44px; padding: 0 6px; font-size: 13px; color: var(--muted); border-radius: 8px; }
+.bubble {
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px;
+  border-radius: 20px; background: var(--accent); color: var(--on-accent);
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.wave { display: flex; align-items: center; gap: 2px; height: 24px; }
+.wave i { flex: none; width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(0.12); }
+
+.bar {
+  position: relative; width: 100%; height: 48px; padding-right: 58px;
+  display: flex; align-items: center; gap: 6px; container-type: inline-size;
+  border-radius: 24px; background: var(--track);
+  user-select: none; -webkit-user-select: none;
+}
+.idle { padding-left: 18px; color: var(--muted); font-size: 14px; }
+.bin { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--text); }
+.bin.near { color: var(--danger); }
+.dot { flex: none; width: 10px; height: 10px; margin-left: -8px; pointer-events: none; border-radius: 50%; background: var(--danger); animation: blink 1s ease-in-out infinite alternate; }
+@keyframes blink { from { opacity: 1; } to { opacity: 0.3; } }
+.time { flex: none; font-size: 14px; font-variant-numeric: tabular-nums; }
+.slide { margin: 0 auto; font-size: 13px; white-space: nowrap; color: var(--text); }
+@container (max-width: 199px) { .slide span { display: none; } }
+.bar .wave { margin: 0 auto; min-width: 0; overflow: hidden; justify-content: flex-end; }  /* a narrow bar cuts off the oldest */
+.mic {
+  position: absolute; right: 0; top: 0; z-index: 2; width: 48px; height: 48px;
+  border-radius: 50%; background: var(--accent); color: var(--on-accent);
+  display: grid; place-items: center; touch-action: none; -webkit-touch-callout: none;
+}
+.lock {
+  position: absolute; right: 2px; bottom: 60px; z-index: 1; width: 44px; height: 68px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border-radius: 22px; background: var(--surface); border: 1px solid var(--line); color: var(--text);
+  opacity: 0; transform: translateY(12px); pointer-events: none;
+  transition: opacity 150ms, transform 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+.lock.show { opacity: 1; transform: none; }
+.lock.near { border-color: var(--accent); color: var(--accent); }
+
+.bar[data-state="idle"] :is(.bin, .dot, .time, .slide, .wave, .i-send),
+.bar[data-state="holding"] :is(.idle, .wave, .i-send),
+.bar[data-state="locked"] :is(.idle, .slide, .i-mic) { display: none; }
+
+.status { min-height: 3em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chat li, .dot { animation: none; }
+  .lock { transform: none; transition: opacity 150ms; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <ul class="chat" id="chat" aria-label="Sent voice messages"></ul>
+    <div class="bar" id="bar" data-state="idle">
+      <span class="idle">Voice message</span>
+      <button class="bin" id="bin" type="button" aria-label="Delete recording" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>
+      </button>
+      <span class="dot"></span>
+      <span class="time" id="time">0:00</span>
+      <span class="slide" id="slide" aria-hidden="true">‹ <span>Slide to </span>cancel</span>
+      <span class="wave" id="wave" aria-hidden="true"></span>
+      <span class="lock" id="lock" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg>
+      </span>
+      <button class="mic" id="mic" type="button" aria-label="Hold to record" aria-describedby="status">
+        <svg class="i-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <svg class="i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M6 11l6-6 6 6"/></svg>
+      </button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Hold the microphone, let go to send. Slide left to cancel, up to lock. Keys: hold Space, L locks, Escape cancels.</p>
+</main>
+<script>
+const MAX_MS = 60000;
+const MIN_MS = 300;
+const LOCK_SHOW_MS = 400;
+const CANCEL_PX = 130;
+const LOCK_PX = 80;
+const AXIS_PX = 8;
+const MIC_SCALE = 1.15;
+const STIFFNESS = 400;
+const DAMPING = 30;
+const WAVE_MS = 100;
+const WAVE_BARS = 20;
+const MAX_MESSAGES = 3;
+
+const chat = document.getElementById('chat');
+const bar = document.getElementById('bar');
+const bin = document.getElementById('bin');
+const time = document.getElementById('time');
+const slide = document.getElementById('slide');
+const wave = document.getElementById('wave');
+const lock = document.getElementById('lock');
+const mic = document.getElementById('mic');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let state = 'idle';           // idle, holding, locked
+let by = '';                  // what holds: pointer or key
+let pointer = null;           // id of the pointer that is down on the button
+let armed = false;            // that pointer went down on the send button
+let startTime = 0;
+let levels = [];              // loudness 0..1, one per WAVE_MS
+let grabX = 0, grabY = 0, axis = '';
+let dx = 0, dy = 0;           // finger movement, 1:1
+let restX = { x: 0, v: 0 };   // what is left of an earlier slide, springs to 0
+let restY = { x: 0, v: 0 };
+let last = 0, raf = 0;
+
+function clock(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+function elapsed() {
+  return Math.min(MAX_MS, Math.max(0, performance.now() - startTime));
+}
+
+function makeBars(box) {
+  for (let i = 0; i < WAVE_BARS; i++) box.append(document.createElement('i'));
+}
+
+function drawBars(box, values) {
+  Array.from(box.children).forEach(function (el, i) {
+    el.style.transform = 'scaleY(' + Math.max(0.12, values[i] || 0) + ')';
+  });
+}
+
+function setState(next) {
+  state = next;
+  bar.dataset.state = next;
+  bin.disabled = next !== 'locked';
+  mic.setAttribute('aria-label', next === 'locked' ? 'Send voice message' : 'Hold to record');
+}
+
+function render() {
+  const x = restX.x + dx, y = restY.x + dy;
+  const scale = state === 'holding' && !reduced.matches ? MIC_SCALE : 1;
+  mic.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
+  slide.style.transform = 'translateX(' + dx * 0.4 + 'px)';
+  slide.style.opacity = Math.max(0, 1 + 1.5 * dx / CANCEL_PX);
+  bin.classList.toggle('near', -dx > CANCEL_PX / 2);
+  lock.classList.toggle('near', -dy > LOCK_PX / 2);
+  lock.classList.toggle('show', state === 'holding' && axis !== 'x' && (elapsed() > LOCK_SHOW_MS || axis === 'y'));
+  if (state === 'idle') return;
+  time.textContent = clock(elapsed());
+  if (state === 'locked') drawBars(wave, Array(WAVE_BARS).fill(0).concat(levels).slice(-WAVE_BARS));
+}
+
+function spring(s, dt) {
+  if (reduced.matches) { s.x = s.v = 0; return; }
+  s.v += (-STIFFNESS * s.x - DAMPING * s.v) * dt;
+  s.x += s.v * dt;
+  if (Math.abs(s.x) < 0.01 && Math.abs(s.v) < 0.01) s.x = s.v = 0;
+}
+
+function wake() {
+  if (raf) return;
+  last = performance.now();
+  raf = requestAnimationFrame(tick);
+}
+
+function tick(now) {
+  const dt = Math.min(0.032, Math.max(0, (now - last) / 1000));
+  last = now;
+  raf = 0;
+  if (state !== 'idle') {
+    while (levels.length < elapsed() / WAVE_MS) {
+      levels.push((0.3 + 0.7 * Math.abs(Math.sin(levels.length * 0.35))) * (0.4 + 0.6 * Math.random()));
+    }
+    if (elapsed() >= MAX_MS) end(true, 'One minute is the limit. Sent.');
+  }
+  spring(restX, dt);
+  spring(restY, dt);
+  render();
+  if (!raf && (state !== 'idle' || restX.x || restY.x)) raf = requestAnimationFrame(tick);
+}
+
+function begin(source) {
+  if (state !== 'idle') return;
+  by = source;
+  startTime = performance.now();
+  levels = [];
+  axis = '';
+  setState('holding');
+  status.textContent = 'Recording. Let go to send.';
+  render();
+  wake();
+}
+
+// The finger no longer steers the button: it springs home from where it is.
+function letGo() {
+  restX.x += dx; restY.x += dy;
+  dx = dy = 0;
+  axis = '';
+}
+
+function lockIt() {
+  letGo();
+  setState('locked');
+  status.textContent = 'Locked. You can let go. Send or delete when ready.';
+  render();
+}
+
+function end(send, message) {
+  const ms = elapsed();
+  if (document.activeElement === bin) mic.focus();
+  letGo();
+  setState('idle');
+  if (send) addMessage(ms);
+  status.textContent = message;
+  render();
+  wake();
+}
+
+function release() {
+  if (elapsed() < MIN_MS) end(false, 'Hold the button to record.');
+  else end(true, 'Sent.');
+}
+
+function addMessage(ms) {
+  const length = clock(Math.max(1000, ms));   // never 0:00, that looks empty
+  const li = document.createElement('li');
+  const unsend = document.createElement('button');
+  unsend.type = 'button';
+  unsend.className = 'unsend';
+  unsend.textContent = 'Unsend';
+  unsend.setAttribute('aria-label', 'Unsend voice message, ' + length);
+  unsend.addEventListener('click', function () {
+    li.remove();
+    mic.focus();
+    if (state === 'idle') status.textContent = 'Message unsent.';
+  });
+  const bubble = document.createElement('span');
+  bubble.className = 'bubble';
+  const bars = document.createElement('span');
+  bars.className = 'wave';
+  bars.setAttribute('aria-hidden', 'true');
+  makeBars(bars);
+  const all = levels;
+  drawBars(bars, Array.from({ length: WAVE_BARS }, function (_, i) {
+    return all[Math.floor(i * all.length / WAVE_BARS)];
+  }));
+  bubble.append(bars, length);
+  li.append(unsend, bubble);
+  chat.append(li);
+  while (chat.children.length > MAX_MESSAGES) chat.firstElementChild.remove();
+}
+
+makeBars(wave);
+
+mic.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || pointer !== null || state === 'holding') return;
+  pointer = e.pointerId;
+  mic.setPointerCapture(pointer);
+  mic.focus({ preventScroll: true });
+  if (state === 'locked') { armed = true; return; }
+  grabX = e.clientX; grabY = e.clientY;
+  begin('pointer');
+});
+mic.addEventListener('pointermove', function (e) {
+  if (e.pointerId !== pointer || state !== 'holding') return;
+  const x = Math.min(0, e.clientX - grabX), y = Math.min(0, e.clientY - grabY);
+  if (Math.hypot(x, y) < AXIS_PX) axis = '';
+  else if (!axis) axis = x < y ? 'x' : 'y';
+  dx = axis === 'y' ? 0 : x;
+  dy = axis === 'x' ? 0 : y;
+  if (-dx >= CANCEL_PX) end(false, 'Recording deleted.');
+  else if (-dy >= LOCK_PX) lockIt();
+});
+mic.addEventListener('pointerup', function (e) {
+  if (e.pointerId !== pointer) return;
+  pointer = null;
+  if (armed) {
+    armed = false;
+    const r = mic.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (state === 'locked' && inside) end(true, 'Sent.');
+  } else if (state === 'holding') release();
+});
+mic.addEventListener('pointercancel', function (e) {
+  if (e.pointerId !== pointer) return;
+  pointer = null;
+  armed = false;
+  if (state === 'holding') end(false, 'Recording cancelled.');
+});
+mic.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+mic.addEventListener('keydown', function (e) {
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (state === 'locked') end(true, 'Sent.');
+    else begin('key');
+  } else if (e.key.toLowerCase() === 'l' && state === 'holding') {
+    e.preventDefault();
+    lockIt();
+  }
+});
+mic.addEventListener('keyup', function (e) {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+  if (state === 'holding' && by === 'key') release();
+});
+mic.addEventListener('blur', function () {
+  if (state === 'holding' && by === 'key') end(false, 'Recording cancelled.');
+});
+// A screen reader can only click, not hold: its click starts a locked recording, the next one sends.
+mic.addEventListener('click', function (e) {
+  if (e.detail !== 0) return;
+  if (state === 'locked') end(true, 'Sent.');
+  else if (state === 'idle') { begin('key'); lockIt(); }
+});
+bar.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && state !== 'idle') { e.preventDefault(); end(false, 'Recording deleted.'); }
+});
+bin.addEventListener('click', function () {
+  if (state === 'locked') end(false, 'Recording deleted.');
+});
+</script>
+</body>
+</html>

@@ -58,7 +58,6 @@ Left by the Opus reviewers after their fixes. Most are minor.
 ## edit-mode-jiggle
 - The remove button hit area is 32 px, below the 44 px minimum in SPEC.md
 - A dropped icon can pass under its neighbours while settling
-- NOTE for the orchestrator, not about this entry: the scratchpad is shared between parallel agents. Another agent overwrote my t.mjs, so I ran its script twice by accident, and my cleanup (kill by pattern on scratchpad/prof, up to 4 times) may have killed another agent's headless Chrome. If a sibling reports a browser crash or odd test results, rerun its browser test. Checks here were then finished in an isolated folder: scratchpad/review-swipe-group
 
 ## elastic-list
 - No Home or End key
@@ -66,9 +65,6 @@ Left by the Opus reviewers after their fixes. Most are minor.
 
 ## elastic-slider
 - The 68px allowance is hand-derived from MAX_STRETCH_PX plus half the thumb (noted in a CSS comment); raising that constant means updating it
-
-## sliding-tab-indicator
-- At a 340 px viewport the tabs fit with only about 12 px of slack, measured only with this Mac's system font; a wider font could overflow the row slightly
 
 ## error-shake
 - Submitting the same wrong code twice sets the same message text, so a screen reader may not announce it the second time (not tested)
@@ -145,6 +141,9 @@ Left by the Opus reviewers after their fixes. Most are minor.
 - Drawn keys ignore a second finger while one key is down, so fast two-thumb typing drops letters
 - Drawn keys react to pointer events only, so a screen reader's click on one does nothing; typing in the note works
 
+## lanyard-badge
+- A name of about 15 letters or more breaks onto a second line in the middle of the word
+
 ## list-insert-remove
 - Traced by hand and syntax-checked only; the new timing has not been watched in a browser
 
@@ -159,6 +158,9 @@ Left by the Opus reviewers after their fixes. Most are minor.
 
 ## morphing-blob
 - Pause button changes both its label and aria-pressed, so a screen reader hears 'Play, pressed'
+
+## multi-drag
+- The dragged text can pass the edge of the demo area by 3 to 6 px at the start of the slide
 
 ## navigation-drawer
 - Focus goes to the first item on opening, not the current one
@@ -185,6 +187,9 @@ Left by the Opus reviewers after their fixes. Most are minor.
 - Taps on the phone during the roughly 350 ms transition may be ignored, because the browser does not hit-test elements it is animating (not tested); script-triggered interruption worked
 - entry.md has 'motion: any', which is vague
 
+## pinch-to-summarise
+- Not tried with a real pinch in Safari on an iPhone
+
 ## pinch-to-zoom
 - The give past the limits only shows with two real touches; wheel and trackpad pinch stop dead at 1x and 5x
 
@@ -195,6 +200,9 @@ Left by the Opus reviewers after their fixes. Most are minor.
 ## predictive-back-full-screen
 - A press on the opposite edge is ignored for a moment while the screen is still returning from a swipe on the other edge (my choice, to avoid a sideways jump)
 - A few arrow layout numbers (44 px size, 8x fade-in) are inline, not named constants
+
+## presence-dot
+- At 300 px wide the detail box can cover a name
 
 ## progressive-blur
 - The sources line lists https://magicui.design/llms.txt, a site index and not a page about this effect; I did not check or change it
@@ -215,7 +223,6 @@ Left by the Opus reviewers after their fixes. Most are minor.
 ## search-bar-expansion
 - No 'no results' message and no clear button, so an unmatched query shows an empty screen
 - aria-expanded is set on a plain text input without a combobox role
-- Unrelated to this entry: while testing I ran an image resize on every PNG in the shared folder /private/tmp/claude-501/s/884422326802/scratchpad, so other agents' screenshots there may now be capped at 700 px. No project files were affected
 
 ## shake-to-undo
 - The drawn phone stops hard at 26 px, so on wide shakes it does not follow the finger 1:1
@@ -231,6 +238,9 @@ Left by the Opus reviewers after their fixes. Most are minor.
 
 ## slide-transition
 - Minor: tapping another row while the list is still sliding out changes the new screen's title mid-slide
+
+## sliding-tab-indicator
+- At a 340 px viewport the tabs fit with only about 12 px of slack, measured only with this Mac's system font; a wider font could overflow the row slightly
 
 ## snap-carousel
 - The arrow buttons become disabled at the ends, so a keyboard user who reaches the last slide with one loses focus
@@ -294,3 +304,8 @@ Left by the Opus reviewers after their fixes. Most are minor.
 
 ## zoom-navigation-transition
 - Opening a different tile while another is still closing drops the first one at once
+
+## Several entries (launch check, 2026-12-25)
+- gooey-merge, live-cursors, floating-live-reactions, invisible-ink and placeholder-to-live move by themselves and have no full stop control
+- pull-to-reveal-row: at the top, wheel steps of 10 to 20 px never open the row and never scroll the page
+- Buttons drawn only with a fill have no visible edge in forced-colours mode

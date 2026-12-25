@@ -228,13 +228,15 @@ viewer.addEventListener('pointercancel', release);
 viewer.addEventListener('lostpointercapture', release);
 
 viewer.addEventListener('wheel', function (e) {
-  e.preventDefault();
-  if (points.size) return;
-  halt();
+  if (points.size) { e.preventDefault(); return; }
   const rate = e.ctrlKey ? PINCH_WHEEL_SCALE_PER_PX : WHEEL_SCALE_PER_PX;
   const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
   const m = local(e);
-  Object.assign(at, settled(at.s * Math.exp(-px * rate), m.x, m.y));
+  const to = settled(at.s * Math.exp(-px * rate), m.x, m.y);
+  if (to.s === at.s && !e.ctrlKey) return;   // at a zoom limit the wheel scrolls the page
+  e.preventDefault();
+  halt();
+  Object.assign(at, to);
   render();
 }, { passive: false });
 

@@ -1,4 +1,4 @@
-<!-- ponytail: a scripted scroller, so the friction can be seen and tuned; no bounce at the ends and no scroll bar -->
+<!-- ponytail: a scripted scroller, so the friction can be seen and tuned; the wheel and keys stop at the ends without a bounce, and there is no scroll bar -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -157,7 +157,7 @@ main {
     </div>
     <p class="status" id="status">At rest</p>
   </div>
-  <p class="hint">Flick the list, then touch it to stop it. Wheel and arrow keys also scroll.</p>
+  <p class="hint">Flick the list, then touch it to stop it. Flick or drag past an end and it settles back. Wheel and arrow keys also scroll.</p>
 </main>
 <script>
 const FRICTION_PER_S = 2;
@@ -168,6 +168,10 @@ const VELOCITY_WINDOW_MS = 80;
 const MAX_FLING_PX_PER_S = 4000;
 const KEY_STEP_PX = 56;
 const PAGE_RATIO = 0.9;
+const PULL_RESISTANCE = 0.55;   // share of the finger's travel the list follows just past an end
+const STIFFNESS = 200;          // spring that brings the list back from past an end
+const DAMPING = 30;             // enough that it settles without swinging
+const SETTLED_PX = 0.1;
 
 const view = document.getElementById('view');
 const content = document.getElementById('content');
@@ -260,10 +264,11 @@ view.addEventListener('pointerup', lift);
 view.addEventListener('pointercancel', lift);
 
 view.addEventListener('wheel', function (e) {
-  e.preventDefault();
-  if (drag) return;
+  if (drag) { e.preventDefault(); return; }
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.clientHeight : 1;
+  const was = pos;
   wheelBy(e.deltaY * unit);
+  if (pos !== was) e.preventDefault();   // at an end the page scrolls on
 }, { passive: false });
 
 view.addEventListener('keydown', function (e) {
@@ -275,27 +280,40 @@ view.addEventListener('keydown', function (e) {
 const status = document.getElementById('status');
 
 function grab() {}
-function dragBy(d) { pos = clamp(pos + d); }
+function past() { return pos - clamp(pos); }   // px beyond an end, negative above the top, 0 inside
+
+// Past an end the list follows less and less. Undo the resistance, add the finger's travel, apply it again.
+function dragBy(d) {
+  const size = view.clientHeight, o = past();
+  const finger = pos - o + Math.sign(o) * (1 / (1 - Math.abs(o) / size) - 1) * size / PULL_RESISTANCE + d;
+  const end = clamp(finger), pull = finger - end;
+  pos = end + Math.sign(pull) * (1 - 1 / (Math.abs(pull) * PULL_RESISTANCE / size + 1)) * size;
+}
 
 function release(speed) {
-  if (reduced.matches || Math.abs(speed) < MIN_FLING_PX_PER_S) { mode = 'idle'; return; }
-  v = speed;
+  const o = past();
+  if (reduced.matches) { pos = clamp(pos); mode = 'idle'; return; }
+  if (!o && Math.abs(speed) < MIN_FLING_PX_PER_S) { mode = 'idle'; return; }
+  // Past an end the list was moving slower than the finger, so it leaves at its own speed.
+  v = o ? speed * PULL_RESISTANCE * Math.pow(1 - Math.abs(o) / view.clientHeight, 2) : speed;
   mode = 'coast';
   run();
 }
 
 function step(h) {
+  const o = past();
+  if (o) v += (-STIFFNESS * o - DAMPING * v) * h;
+  else v *= Math.exp(-FRICTION_PER_S * h);
   pos += v * h;
-  v *= Math.exp(-FRICTION_PER_S * h);
-  if (pos <= 0 || pos >= maxPos()) { pos = clamp(pos); v = 0; }
-  if (Math.abs(v) >= STOP_PX_PER_S) return true;
+  if (Math.abs(v) >= STOP_PX_PER_S || Math.abs(past()) > SETTLED_PX) return true;
+  pos = clamp(pos);
   v = 0; mode = 'idle';
   return false;
 }
 
 function render() {
   content.style.transform = 'translateY(' + -pos + 'px)';
-  status.textContent = mode === 'coast' && v ? 'Coasting at ' + Math.round(Math.abs(v)) + ' px/s'
+  status.textContent = mode === 'coast' && past() ? 'Settling back' : mode === 'coast' && v ? 'Coasting at ' + Math.round(Math.abs(v)) + ' px/s'
     : mode === 'drag' ? 'Held' : 'At rest';
 }
 

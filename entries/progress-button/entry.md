@@ -1,7 +1,7 @@
 ---
 id: progress-button
 name: Progress button
-also_called: loading button, button with progress
+also_called: button with progress
 tier: standard
 sources: unverified
 component: button

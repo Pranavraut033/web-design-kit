@@ -1,0 +1,255 @@
+<!-- ponytail: the recording is only a timer with no sound, and the speed bands are drawn under the bar as a guide; real players show just the speed label -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fine scrubbing</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { user-select: none; -webkit-user-select: none; }
+.row { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.play {
+  min-width: 80px; height: 44px; border: 0; border-radius: 12px; background: var(--track); color: var(--text);
+  font: inherit; font-weight: 500; cursor: pointer;
+}
+.play:focus-visible, .slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.time { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.level { min-height: 1.5em; margin: 0; font-weight: 600; color: var(--muted); }
+.level.on { color: var(--text); }
+
+.scrub { position: relative; width: 100%; }
+.slider {
+  position: relative; z-index: 1; height: 44px; margin: 0 10px; border-radius: 8px; cursor: grab;
+  touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.slider.dragging { cursor: grabbing; }
+.rail { position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.rail i { display: block; height: 100%; background: var(--accent); transform-origin: left center; }
+.thumb { position: absolute; left: 0; top: 12px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--accent); }
+.band {
+  position: absolute; left: 0; right: 0; display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: 5px; border-bottom: 1px dashed var(--line); font-size: 13px; color: var(--muted); pointer-events: none;
+}
+.band.on { color: var(--text); font-weight: 600; background: linear-gradient(transparent, var(--track)); }
+.band:last-child { border-bottom: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Nothing moves by itself except the position, which carries information. */
+  .band, .thumb { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="row">
+      <button class="play" id="play" type="button">Pause</button>
+      <span class="time" id="time"></span>
+    </div>
+    <p class="level" id="level" aria-live="polite">Hold the playhead</p>
+    <div class="scrub" id="scrub">
+      <div class="slider" id="slider" role="slider" tabindex="0" aria-label="Position in the recording" aria-valuemin="0">
+        <div class="rail"><i id="fill"></i></div>
+        <div class="thumb" id="thumb"></div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Hold the playhead, slide down, then drag sideways. Keys: arrows, Shift for bigger steps, Escape cancels a drag.</p>
+</main>
+<script>
+const LENGTH_S = 3600;
+const START_S = 1200;
+const LEVEL_FROM_PX = [0, 50, 100, 150];
+const LEVEL_RATE_X = [1, 0.5, 0.25, 0.125];
+const LEVEL_NAME = ['Full speed', 'Half speed', 'Quarter speed', 'Fine'];
+const HIT_PX = 22;
+const STEP_S = 1;
+const BIG_STEP_S = 30;
+const MAX_FRAME_S = 0.1;
+
+const slider = document.getElementById('slider');
+const scrub = document.getElementById('scrub');
+const fill = document.getElementById('fill');
+const thumb = document.getElementById('thumb');
+const timeText = document.getElementById('time');
+const levelText = document.getElementById('level');
+const playBtn = document.getElementById('play');
+
+let pos = START_S;   // seconds
+let playing = true;
+let drag = null;     // { id, x, away, head, grab, left, width, centre, from }
+let last = 0;
+let raf = 0;
+
+// Guide bands: one per level, measured from the middle of the bar.
+const bandHeight = LEVEL_FROM_PX[1];
+scrub.style.height = HIT_PX + bandHeight * LEVEL_FROM_PX.length + 'px';
+const bands = LEVEL_NAME.map(function (name, i) {
+  const band = document.createElement('div');
+  band.className = 'band';
+  band.textContent = name;
+  band.style.top = HIT_PX + LEVEL_FROM_PX[i] + 'px';
+  band.style.height = bandHeight + 'px';
+  band.setAttribute('aria-hidden', 'true');
+  scrub.appendChild(band);
+  return band;
+});
+
+function clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }
+function clock(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
+
+function levelAt(away) {
+  let i = LEVEL_FROM_PX.length - 1;
+  while (away < LEVEL_FROM_PX[i]) i--;
+  return i;
+}
+
+function render() {
+  const part = pos / LENGTH_S;
+  fill.style.transform = 'scaleX(' + part + ')';
+  thumb.style.left = part * 100 + '%';
+  const text = clock(pos);
+  if (timeText.textContent !== text) {
+    timeText.textContent = text;
+    slider.setAttribute('aria-valuenow', Math.floor(pos));
+    slider.setAttribute('aria-valuetext', text);
+  }
+  playBtn.textContent = playing ? 'Pause' : 'Play';
+}
+
+function showLevel(level) {  // -1: nothing held
+  const text = level < 0 ? 'Hold the playhead' : LEVEL_NAME[level];
+  if (levelText.textContent !== text) levelText.textContent = text;
+  levelText.classList.toggle('on', level >= 0);
+  bands.forEach(function (band, i) { band.classList.toggle('on', i === level); });
+}
+
+function run() {
+  if (playing && !drag && !raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+function tick(now) {
+  raf = 0;
+  if (!playing || drag) return;
+  pos = Math.min(LENGTH_S, pos + Math.min(MAX_FRAME_S, Math.max(0, now - last) / 1000));
+  last = now;
+  if (pos === LENGTH_S) playing = false;
+  render();
+  if (playing) raf = requestAnimationFrame(tick);
+}
+
+function endDrag(restore) {
+  if (!drag) return;
+  if (restore) pos = drag.from;
+  const id = drag.id;
+  drag = null;
+  if (slider.hasPointerCapture(id)) slider.releasePointerCapture(id);
+  slider.classList.remove('dragging');
+  showLevel(-1);
+  render();
+  run();
+}
+
+slider.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  slider.setPointerCapture(e.pointerId);
+  slider.focus({ preventScroll: true });
+  const box = slider.getBoundingClientRect();
+  const finger = e.clientX - box.left;
+  let head = pos / LENGTH_S * box.width;
+  const from = pos;
+  if (Math.abs(finger - head) > HIT_PX) head = clamp(finger, 0, box.width);  // pressed the bar, not the playhead
+  const centre = box.top + box.height / 2;
+  drag = {
+    id: e.pointerId, x: e.clientX, away: Math.abs(e.clientY - centre), head: head, grab: finger - head,
+    left: box.left, width: box.width, centre: centre, from: from
+  };
+  pos = head / box.width * LENGTH_S;
+  slider.classList.add('dragging');
+  showLevel(0);
+  render();
+});
+
+slider.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const away = Math.abs(e.clientY - drag.centre);
+  const level = levelAt(away);
+  // Only this movement is scaled, so changing level never makes the playhead jump.
+  if (level > 0) drag.head = clamp(drag.head, 0, drag.width);
+  drag.head += (e.clientX - drag.x) * LEVEL_RATE_X[level];
+  // Coming back to the bar: close the gap that built up, so the playhead meets the finger there.
+  const near = LEVEL_FROM_PX[1];
+  if (away < drag.away && away < near) {
+    const finger = e.clientX - drag.left - drag.grab;
+    const before = Math.min(drag.away, near) - HIT_PX;
+    const keep = before > 0 ? Math.max(0, away - HIT_PX) / before : 0;
+    drag.head = finger + (drag.head - finger) * keep;
+  }
+  drag.x = e.clientX;
+  drag.away = away;
+  pos = clamp(drag.head / drag.width, 0, 1) * LENGTH_S;
+  showLevel(level);
+  render();
+});
+
+slider.addEventListener('pointerup', function (e) { if (drag && e.pointerId === drag.id) endDrag(false); });
+slider.addEventListener('pointercancel', function (e) { if (drag && e.pointerId === drag.id) endDrag(false); });
+slider.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+slider.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') return endDrag(true);
+  if (drag || e.metaKey || e.ctrlKey || e.altKey) return;
+  const step = e.shiftKey ? BIG_STEP_S : STEP_S;
+  let next;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = pos + step;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = pos - step;
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = LENGTH_S;
+  else return;
+  e.preventDefault();
+  pos = clamp(next, 0, LENGTH_S);
+  render();
+});
+
+playBtn.addEventListener('click', function () {
+  playing = !playing;
+  if (playing && pos === LENGTH_S) pos = 0;
+  render();
+  run();
+});
+
+slider.setAttribute('aria-valuemax', LENGTH_S);
+render();
+run();
+</script>
+</body>
+</html>

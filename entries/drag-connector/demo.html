@@ -1,0 +1,391 @@
+<!-- ponytail: each item has one handle, and lines do not route around items; left out: settings for a selected line. Clicking one handle and then another item also links them, for touch and keyboard -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag to connect</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.canvas {
+  position: relative; width: 100%; height: 220px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wires path { fill: none; }
+.wires marker path { fill: var(--accent); }
+.wire { stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+.hit { stroke: var(--accent); stroke-opacity: 0; stroke-width: 20; pointer-events: stroke; cursor: pointer; }
+.hit:focus { outline: none; }
+.hit.selected { stroke-opacity: 0.25; }
+.hit:focus-visible { stroke-opacity: 0.45; }
+.off { display: none; }
+.node {
+  position: absolute; left: 0; top: 0; width: 72px; height: 44px;
+  display: grid; place-items: center; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--line); font-size: 14px; cursor: grab;
+}
+.node:focus { outline: none; }
+.node:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.node.target { box-shadow: 0 0 0 2px var(--accent); }
+.handle {
+  position: absolute; left: 57px; top: -1px; width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; border: 0; background: none; cursor: crosshair;
+  opacity: 0; transition: opacity 140ms cubic-bezier(0.2, 0, 0, 1);
+  touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.handle span {
+  width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
+  background: var(--accent); color: var(--on-accent);
+  font-size: 15px; font-weight: 600; line-height: 17px; text-align: center;
+}
+.node:hover .handle, .node:focus-within .handle, .node.source .handle { opacity: 1; }
+@media (hover: none) { .handle { opacity: 1; } }
+.handle:focus { outline: none; }
+.handle:focus-visible span { outline: 2px solid var(--text); outline-offset: 2px; }
+.btn {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.btn:disabled { color: var(--muted); cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .handle { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="canvas" id="canvas" role="group" aria-label="Dinner plan">
+      <svg class="wires" id="wires">
+        <defs>
+          <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
+            <path d="M0 0 L10 5 L0 10 Z"/>
+          </marker>
+        </defs>
+        <path class="wire off" id="live" marker-end="url(#arrow)"/>
+      </svg>
+    </div>
+    <button class="btn" id="remove" type="button" disabled>Remove line</button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Drag from a + handle to another item. Click a line and press Delete to remove it.</p>
+</main>
+<script>
+const SNAP_PX = 22;
+const SLOP_PX = 4;
+const END_PX = 26;
+const CURVE_MIN_PX = 16;
+const CURVE_MAX_PX = 48;
+const NUDGE_PX = 8;
+
+const NODE_W = 72, NODE_H = 44;   // match the CSS
+const EDGE = 18;                  // room for the handle at the right side of the canvas
+const SVG = 'http://www.w3.org/2000/svg';
+
+const canvas = document.getElementById('canvas');
+const wires = document.getElementById('wires');
+const live = document.getElementById('live');
+const removeBtn = document.getElementById('remove');
+const status = document.getElementById('status');
+
+const maxX = function () { return Math.max(200, canvas.clientWidth) - NODE_W - EDGE; };
+const maxY = function () { return canvas.clientHeight - NODE_H; };
+const clamp = function (n, lo, hi) { return Math.min(hi, Math.max(lo, n)); };
+
+const nodes = [['Plan', 0, 14], ['Shop', 1, 34], ['Cook', 0.06, 146], ['Eat', 1, 160]].map(function (def) {
+  const el = document.createElement('div');
+  const handle = document.createElement('button');
+  const plus = document.createElement('span');
+  el.className = 'node';
+  el.tabIndex = 0;
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', def[0] + ', arrow keys move it');
+  el.textContent = def[0];
+  handle.className = 'handle';
+  handle.type = 'button';
+  handle.setAttribute('aria-label', 'Connect ' + def[0]);
+  plus.textContent = '+';
+  handle.appendChild(plus);
+  el.appendChild(handle);
+  canvas.appendChild(el);
+  return { name: def[0], el: el, handle: handle, x: 6 + def[1] * (maxX() - 6), y: def[2] };
+});
+
+let links = [];        // { a, b, wire, hit, end }
+let selected = null;   // a link
+let armed = null;      // item whose handle was clicked, waiting for the second click
+let drag = null;       // kind: 'move' an item, 'new' line, or 'end' of an existing line
+let raf = 0;
+
+// The end of a line goes to the nearest free side of the item; n is the direction out of that side.
+function port(node, s) {
+  return [
+    { x: node.x, y: node.y + NODE_H / 2, nx: -1, ny: 0 },
+    { x: node.x + NODE_W / 2, y: node.y, nx: 0, ny: -1 },
+    { x: node.x + NODE_W / 2, y: node.y + NODE_H, nx: 0, ny: 1 }
+  ].reduce(function (best, p) {
+    return Math.hypot(p.x - s.x, p.y - s.y) < Math.hypot(best.x - s.x, best.y - s.y) ? p : best;
+  });
+}
+
+function startOf(node) {
+  return { x: node.x + NODE_W, y: node.y + NODE_H / 2 };
+}
+
+function curve(s, e) {
+  const k = clamp(Math.hypot(e.x - s.x, e.y - s.y) * 0.4, CURVE_MIN_PX, CURVE_MAX_PX);
+  return 'M' + s.x + ' ' + s.y + ' C' + (s.x + k) + ' ' + s.y + ' ' +
+    (e.x + e.nx * k) + ' ' + (e.y + e.ny * k) + ' ' + e.x + ' ' + e.y;
+}
+
+function targetAt(p, from) {
+  let best = null, near = SNAP_PX;
+  nodes.forEach(function (n) {
+    if (n === from) return;
+    const d = Math.hypot(p.x - clamp(p.x, n.x, n.x + NODE_W), p.y - clamp(p.y, n.y, n.y + NODE_H));
+    if (d < near || (d === 0 && near === 0)) { near = d; best = n; }
+  });
+  return best;
+}
+
+function draw() {
+  raf = 0;
+  const pulling = drag && drag.moved && drag.kind !== 'move';
+  if (drag && drag.moved && drag.kind === 'move') {
+    drag.node.x = clamp(drag.x + drag.now.x - drag.start.x, 0, maxX());
+    drag.node.y = clamp(drag.y + drag.now.y - drag.start.y, 0, maxY());
+  }
+  if (pulling) {
+    const s = startOf(drag.node);
+    drag.target = targetAt(drag.now, drag.node);
+    live.setAttribute('d', curve(s, drag.target ? port(drag.target, s) : { x: drag.now.x, y: drag.now.y, nx: 0, ny: 0 }));
+  }
+  live.classList.toggle('off', !pulling);
+  nodes.forEach(function (n) {
+    n.el.style.transform = 'translate(' + n.x + 'px,' + n.y + 'px)';
+    n.el.classList.toggle('target', !!pulling && drag.target === n);
+    n.el.classList.toggle('source', n === armed || !!(drag && drag.kind !== 'move' && drag.node === n));
+  });
+  links.forEach(function (l) {
+    const s = startOf(l.a), d = curve(s, l.end = port(l.b, s));
+    l.wire.setAttribute('d', d);
+    l.hit.setAttribute('d', d);
+    l.hit.setAttribute('aria-label', 'Line from ' + l.a.name + ' to ' + l.b.name + ', Delete removes it');
+    l.hit.classList.toggle('selected', l === selected);
+    const hidden = !!pulling && drag.link === l;   // its end is being dragged: the live line stands in
+    l.wire.classList.toggle('off', hidden);
+    l.hit.style.visibility = hidden ? 'hidden' : '';
+  });
+  removeBtn.disabled = !selected;
+}
+
+function queue() {
+  if (!raf) raf = requestAnimationFrame(draw);
+}
+
+function linked(a, b) {
+  return links.find(function (l) { return l.a === a && l.b === b; });
+}
+
+function connect(a, b) {
+  if (linked(a, b)) {
+    status.textContent = a.name + ' already leads to ' + b.name;
+    return;
+  }
+  const wire = document.createElementNS(SVG, 'path');
+  const hit = document.createElementNS(SVG, 'path');
+  wire.setAttribute('class', 'wire');
+  wire.setAttribute('marker-end', 'url(#arrow)');
+  hit.setAttribute('class', 'hit');
+  hit.setAttribute('tabindex', '0');
+  hit.setAttribute('role', 'button');
+  const link = { a: a, b: b, wire: wire, hit: hit, end: null };
+  hit.addEventListener('focus', function () { if (!drag) { selected = link; draw(); } });
+  wires.insertBefore(hit, live);
+  wires.insertBefore(wire, live);
+  links.push(link);
+  status.textContent = a.name + ' leads to ' + b.name;
+}
+
+function disconnect(link) {
+  links = links.filter(function (l) { return l !== link; });
+  if (selected === link) selected = null;
+  link.wire.remove();
+  link.hit.remove();
+  status.textContent = 'Line removed';
+  draw();
+}
+
+function removeSelected() {
+  const link = selected;
+  if (!link) return;
+  disconnect(link);
+  link.a.handle.focus({ preventScroll: true });
+}
+
+// Click way to link: the first handle arms, the second item completes.
+function press(node) {
+  if (armed && armed !== node) {
+    connect(armed, node);
+    armed = null;
+  } else {
+    armed = armed ? null : node;
+    status.textContent = armed ? 'Now choose an item to link to' : '';
+  }
+  draw();
+}
+
+function disarm() {
+  if (armed) status.textContent = '';
+  armed = null;
+}
+
+function point(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: clamp(e.clientX - r.left - canvas.clientLeft, 0, canvas.clientWidth),
+    y: clamp(e.clientY - r.top - canvas.clientTop, 0, canvas.clientHeight)
+  };
+}
+
+function track(e) {
+  drag.now = point(e);
+  if (Math.hypot(drag.now.x - drag.start.x, drag.now.y - drag.start.y) > SLOP_PX) {
+    drag.moved = true;
+    disarm();
+  }
+}
+
+function cancel() {
+  const d = drag;
+  drag = null;
+  if (d.kind === 'move') { d.node.x = d.x; d.node.y = d.y; }
+  draw();
+}
+
+canvas.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  const p = point(e);
+  const node = nodes.find(function (n) { return n.el.contains(e.target); });
+  const link = links.find(function (l) { return l.hit === e.target; });
+  selected = link || null;
+  if (node) {
+    const onHandle = e.target === node.handle;
+    drag = { kind: onHandle ? 'new' : 'move', node: node, x: node.x, y: node.y };
+  } else if (link) {
+    link.hit.focus({ preventScroll: true });
+    disarm();
+    if (Math.hypot(p.x - link.end.x, p.y - link.end.y) < END_PX) drag = { kind: 'end', node: link.a, link: link };
+  } else {
+    disarm();
+  }
+  if (drag) {
+    drag.id = e.pointerId; drag.start = drag.now = p; drag.moved = false; drag.target = null;
+    canvas.setPointerCapture(e.pointerId);
+  }
+  draw();
+});
+canvas.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  track(e);
+  queue();
+});
+canvas.addEventListener('pointerup', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  track(e);
+  draw();
+  const d = drag;
+  drag = null;
+  if (!d.moved) {
+    if (d.kind === 'new' || (d.kind === 'move' && armed)) return press(d.node);
+  } else if (d.kind === 'new') {
+    if (d.target) connect(d.node, d.target);
+    else status.textContent = 'No link made';
+  } else if (d.kind === 'end') {
+    if (!d.target) return disconnect(d.link);
+    if (d.target !== d.link.b) {
+      if (linked(d.node, d.target)) {
+        status.textContent = d.node.name + ' already leads to ' + d.target.name;
+      } else {
+        d.link.b = d.target;
+        status.textContent = d.node.name + ' now leads to ' + d.target.name;
+      }
+    }
+  }
+  draw();
+});
+canvas.addEventListener('pointercancel', function (e) {
+  if (drag && e.pointerId === drag.id) cancel();
+});
+// Pointer presses are handled above, so only keyboard and assistive clicks (detail 0) count here.
+canvas.addEventListener('click', function (e) {
+  const node = nodes.find(function (n) { return n.handle === e.target; });
+  if (node && e.detail === 0) press(node);
+});
+removeBtn.addEventListener('click', removeSelected);
+
+addEventListener('keydown', function (e) {
+  if (drag) {
+    if (e.key === 'Escape') cancel();
+    return;
+  }
+  const at = document.activeElement;
+  if (!canvas.contains(at)) return;
+  if (e.key === 'Escape') {
+    disarm();
+    selected = null;
+    return draw();
+  }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
+    e.preventDefault();
+    return removeSelected();
+  }
+  const node = nodes.find(function (n) { return n.el === at; });
+  if (!node) return;
+  if (e.key === 'Enter' && armed) { e.preventDefault(); return press(node); }
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  node.x = clamp(node.x + by[0] * NUDGE_PX, 0, maxX());
+  node.y = clamp(node.y + by[1] * NUDGE_PX, 0, maxY());
+  draw();
+});
+addEventListener('resize', function () {
+  nodes.forEach(function (n) { n.x = clamp(n.x, 0, maxX()); });
+  draw();
+});
+draw();
+</script>
+</body>
+</html>

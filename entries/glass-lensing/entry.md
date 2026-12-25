@@ -4,6 +4,7 @@ name: Glass that bends what is behind it
 also_called: Liquid Glass lensing and materialize
 tier: official
 sources: https://developer.apple.com/videos/play/wwdc2025/219/
+originated: Apple=https://developer.apple.com/videos/play/wwdc2025/219/
 component: bar, panel
 behaviour: tap, drag
 motion: refract

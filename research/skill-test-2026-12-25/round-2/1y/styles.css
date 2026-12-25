@@ -1,0 +1,112 @@
+/* Theme: bookcloth and library card. Blue buckram ground, pale blue catalogue card, rubber stamp. */
+:root{
+  --cloth:#1d2f7a; --cloth-deep:#15235c; --on-cloth:#f1f4ff; --on-cloth-soft:#c3cdf5;
+  --card:#e8f0fc; --rule:#6478ae; --ink:#101a44; --ink-soft:#3b4874;
+  --mark:#f2b622; --stamp:#a81c2b;
+  --shadow:rgb(0 0 0/.35); --hairline:color-mix(in srgb,var(--on-cloth) 20%,transparent);
+  --wash:color-mix(in srgb,var(--mark) 20%,transparent); --weave-light:rgb(255 255 255/.025); --weave-dark:rgb(0 0 0/.05);
+  --radius:4px;
+  --display:"Bricolage Grotesque","Avenir Next Condensed","Arial Narrow",sans-serif;
+  --type:"Courier Prime","Courier New",monospace;
+  --ease:cubic-bezier(.2,0,0,1);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--cloth);color:var(--on-cloth);font:400 1.125rem/1.5 var(--display)}
+/* woven cloth texture */
+body{background-image:repeating-linear-gradient(0deg,var(--weave-light) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,var(--weave-dark) 0 1px,transparent 1px 3px)}
+h1,h2,p,figure{margin:0}
+h1,h2{font-weight:800;font-stretch:78%;line-height:.92;letter-spacing:-.01em;text-wrap:balance}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--mark);outline-offset:3px}
+.skip{position:absolute;left:-999px;background:var(--mark);color:var(--ink);padding:.6rem 1rem;z-index:9}
+.skip:focus{left:1rem;top:1rem}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem clamp(1.25rem,5vw,5rem)}
+.brand{font-weight:800;font-size:1.6rem;font-stretch:80%;text-decoration:none;display:inline-flex;min-height:44px;align-items:center}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:60px;padding:0 2.2rem;background:var(--mark);color:var(--ink);font-weight:700;font-size:1.25rem;text-decoration:none;border-radius:var(--radius);box-shadow:0 5px 0 var(--shadow);transition:transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .12s}
+.btn:hover{box-shadow:0 8px 0 var(--shadow);transform:translateY(-3px)}
+.btn:active{transform:translateY(3px) scale(.96);box-shadow:0 1px 0 var(--shadow);transition-duration:.1s}
+.btn.small{min-height:44px;padding:0 1.1rem;font-size:1rem;box-shadow:none}
+.btn.ink{background:var(--ink);color:var(--on-cloth)}
+
+.story{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);column-gap:clamp(2rem,6vw,7rem);padding:0 clamp(1.25rem,5vw,5rem);max-width:1500px;margin:auto}
+.hero,.how{grid-column:1}
+.stage{grid-column:2;grid-row:1/span 4}
+.card{position:sticky;top:max(1.25rem,calc(50vh - 340px))}
+.hero{min-height:calc(100vh - 92px);display:flex;flex-direction:column;justify-content:center;padding-bottom:6vh}
+h1{font-size:clamp(3.6rem,8.6vw,8.4rem)}
+.lede{font-size:clamp(1.2rem,1.7vw,1.5rem);color:var(--on-cloth-soft);max-width:30ch;margin:1.8rem 0 2.2rem}
+.how{min-height:75vh;display:flex;flex-direction:column;justify-content:center;border-top:1px solid var(--hairline)}
+.how h2{font-size:clamp(2.6rem,5vw,4.8rem);max-width:11ch}
+.how p{color:var(--on-cloth-soft);max-width:32ch;margin-top:1.2rem;font-size:1.3rem}
+
+/* the card */
+.card{margin:0;margin-top:1rem;height:max-content;background:var(--card);color:var(--ink);padding:1.4rem clamp(1rem,2.4vw,2rem) 1.5rem;border-radius:var(--radius);box-shadow:14px 18px 0 var(--cloth-deep);font-family:var(--type)}
+figcaption{font-size:.85rem;line-height:1.35;color:var(--ink-soft);padding-bottom:.9rem;border-bottom:3px double var(--stamp)}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{font:800 1.9rem/1 var(--display);font-stretch:78%;padding:1.1rem 0 .6rem}
+.books label{display:flex;align-items:center;gap:.9rem;min-height:74px;border-bottom:1px solid var(--rule);cursor:pointer;position:relative;padding:.3rem .25rem}
+.books label:hover,.books label:has(:checked){background-color:var(--wash)}
+input[type=radio]{appearance:none;flex:none;width:26px;height:26px;margin:0;border:2px solid var(--ink);border-radius:50%;background:transparent;cursor:pointer}
+input[type=radio]:checked{border-color:var(--stamp);background:radial-gradient(circle,var(--stamp) 0 6px,transparent 7px)}
+input[type=radio]:focus-visible{outline-color:var(--ink)}
+.t{font-weight:700;font-size:1.3rem;line-height:1.2;flex:1}
+.t small{display:block;font-weight:400;font-size:.9rem;color:var(--ink-soft)}
+.stamp{font-weight:700;text-transform:uppercase;letter-spacing:.14em;color:var(--stamp);border:3px solid var(--stamp);border-radius:var(--radius);padding:.15rem .55rem;transform:rotate(-9deg);visibility:hidden}
+input:checked~.stamp,label.ex .stamp{visibility:visible;animation:stamp .26s var(--ease)}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem}
+.dates label{position:relative;cursor:pointer}
+.dates input{position:absolute;opacity:0;width:100%;height:100%;border-radius:var(--radius)}
+.d{display:flex;flex-direction:column;align-items:center;padding:.6rem 0;border:2px solid var(--rule);border-radius:var(--radius);transition:transform .2s var(--ease)}
+.d b{font-size:2rem;line-height:1.1}
+.dates label:hover .d{border-color:var(--ink)}
+.dates label:active .d{transform:scale(.96)}
+.dates input:checked+.d,.dates label.ex .d{border:3px solid var(--stamp);color:var(--stamp);animation:stamp .26s var(--ease)}
+.dates input:focus-visible+.d{outline:3px solid var(--ink);outline-offset:3px}
+.result{margin-top:1.2rem;padding-top:.9rem;border-top:3px double var(--stamp);font-weight:700;min-height:4.2em}
+@keyframes stamp{from{scale:1.45;opacity:0}to{scale:1;opacity:1}}
+/* which part of the card the current step is about */
+.books,.dates{position:relative}
+.three{display:block}
+.books::after,.dates::after{content:"";position:absolute;left:-.7rem;top:1.2rem;bottom:0;width:5px;background:var(--stamp);opacity:0;transition:opacity .2s}
+.card[data-step="1"] .books::after,.card[data-step="2"] .books::after,.card[data-step="3"] .dates::after{opacity:1}
+
+.close{background:var(--mark);color:var(--ink);padding:clamp(5rem,14vh,10rem) clamp(1.25rem,5vw,5rem);margin-top:6vh;text-align:center}
+.close h2{font-size:clamp(3.4rem,10vw,9rem);max-width:12ch;margin:0 auto}
+.close p{margin:1.6rem auto 0;max-width:34ch;font-size:1.3rem}
+.close :focus-visible{outline-color:var(--ink)}
+.close .needs{font:400 .9rem/1.45 var(--type);border:2px dashed var(--ink);padding:.7rem;max-width:46ch}
+footer{padding:2rem clamp(1.25rem,5vw,5rem);background:var(--cloth-deep);color:var(--on-cloth-soft)}
+
+@media (max-width:860px){
+  .story{display:block}
+  .hero{min-height:0;padding:2rem 0 2.5rem}
+  h1{font-size:clamp(3.5rem,18vw,6rem)}
+  .stage{display:contents}
+  .card{position:sticky;top:.5rem;z-index:2;margin:0;padding:.7rem 1rem .8rem;box-shadow:0 10px 0 var(--cloth-deep)}
+  figcaption{font-size:.72rem;padding-bottom:.35rem}
+  legend{font-size:1.25rem;padding:.45rem 0 .3rem}
+  /* three books side by side keeps the pinned card short */
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem}
+  .books label{flex-direction:column;justify-content:flex-start;text-align:center;gap:.25rem;min-height:104px;padding:.4rem .1rem;border:2px solid var(--rule);border-radius:var(--radius)}
+  .books input{width:20px;height:20px}
+  .t{font-size:.82rem;flex:none}
+  .t small{font-size:.68rem}
+  .stamp{position:absolute;bottom:2px;font-size:.7rem;background:var(--card);letter-spacing:.08em}
+  .row{gap:.4rem}
+  .d{flex-direction:row;justify-content:center;gap:.4rem;align-items:center;min-height:44px}
+  .d b{font-size:1.3rem}
+  .result{margin-top:.5rem;padding-top:.4rem;font-size:.8rem;min-height:3.4em}
+  .how{min-height:44vh;justify-content:flex-start;padding:2.5rem 0}
+}
+/* too short to pin the card without covering the text */
+@media (max-height:640px){.card{position:static}}
+@media (max-width:860px) and (max-height:760px){.card{position:static}}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .btn:hover,.btn:active,.dates label:active .d{transform:none}
+}

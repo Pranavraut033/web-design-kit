@@ -1,0 +1,212 @@
+<!-- ponytail: no sound; a timer stands in for the audio clock and the marks on the bar show when each line is sung. Left out: scrolling the text by hand and word-by-word highlighting -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time-synced text</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.words { width: 100%; height: 220px; overflow: hidden; border-radius: 8px; }
+.words:focus-visible, .play:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.lines { position: relative; transition: transform var(--scroll-ms, 350ms) cubic-bezier(0.2, 0, 0, 1); }
+.line {
+  position: relative; display: flex; align-items: center; min-height: 44px; padding: 4px 0 4px 14px;
+  font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--muted); cursor: pointer;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.line::before {
+  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px;
+  border-radius: 2px; background: var(--accent); opacity: 0;
+}
+.line.now { color: var(--text); }
+.line.now::before { opacity: 1; }
+
+.player { display: flex; align-items: center; gap: 12px; width: 100%; }
+.play {
+  min-width: 76px; height: 44px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent);
+  font: inherit; font-weight: 500; cursor: pointer;
+}
+.bar { position: relative; flex: 1; height: 20px; }
+.mark { position: absolute; top: 7px; height: 6px; border-radius: 3px; background: var(--track); }
+.mark.now { background: var(--accent); }
+.head { position: absolute; top: 0; width: 2px; height: 20px; margin-left: -1px; background: var(--text); }
+.time { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lines { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="words" id="words" role="listbox" tabindex="0" aria-label="Song words">
+      <div class="lines" id="lines" role="presentation"></div>
+    </div>
+    <div class="player">
+      <button class="play" id="play" type="button">Pause</button>
+      <div class="bar" id="bar" aria-hidden="true"><div class="head" id="head"></div></div>
+      <span class="time" id="time" aria-hidden="true"></span>
+    </div>
+    <span class="sr" id="status" aria-live="polite"></span>
+  </div>
+  <p class="hint">Watch the text follow the playhead. Tap a line to jump to it. Keys: Space, Up and Down.</p>
+</main>
+<script>
+// Start time of each line in seconds. Uneven on purpose, as in a real song.
+const LINES = [
+  [1.2, 'Kettle on, the lamp is low'],
+  [4.0, 'Rain is tapping, soft and slow'],
+  [6.2, 'Stay a while'],
+  [7.9, 'Leave your boots beside the door'],
+  [12.1, 'Tell me what the walk was for'],
+  [14.6, 'Mile by mile'],
+  [16.4, 'All the lights across the bay'],
+  [20.8, 'Going out, they seem to say'],
+  [23.2, 'Stay a while']
+];
+const SONG_S = 26;
+const SCROLL_MS = 350;
+const ANCHOR_PX = 66;
+const MAX_FRAME_S = 0.1;
+
+const stage = document.getElementById('stage');
+const words = document.getElementById('words');
+const lines = document.getElementById('lines');
+const playBtn = document.getElementById('play');
+const bar = document.getElementById('bar');
+const head = document.getElementById('head');
+const timeText = document.getElementById('time');
+const status = document.getElementById('status');
+
+let time = 0;        // the one clock: everything below is worked out from it
+let playing = true;
+let shown = null;    // line index on screen, -1 before the first line
+let last = 0;
+let raf = 0;
+
+lines.style.setProperty('--scroll-ms', SCROLL_MS + 'ms');
+
+const rows = LINES.map(function (line, i) {
+  const row = document.createElement('div');
+  row.className = 'line';
+  row.id = 'line-' + i;
+  row.setAttribute('role', 'option');
+  row.textContent = line[1];
+  row.addEventListener('click', function () { seek(i); play(); });
+  lines.appendChild(row);
+  return row;
+});
+const marks = LINES.map(function (line, i) {
+  const end = i + 1 < LINES.length ? LINES[i + 1][0] : SONG_S;
+  const mark = document.createElement('div');
+  mark.className = 'mark';
+  mark.style.left = line[0] / SONG_S * 100 + '%';
+  mark.style.width = 'calc(' + (end - line[0]) / SONG_S * 100 + '% - 2px)';
+  bar.insertBefore(mark, head);
+  return mark;
+});
+
+function lineAt(t) {
+  let i = LINES.length - 1;
+  while (i >= 0 && t < LINES[i][0]) i--;
+  return i;
+}
+
+function place() {
+  const row = rows[Math.max(0, shown)];
+  lines.style.transform = 'translateY(' + (ANCHOR_PX - row.offsetTop - row.offsetHeight / 2) + 'px)';
+}
+
+function render() {
+  const now = lineAt(time);
+  if (now !== shown) {
+    shown = now;
+    rows.forEach(function (row, i) {
+      row.classList.toggle('now', i === now);
+      row.setAttribute('aria-selected', i === now);
+      marks[i].classList.toggle('now', i === now);
+    });
+    if (now >= 0) words.setAttribute('aria-activedescendant', rows[now].id);
+    else words.removeAttribute('aria-activedescendant');
+    place();
+  }
+  head.style.left = time / SONG_S * 100 + '%';
+  timeText.textContent = '0:' + String(Math.floor(time)).padStart(2, '0');
+  playBtn.textContent = playing ? 'Pause' : time >= SONG_S ? 'Replay' : 'Play';
+}
+
+function tick(now) {
+  raf = 0;
+  if (!playing) return;
+  time = Math.min(SONG_S, time + Math.min(MAX_FRAME_S, Math.max(0, now - last) / 1000));
+  last = now;
+  if (time === SONG_S) playing = false;
+  render();
+  if (playing) raf = requestAnimationFrame(tick);
+}
+
+function play() {
+  if (time >= SONG_S) time = 0;
+  playing = true;
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  render();
+}
+
+function toggle() {
+  if (playing) { playing = false; render(); } else play();
+  status.textContent = playing ? 'Playing' : 'Paused';
+}
+
+function seek(i) {
+  time = LINES[Math.min(LINES.length - 1, Math.max(0, i))][0];
+  render();
+  status.textContent = 'Jumped to: ' + LINES[shown][1];
+}
+
+playBtn.addEventListener('click', toggle);
+stage.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'ArrowDown') seek(shown + 1);
+  else if (e.key === 'ArrowUp') seek(shown - 1);
+  else if (e.key === ' ' && e.target === words) { if (!e.repeat) toggle(); }
+  else return;  // Space on the button is an ordinary click
+  e.preventDefault();
+});
+addEventListener('resize', place);
+
+render();
+play();
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ name: Swipe up to home or app switcher
 also_called: home gesture
 tier: official
 sources: https://support.apple.com/guide/iphone/learn-gestures-to-navigate-iphone-iphfdf164cac/ios
+popularised: Apple=https://techcrunch.com/?p=1635876
 component: screen
 behaviour: swipe
 motion: scale, follow

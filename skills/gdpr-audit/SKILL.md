@@ -1,6 +1,8 @@
 ---
 name: gdpr-audit
 description: Audit any website for GDPR, ePrivacy and UK PECR issues with a repeatable browser scan (no action, reject, accept), show how personal data is used, then plan and apply fixes only after the user says go. Use whenever the user asks for a GDPR audit, privacy or cookie compliance check, cookie banner review, or asks things like "is my site GDPR compliant", "does my banner work", "what trackers fire before consent", "do I need a cookie banner", "check my privacy policy against GDPR", "Datenschutz check", "fix our cookie consent", "add Google Analytics or Tag Manager with consent", even if they only give a URL or a repo and don't say "audit". Not for general security audits or for answering a pure legal question with no site involved. Not for drafting an imprint or privacy notice from scratch (legal-pages-de).
+metadata:
+  author: Pranav Raut
 ---
 
 # GDPR Audit

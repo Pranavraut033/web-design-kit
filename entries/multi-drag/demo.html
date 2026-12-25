@@ -1,0 +1,365 @@
+<!-- ponytail: one list instead of several columns, no auto-scroll, and the carried stack stops at the edge of the stage; by touch a tap adds or removes an item, because there is no Command or Shift key -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-item drag and drop</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root { --dim-opacity: 0.4; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.stage { position: relative; }
+.list {
+  list-style: none; width: 100%; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: var(--gap);
+}
+.row, .preview {
+  display: flex; align-items: center; height: 44px; padding-right: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; font-size: 15px;
+}
+.row {
+  position: relative; cursor: grab;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.row:focus { outline: none; }
+.row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 3; }
+.row[aria-selected="true"], .preview.selected {
+  border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.row.carried { opacity: var(--dim-opacity); cursor: grabbing; }
+.check { flex: none; display: grid; place-items: center; width: 42px; height: 42px; cursor: pointer; }
+.check::before {
+  content: ""; width: 18px; height: 18px; border: 1.5px solid var(--muted); border-radius: 50%;
+}
+.row[aria-selected="true"] .check::before, .preview.selected .check::before {
+  border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 4px var(--surface);
+}
+.preview {
+  position: absolute; left: 0; top: 0; z-index: 4; min-width: 150px; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--text) 20%, transparent);
+}
+.preview.many {
+  box-shadow: 4px 4px 0 -1px var(--surface), 4px 4px 0 0 var(--accent),
+    8px 8px 0 -1px var(--surface), 8px 8px 0 0 var(--accent);
+}
+.badge {
+  position: absolute; right: -8px; top: -10px; min-width: 24px; height: 24px; padding: 0 7px;
+  border-radius: 12px; background: var(--accent); color: var(--on-accent);
+  font-size: 14px; font-weight: 600; line-height: 24px; text-align: center;
+}
+.line {
+  position: absolute; left: 24px; right: 24px; z-index: 5; height: 2px; margin-top: -1px;
+  background: var(--accent); pointer-events: none;
+}
+.line::before {
+  content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--accent);
+}
+[hidden] { display: none !important; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .row { transform: none !important; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <ul class="list" id="list" role="listbox" aria-multiselectable="true" aria-label="Packing list" aria-describedby="hint">
+      <li class="row" role="option"><span class="check"></span><span>Tent</span></li>
+      <li class="row" role="option"><span class="check"></span><span>Sleeping bag</span></li>
+      <li class="row" role="option"><span class="check"></span><span>Head torch</span></li>
+      <li class="row" role="option"><span class="check"></span><span>Water bottle</span></li>
+      <li class="row" role="option"><span class="check"></span><span>Rain jacket</span></li>
+      <li class="row" role="option"><span class="check"></span><span>First aid kit</span></li>
+    </ul>
+    <div class="line" id="line" hidden></div>
+    <div class="preview" id="preview" aria-hidden="true" hidden><span class="check"></span><span id="previewText"></span><span class="badge" id="badge"></span></div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint" id="hint">Tick a few items, or Cmd, Ctrl or Shift click, then drag one. Keyboard: Enter selects, Space lifts and drops, arrows move.</p>
+</main>
+<script>
+const START_PX = 4;
+const OUTSIDE_PX = 24;
+const GAP_PX = 2;
+const EDGE_PX = 10;
+const STIFFNESS = 400;
+const DAMPING = 30;
+
+const stage = document.getElementById('stage');
+const list = document.getElementById('list');
+const line = document.getElementById('line');
+const preview = document.getElementById('preview');
+const previewText = document.getElementById('previewText');
+const badge = document.getElementById('badge');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+list.style.setProperty('--gap', GAP_PX + 'px');
+
+const selected = new Set();
+const offsets = new Map();  // row -> distance from its place while it springs home
+let anchor = null;          // start of a Shift range
+let press = null;           // { row, id, x, y, frac, dy, onCheck }
+let drag = null;            // { row, carry, before, gap }, gap null = outside the list
+let pos = { x: 0, y: 0 };
+let raf = 0;
+let last = 0;
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function rows() { return Array.from(list.children); }
+function count(n) { return n === 1 ? '1 item' : n + ' items'; }
+
+function renderSelection() {
+  rows().forEach(function (r) { r.setAttribute('aria-selected', selected.has(r)); });
+}
+function saySelection() {
+  status.textContent = selected.size ? selected.size + ' selected' : 'Nothing selected';
+}
+function setTabStop(row) {
+  rows().forEach(function (r) { r.tabIndex = r === row ? 0 : -1; });
+}
+
+function toggle(row) {
+  if (!selected.delete(row)) selected.add(row);
+}
+function pick(row, e) {
+  if (e.shiftKey && anchor) {
+    const all = rows();
+    const a = all.indexOf(anchor), b = all.indexOf(row);
+    all.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function (r) { selected.add(r); });
+  } else {
+    if (e.metaKey || e.ctrlKey || press.onCheck || e.pointerType !== 'mouse') toggle(row);
+    else { selected.clear(); selected.add(row); }
+    anchor = row;
+  }
+  renderSelection();
+  saySelection();
+}
+function clearSelection() {
+  if (!selected.size) return;
+  selected.clear();
+  anchor = null;
+  renderSelection();
+  saySelection();
+}
+
+function begin(row) {
+  const before = new Set(selected);
+  if (!selected.has(row)) selected.clear();
+  const carry = [row].concat(rows().filter(function (r) { return r !== row && selected.has(r); }));
+  drag = { row: row, carry: carry, before: before, gap: null };
+  renderSelection();
+  carry.forEach(function (r) { r.classList.add('carried'); });
+  previewText.textContent = row.textContent;
+  badge.textContent = carry.length;
+  badge.hidden = carry.length < 2;
+  preview.classList.toggle('many', carry.length > 1);
+  preview.classList.toggle('selected', selected.has(row));
+  preview.hidden = false;
+}
+
+function showLine(gap) {
+  drag.gap = gap;
+  line.hidden = gap === null;
+  if (gap === null) return;
+  const r = list.children[Math.max(0, gap - 1)];
+  line.style.top = (gap === 0 ? r.offsetTop - GAP_PX / 2 : r.offsetTop + r.offsetHeight + GAP_PX / 2) + 'px';
+}
+function placePreview(x, y) {
+  pos.x = clamp(x, 0, stage.clientWidth - preview.offsetWidth - EDGE_PX);
+  pos.y = clamp(y, EDGE_PX, stage.clientHeight - preview.offsetHeight - EDGE_PX);
+  preview.style.transform = 'translate(' + pos.x + 'px,' + pos.y + 'px)';
+}
+function track(e) {
+  const s = stage.getBoundingClientRect();
+  const x = e.clientX - s.left - stage.clientLeft;
+  const y = e.clientY - s.top - stage.clientTop;
+  placePreview(x - press.frac * preview.offsetWidth, y - press.dy);
+  const inside = x > list.offsetLeft - OUTSIDE_PX && x < list.offsetLeft + list.offsetWidth + OUTSIDE_PX &&
+    y > list.offsetTop - OUTSIDE_PX && y < list.offsetTop + list.offsetHeight + OUTSIDE_PX;
+  showLine(inside ? rows().filter(function (r) { return r.offsetTop + r.offsetHeight / 2 < y; }).length : null);
+}
+
+// The list as it would be after a drop at this gap: the group together, the dragged item first.
+function orderAt(gap) {
+  const free = function (r) { return !drag.carry.includes(r); };
+  const all = rows();
+  return all.slice(0, gap).filter(free).concat(drag.carry, all.slice(gap).filter(free));
+}
+
+// Apply a change, then spring every row from where it was seen to where it now belongs.
+function settle(change, lifted) {
+  const old = new Map(rows().map(function (r) {
+    const o = offsets.get(r) || { x: 0, y: 0 };
+    return [r, lifted.includes(r) ? pos : { x: r.offsetLeft + o.x, y: r.offsetTop + o.y }];
+  }));
+  change();
+  rows().forEach(function (r) {
+    const p = old.get(r);
+    // A row is wider than the preview, so keep its right edge inside the stage.
+    const x = Math.min(p.x, stage.clientWidth - r.offsetWidth);
+    offsets.set(r, { x: x - r.offsetLeft, y: p.y - r.offsetTop, vx: 0, vy: 0 });
+    r.style.zIndex = lifted.includes(r) ? (r === lifted[0] ? 2 : 1) : '';
+  });
+  if (reduced.matches) offsets.clear();
+  render();
+  if (!raf && offsets.size) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+function render() {
+  rows().forEach(function (r) {
+    const o = offsets.get(r);
+    r.style.transform = o ? 'translate(' + o.x + 'px,' + o.y + 'px)' : '';
+    if (!o) r.style.zIndex = '';
+  });
+}
+function tick(now) {
+  const dt = Math.min(0.032, (now - last) / 1000);
+  last = now;
+  offsets.forEach(function (o, r) {
+    o.vx += (-STIFFNESS * o.x - DAMPING * o.vx) * dt; o.x += o.vx * dt;
+    o.vy += (-STIFFNESS * o.y - DAMPING * o.vy) * dt; o.y += o.vy * dt;
+    if (Math.max(Math.abs(o.x), Math.abs(o.y), Math.abs(o.vx), Math.abs(o.vy)) < 0.01) offsets.delete(r);
+  });
+  render();
+  raf = offsets.size ? requestAnimationFrame(tick) : 0;
+}
+
+function endDrag(keep) {
+  const d = drag;
+  const order = keep && d.gap !== null ? orderAt(d.gap) : null;
+  drag = null;
+  press = null;
+  line.hidden = true;
+  preview.hidden = true;
+  d.carry.forEach(function (r) { r.classList.remove('carried'); });
+  if (order) {
+    settle(function () { list.append.apply(list, order); }, d.carry);
+    d.row.focus({ preventScroll: true });
+    const first = order.indexOf(d.row) + 1;
+    status.textContent = 'Moved ' + count(d.carry.length) + ' to position ' + first;
+  } else {
+    d.before.forEach(function (r) { selected.add(r); });
+    renderSelection();
+    settle(function () {}, [d.row]);
+    status.textContent = 'Move cancelled, ' + selected.size + ' selected';
+  }
+}
+
+document.addEventListener('pointerdown', function (e) {
+  if (press || e.button !== 0) return;
+  if (drag) endDrag(false);
+  const row = e.target.closest('.row');
+  if (!row) return clearSelection();
+  const r = row.getBoundingClientRect();
+  press = {
+    row: row, id: e.pointerId, x: e.clientX, y: e.clientY,
+    frac: (e.clientX - r.left) / r.width, dy: e.clientY - r.top, onCheck: !!e.target.closest('.check')
+  };
+  setTabStop(row);
+  row.setPointerCapture(e.pointerId);
+});
+list.addEventListener('pointermove', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (!drag) {
+    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < START_PX) return;
+    begin(press.row);
+    status.textContent = 'Carrying ' + count(drag.carry.length);
+  }
+  track(e);
+});
+list.addEventListener('pointerup', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (drag) endDrag(true);
+  else pick(press.row, e);
+  press = null;
+});
+list.addEventListener('pointercancel', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (drag) endDrag(false);
+  press = null;
+});
+list.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+function keyPreview() {
+  placePreview(list.offsetLeft + 24, line.offsetTop + 8);
+}
+list.addEventListener('keydown', function (e) {
+  const row = e.target.closest('.row');
+  if (!row || press) return;
+  const by = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+  if (!by && e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+  const all = rows();
+  if (by && !drag) {
+    const next = all[clamp(all.indexOf(row) + by, 0, all.length - 1)];
+    setTabStop(next);
+    next.focus();
+  } else if (by) {
+    // Step over gaps that would give the same order.
+    const same = function (g) { return orderAt(g).every(function (r, i) { return r === now[i]; }); };
+    const now = orderAt(drag.gap);
+    let g = drag.gap + by;
+    while (g >= 0 && g <= all.length && same(g)) g += by;
+    if (g >= 0 && g <= all.length) showLine(g);
+    keyPreview();
+    status.textContent = 'Position ' + (orderAt(drag.gap).indexOf(drag.row) + 1) + ' of ' + all.length;
+  } else if (e.repeat) {
+    return;
+  } else if (drag) {
+    endDrag(true);
+  } else if (e.key === 'Enter') {
+    toggle(row);
+    anchor = row;
+    renderSelection();
+    saySelection();
+  } else {
+    begin(row);
+    showLine(all.indexOf(row));
+    keyPreview();
+    status.textContent = 'Carrying ' + count(drag.carry.length);
+  }
+});
+list.addEventListener('focusout', function () { if (drag && !press) endDrag(false); });
+addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  if (drag) { e.preventDefault(); endDrag(false); }
+  else if (!press) clearSelection();
+});
+
+renderSelection();
+setTabStop(list.children[0]);
+</script>
+</body>
+</html>

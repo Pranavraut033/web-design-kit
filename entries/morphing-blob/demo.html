@@ -59,7 +59,7 @@ main {
       </defs>
       <path id="blob" fill="url(#g)"/>
     </svg>
-    <button class="pause" id="pause" type="button" aria-pressed="false">Pause</button>
+    <button class="pause" id="pause" type="button">Pause</button>
   </div>
   <p class="hint">It moves by itself. Pause to hold a shape.</p>
 </main>
@@ -106,7 +106,6 @@ function frame(now) {
 
 pause.addEventListener('click', function () {
   paused = !paused;
-  pause.setAttribute('aria-pressed', paused);
   pause.textContent = paused ? 'Play' : 'Pause';
 });
 

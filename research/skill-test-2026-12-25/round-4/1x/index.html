@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagewell: pick your book club's next read and date</title>
+<meta name="description" content="Pagewell is a free app for book clubs. Put books forward, vote on the next one and agree a date to meet.">
+<meta property="og:title" content="Pagewell: pick your book club's next read and date">
+<meta property="og:description" content="A free app for book clubs. Vote on the next book and agree a date to meet.">
+<meta name="theme-color" content="#123a33">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="mark" href="#main"><img src="favicon.svg" alt="" width="28" height="28">Pagewell</a>
+  <a class="btn small" href="#start">Start a club</a>
+</header>
+<main id="main">
+  <div class="story">
+    <section class="hero" data-stage="3" aria-labelledby="h">
+      <h1 id="h">Settle the next book, and the night you meet.</h1>
+      <p class="lede">Pagewell is a free app for book clubs. Put books forward, vote on the next one and agree a date to meet.</p>
+      <p class="act"><a class="btn" href="#start">Start a club</a><span>Free</span></p>
+    </section>
+
+    <figure class="stage" data-show="3">
+      <div class="card">
+        <p class="card-head"><span>Sample club</span><span>Next meeting</span></p>
+        <fieldset class="shelf">
+          <legend><span class="js">Tap a book to move your vote</span><span class="nojs">The shortlist and its votes</span></legend>
+        <label class="book mm win" data-base="3" data-title="Middlemarch">
+          <input type="radio" name="book" value="mm" checked aria-describedby="t-mm">
+          <span class="spine"><span class="title">Middlemarch</span> <span class="author">Eliot</span></span>
+          <span class="tally" id="t-mm"><span class="marks" aria-hidden="true"><i></i><i></i><i></i><i class="you"></i></span><b>4</b><span class="sr"> votes</span></span>
+        </label>
+        <label class="book fr" data-base="3" data-title="Frankenstein">
+          <input type="radio" name="book" value="fr" aria-describedby="t-fr">
+          <span class="spine"><span class="title">Frankenstein</span> <span class="author">Shelley</span></span>
+          <span class="tally" id="t-fr"><span class="marks" aria-hidden="true"><i></i><i></i><i></i></span><b>3</b><span class="sr"> votes</span></span>
+        </label>
+        <label class="book pe" data-base="1" data-title="Persuasion">
+          <input type="radio" name="book" value="pe" aria-describedby="t-pe">
+          <span class="spine"><span class="title">Persuasion</span> <span class="author">Austen</span></span>
+          <span class="tally" id="t-pe"><span class="marks" aria-hidden="true"><i></i></span><b>1</b><span class="sr"> votes</span></span>
+        </label>
+        <label class="book mo" data-base="0" data-title="The Moonstone">
+          <input type="radio" name="book" value="mo" aria-describedby="t-mo">
+          <span class="spine"><span class="title">The Moonstone</span> <span class="author">Collins</span></span>
+          <span class="tally" id="t-mo"><span class="marks" aria-hidden="true"></span><b>0</b><span class="sr"> votes</span></span>
+        </label>
+        </fieldset>
+        <p class="verdict" role="status"><span class="when1">Four books on the shortlist.</span><span class="when2" id="verdict">Middlemarch leads with 4 votes.</span></p>
+        <div class="when-row">
+          <fieldset class="dates">
+            <legend>Date to meet</legend>
+          <label class="date"><input type="radio" name="date" value="Thu 14 Jan" checked><span><b>Thu 14</b> <small>6 can come</small></span></label>
+          <label class="date"><input type="radio" name="date" value="Tue 19 Jan"><span><b>Tue 19</b> <small>4 can come</small></span></label>
+          <label class="date"><input type="radio" name="date" value="Sat 23 Jan"><span><b>Sat 23</b> <small>5 can come</small></span></label>
+          </fieldset>
+          <p class="stamp" aria-live="polite"><small>We meet</small><b id="stamp">Thu 14 Jan</b><small id="stampbook">Middlemarch</small></p>
+        </div>
+      </div>
+      <figcaption>Illustration with sample books, votes and dates. Not a screenshot of the app.</figcaption>
+    </figure>
+
+    <div class="steps">
+      <section class="step" data-stage="1" aria-labelledby="s1">
+        <div class="mini mini-books" aria-hidden="true"><i class="mm">Middlemarch</i><i class="fr">Frankenstein</i><i class="pe">Persuasion</i><i class="mo">The Moonstone</i></div>
+        <h2 id="s1">Put books forward</h2>
+        <p>The suggestions stand side by side, so the club can see what is in the running before anyone chooses.</p>
+      </section>
+      <section class="step" data-stage="2" aria-labelledby="s2">
+        <div class="mini mini-votes" aria-hidden="true"><p><span>Middlemarch</span><span class="marks"><i></i><i></i><i></i><i></i></span></p><p><span>Frankenstein</span><span class="marks"><i></i><i></i><i></i></span></p><p><span>Persuasion</span><span class="marks"><i></i></span></p></div>
+        <h2 id="s2">Vote on the next one</h2>
+        <p>Members vote on the shortlist. You can see which book is ahead, and when one vote would change it.</p>
+      </section>
+      <section class="step" data-stage="3" aria-labelledby="s3">
+        <div class="mini mini-date" aria-hidden="true"><p class="stamp"><small>We meet</small><b>Thu 14 Jan</b><small>Middlemarch</small></p></div>
+        <h2 id="s3">Agree a date</h2>
+        <p>Choose a night that works for the club. Then you have a book to read and a day to finish it by.</p>
+      </section>
+    </div>
+  </div>
+
+  <section class="close" id="start" aria-labelledby="c" tabindex="-1">
+    <h2 id="c">What is your club reading next?</h2>
+    <p>Pagewell is free. Start a club and put the first book forward.</p>
+    <a class="btn big" href="#start">Start a club</a>
+    <div class="slot" aria-hidden="true">Your first book</div>
+    <p class="gap">[NEEDS: web or app store address where a club is started]</p>
+  </section>
+</main>
+<footer><p>Pagewell, for book clubs.</p></footer>
+<script src="main.js"></script>
+</body>
+</html>

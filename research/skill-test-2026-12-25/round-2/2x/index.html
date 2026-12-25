@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stackpilot: see which change raised your cloud bill</title>
+<meta name="description" content="Stackpilot watches your cloud bill and tells developers in Slack which change made it go up. 29 USD a month, 14-day trial.">
+<meta name="theme-color" content="#dbe8dc">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Spline+Sans+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+  <a class="brand" href="#main"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M3 24H14V8H29"/></svg>Stackpilot</a>
+  <a class="btn small" href="start.html">Start 14-day trial</a>
+</header>
+
+<main id="main">
+<section class="hero wrap" aria-labelledby="h1">
+  <h1 id="h1">Your cloud bill went up. <em>Which change did it?</em></h1>
+  <div class="hero-side">
+    <p>Stackpilot watches your cloud bill and tells your developers in Slack which change made it go up.</p>
+    <a class="btn" href="start.html">Start 14-day trial</a>
+    <p class="price-line">14-day trial. 29 USD a month.</p>
+  </div>
+</section>
+
+<section class="story" aria-labelledby="story-h">
+  <div class="stage wrap">
+    <h2 id="story-h" class="sr">How Stackpilot points to a change</h2>
+    <ol class="beats">
+      <li class="beat"><h3>Changes ship. The bill holds.</h3><p>Stackpilot watches your cloud bill while your team works.</p></li>
+      <li class="beat"><h3>Then the line steps up.</h3><p>A bigger total says you are spending more. It does not say what you did.</p></li>
+      <li class="beat"><h3>Stackpilot names the change.</h3><p>The answer arrives in Slack, where your developers can act on it.</p></li>
+    </ol>
+
+    <figure class="recorder">
+      <figcaption><span>Cloud bill per day</span><span class="tag">Illustration with made-up changes, not real data</span></figcaption>
+      <div class="paper">
+        <div class="trace">
+          <svg viewBox="0 0 1000 400" preserveAspectRatio="none" role="img" aria-label="Drawing of a daily cloud bill. It stays level for 18 days, then steps up on day 19, the day of the change named add nightly export job.">
+            <path class="area" d="M0.0 288 L34.5 290 L69.0 284 L103.4 293 L137.9 296 L172.4 285 L206.9 283 L241.4 283 L275.9 281 L310.3 293 L344.8 298 L379.3 290 L413.8 282 L448.3 288 L482.8 297 L517.2 298 L551.7 292 L586.2 289 L620.7 194 L655.2 104 L689.7 109 L724.1 107 L758.6 101 L793.1 121 L827.6 109 L862.1 109 L896.6 107 L931.0 106 L965.5 110 L1000.0 110 L1000 400 L0 400Z"/>
+            <path class="line" d="M0.0 288 L34.5 290 L69.0 284 L103.4 293 L137.9 296 L172.4 285 L206.9 283 L241.4 283 L275.9 281 L310.3 293 L344.8 298 L379.3 290 L413.8 282 L448.3 288 L482.8 297 L517.2 298 L551.7 292 L586.2 289 L620.7 194 L655.2 104 L689.7 109 L724.1 107 L758.6 101 L793.1 121 L827.6 109 L862.1 109 L896.6 107 L931.0 106 L965.5 110 L1000.0 110"/>
+          </svg>
+        </div>
+        <ul class="marks" aria-label="Changes in the example"><li class="mark " data-day="6" style="--x:17.24%"><span>resize cache</span></li><li class="mark " data-day="12" style="--x:37.93%"><span>new thumbnails</span></li><li class="mark culprit" data-day="19" style="--x:62.07%"><span>add nightly export job</span></li></ul>
+        <div class="pen" aria-hidden="true"></div>
+        <div class="alert">
+          <p class="alert-from"><b>Stackpilot</b> <span>in #your-channel, on Slack</span></p>
+          <p class="alert-body">Your cloud bill went up. The change behind it:</p>
+          <p class="alert-change">add nightly export job</p>
+        </div>
+      </div>
+      <div class="scrub" hidden>
+        <label for="day">Move through the example month</label>
+        <output id="day-out" for="day">Day 30</output>
+        <input type="range" id="day" min="1" max="30" step="0.1" value="30" disabled>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="pricing wrap" aria-labelledby="price-h">
+  <h2 id="price-h">One price. Try it for 14 days.</h2>
+  <div class="plan">
+    <p class="amount"><b>29</b> <span>USD<br>a month</span></p>
+    <ul>
+      <li>Watches your cloud bill</li>
+      <li>Tells your developers in Slack which change made it go up</li>
+      <li>14-day trial</li>
+    </ul>
+    <a class="btn" href="start.html">Start 14-day trial</a>
+  </div>
+  <dl class="gaps">
+    <div><dt>Cloud providers</dt><dd>[NEEDS: supported clouds]</dd></div>
+    <div><dt>Access to your accounts</dt><dd>[NEEDS: what Stackpilot reads, and with what permissions]</dd></div>
+    <div><dt>After the trial</dt><dd>[NEEDS: card at sign-up or not, what happens on day 15, how to cancel]</dd></div>
+    <div><dt>Tax and billing unit</dt><dd>[NEEDS: tax note, and whether the price is per team, account or user]</dd></div>
+  </dl>
+</section>
+</main>
+
+<footer class="wrap">
+  <p>Stackpilot</p>
+  <p>[NEEDS: company name, contact, privacy notice, terms]</p>
+</footer>
+</body>
+</html>

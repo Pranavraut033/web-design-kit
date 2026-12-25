@@ -4,6 +4,7 @@ name: Shake to undo
 also_called: motion undo
 tier: official
 sources: https://developer.apple.com/design/human-interface-guidelines/undo-and-redo
+originated: Apple=https://daringfireball.net/2018/08/shake_to_undo
 component: screen
 behaviour: shake
 motion: alert
@@ -14,7 +15,7 @@ status: draft
 
 ## What it does
 
-Shaking the phone opens a small alert that names the last action and offers Undo or Cancel.
+Shaking the phone opens a small alert that names the last action and offers Undo or Cancel. After an undo, the next shake offers Redo, next to Undo if there is more to undo. Doing something new clears the redo.
 
 ## When to use
 

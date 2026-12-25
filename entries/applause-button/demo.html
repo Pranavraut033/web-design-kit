@@ -1,0 +1,305 @@
+<!-- ponytail: the total from other people is a made-up number and nothing is saved; left out the undo in feed and share menus, the X beside the button is the only undo -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Applause button</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* The button centre sits at 125, 130 so the bubble and the burst fit inside. */
+.area { position: relative; width: 250px; height: 230px; }
+.clap {
+  position: absolute; left: 89px; top: 94px; z-index: 2; width: 72px; height: 72px; padding: 0;
+  border: 1px solid var(--accent); border-radius: 50%;
+  background: var(--surface); color: var(--accent); cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.clap:focus-visible, .undo:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.clap::before {
+  content: ""; position: absolute; inset: -1px; border-radius: 50%;
+  border: 2px solid var(--accent); opacity: 0; pointer-events: none;
+}
+@media (hover: hover) {
+  .clap:hover::before { animation: ring 1400ms ease-out infinite; }
+}
+@keyframes ring {
+  from { transform: scale(1); opacity: 0.6; }
+  70%, to { transform: scale(1.35); opacity: 0; }
+}
+.clap svg { display: block; width: 44px; height: 44px; margin: 0 auto; pointer-events: none; }
+.hand { fill: var(--surface); stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.clap.on .hand { fill: var(--accent); stroke: var(--surface); }
+
+.undo {
+  position: absolute; left: 103px; top: 108px; z-index: 1; width: 44px; height: 44px; padding: 0;
+  border: 1px solid var(--line); border-radius: 50%;
+  background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+.undo:disabled { opacity: 0; }
+.undo.out:enabled, .undo:focus-visible, .undo:hover:enabled { transform: translateX(68px); }
+
+.bubble {
+  position: absolute; left: 103px; top: 74px; z-index: 4; width: 44px; height: 44px;
+  border-radius: 50%; background: var(--accent); color: var(--on-accent);
+  font-size: 15px; font-weight: 600; line-height: 44px; text-align: center;
+  opacity: 0; pointer-events: none;
+}
+.bit { position: absolute; left: 121px; top: 126px; z-index: 3; width: 8px; height: 8px; opacity: 0; pointer-events: none; }
+.bit.square { background: var(--accent); }
+.bit.triangle { background: var(--danger); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+.total {
+  position: absolute; left: 0; right: 0; top: 180px; margin: 0;
+  color: var(--muted); text-align: center; font-variant-numeric: tabular-nums;
+  transition: opacity 150ms;
+}
+.total.away { opacity: 0; transition: none; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .clap:hover::before { animation: none; }
+  .undo { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="area" id="area">
+      <button class="clap" id="clap" type="button" aria-label="Applaud" aria-describedby="status">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <defs>
+            <path id="hand" d="M0 22 L-5 16 a2 2 0 0 1 3 -2.6 L0 15.5 V8 a2 2 0 0 1 4 0 V4 a2 2 0 0 1 4 0 V3 a2 2 0 0 1 4 0 V6 a2 2 0 0 1 4 0 V22 a8 8 0 0 1 -16 0 Z M4 8 V15 M8 4 V14 M12 6 V15"/>
+          </defs>
+          <use class="hand" href="#hand" transform="translate(28 21) rotate(-25) translate(-6 -16)"/>
+          <use class="hand" href="#hand" transform="translate(19 27) rotate(-25) translate(-6 -16)"/>
+        </svg>
+      </button>
+      <button class="undo" id="undo" type="button" aria-label="Undo my applause" disabled><span aria-hidden="true">✕</span></button>
+      <span class="bubble" id="bubble" aria-hidden="true"></span>
+      <p class="total" id="total"></p>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Click many times, or press and hold. Wait a moment for the X to undo. Space or Enter also works.</p>
+</main>
+<script>
+const MAX_CLAPS = 50;
+const START_TOTAL = 1204;
+const HOLD_DELAY_MS = 400;
+const HOLD_STEP_MS = 200;
+const HOLD_STEP_TOUCH_MS = 500;
+const SWELL_MS = 300;
+const SWELL_SCALE = 1.2;
+const BUBBLE_IN_MS = 300;
+const BUBBLE_PAUSE_MS = 150;
+const BUBBLE_OUT_MS = 300;
+const BUBBLE_RISE_PX = 30;
+const BUBBLE_EXIT_PX = 80;
+const BURST_MS = 450;
+const BURST_GROUPS = 5;
+const BURST_START_PX = 50;
+const TRIANGLE_END_PX = 95;
+const SQUARE_END_PX = 75;
+const PAIR_GAP_DEG = 12;
+const UNDO_DELAY_MS = 700;
+const UNDO_SHOW_MS = 3000;
+
+const area = document.getElementById('area');
+const btn = document.getElementById('clap');
+const undo = document.getElementById('undo');
+const bubble = document.getElementById('bubble');
+const total = document.getElementById('total');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let count = 0;
+let holding = false;
+let stepMs = HOLD_STEP_MS;
+let lastClap = -Infinity;
+let bubbleUp = false;
+let bubbleAnim = null;
+let swellAnim = null;
+let holdTimer = 0, endTimer = 0, undoTimer = 0;
+
+function showTotal() {
+  total.textContent = (START_TOTAL + count).toLocaleString('en');
+  total.classList.remove('away');
+}
+
+function moveBubble(from, to, ms) {
+  if (bubbleAnim) bubbleAnim.cancel();
+  bubbleAnim = bubble.animate([from, to], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+}
+function at(y, opacity) {
+  return { transform: 'translateY(' + (reduced.matches ? -BUBBLE_RISE_PX : -y) + 'px)', opacity: opacity };
+}
+
+function burst() {
+  const turn = Math.random() * 360;
+  for (let i = 0; i < BURST_GROUPS; i++) {
+    const angle = turn + i * 360 / BURST_GROUPS;
+    fly('square', angle, SQUARE_END_PX);
+    fly('triangle', angle + PAIR_GAP_DEG, TRIANGLE_END_PX);
+  }
+}
+function fly(shape, angle, end) {
+  const bit = document.createElement('span');
+  bit.className = 'bit ' + shape;
+  area.appendChild(bit);
+  const turn = 'rotate(' + angle + 'deg) translateY(';
+  bit.animate([
+    { transform: turn + -BURST_START_PX + 'px)', opacity: 0 },
+    { opacity: 1, offset: 0.35 },
+    { transform: turn + -end + 'px)', opacity: 0 }
+  ], { duration: BURST_MS, easing: 'ease-out' }).onfinish = function () { bit.remove(); };
+}
+
+function clap() {
+  if (count < MAX_CLAPS) count++;
+  lastClap = performance.now();
+  clearTimeout(endTimer);
+  clearTimeout(undoTimer);
+  btn.classList.add('on');
+  total.classList.add('away');
+  undo.disabled = false;
+  undo.classList.remove('out');
+
+  status.textContent = '';   // the last result is out of date; settle() writes the new one
+  bubble.textContent = '+' + count;
+  // Already showing: replay the rise from a visible start, so fast claps never blank the number.
+  moveBubble(bubbleUp ? at(BUBBLE_RISE_PX / 2, 1) : at(0, 0), at(BUBBLE_RISE_PX, 1),
+    reduced.matches ? 1 : BUBBLE_IN_MS);
+  bubbleUp = true;
+
+  if (!reduced.matches) {
+    if (swellAnim) swellAnim.cancel();
+    swellAnim = btn.animate([
+      { transform: 'scale(1)' }, { transform: 'scale(' + SWELL_SCALE + ')' }, { transform: 'scale(1)' }
+    ], { duration: SWELL_MS, easing: 'ease-out' });
+    burst();
+  }
+  if (!holding) settle();
+}
+
+function settle() {
+  const wait = Math.max(BUBBLE_PAUSE_MS, lastClap + BUBBLE_IN_MS + BUBBLE_PAUSE_MS - performance.now());
+  clearTimeout(endTimer);
+  endTimer = setTimeout(function () {
+    const ms = reduced.matches ? 1 : BUBBLE_OUT_MS;
+    moveBubble(at(BUBBLE_RISE_PX, 1), at(BUBBLE_EXIT_PX, 0), ms);
+    endTimer = setTimeout(function () {
+      bubbleUp = false;
+      showTotal();
+      status.textContent = 'You gave ' + count + ' of ' + MAX_CLAPS;
+      showUndo();
+    }, ms);
+  }, wait);
+}
+
+function press(ms) {
+  if (holding) return;
+  holding = true;
+  stepMs = ms;
+  clap();
+  holdTimer = setTimeout(repeat, HOLD_DELAY_MS);
+}
+function repeat() {
+  if (count >= MAX_CLAPS) return;
+  clap();
+  holdTimer = setTimeout(repeat, stepMs);
+}
+function release() {
+  if (!holding) return;
+  holding = false;
+  clearTimeout(holdTimer);
+  settle();
+}
+
+function showUndo() {
+  clearTimeout(undoTimer);
+  if (!count) return;
+  undoTimer = setTimeout(function () {
+    undo.classList.add('out');
+    undoTimer = setTimeout(hideUndo, UNDO_SHOW_MS);
+  }, UNDO_DELAY_MS);
+}
+function hideUndo() {
+  if (btn.matches(':hover') || undo.matches(':hover')) undoTimer = setTimeout(hideUndo, UNDO_SHOW_MS);
+  else undo.classList.remove('out');
+}
+
+btn.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0) return;
+  press(e.pointerType === 'touch' ? HOLD_STEP_TOUCH_MS : HOLD_STEP_MS);
+});
+btn.addEventListener('pointerup', release);
+btn.addEventListener('pointerleave', release);
+btn.addEventListener('pointercancel', release);
+btn.addEventListener('blur', release);
+btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+btn.addEventListener('pointerenter', function (e) {
+  if (e.pointerType === 'mouse' && !bubbleUp && !undo.classList.contains('out')) showUndo();
+});
+btn.addEventListener('keydown', function (e) {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+  if (!e.repeat) press(HOLD_STEP_MS);
+});
+btn.addEventListener('keyup', function (e) {
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); release(); }
+});
+// A screen reader may send only a click, with no pointer or key event before it.
+btn.addEventListener('click', function (e) {
+  if (e.detail === 0 && performance.now() - lastClap > HOLD_DELAY_MS) clap();
+});
+
+undo.addEventListener('click', function () {
+  clearTimeout(endTimer);
+  clearTimeout(undoTimer);
+  if (bubbleAnim) bubbleAnim.cancel();
+  bubbleUp = false;
+  count = 0;
+  btn.classList.remove('on');
+  undo.classList.remove('out');
+  btn.focus({ preventScroll: true });
+  undo.disabled = true;
+  showTotal();
+  status.textContent = 'Applause removed';
+});
+
+showTotal();
+</script>
+</body>
+</html>

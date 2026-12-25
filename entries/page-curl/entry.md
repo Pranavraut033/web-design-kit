@@ -4,6 +4,7 @@ name: Page curl
 also_called: partial curl
 tier: official
 sources: https://developer.apple.com/documentation/uikit/uiviewcontroller/transition
+popularised: Apple=https://oleb.net/blog/2010/06/app-store-safe-page-curl-animations
 component: screen
 behaviour: tap
 motion: curl

@@ -4,23 +4,25 @@ One interaction = one folder: `entries/<id>/entry.md` and `entries/<id>/demo.htm
 
 ## entry.md
 
-Front matter is plain `key: value` lines between two `---` lines. Lists are comma-separated on one line. Every key is required.
+Front matter is plain `key: value` lines between two `---` lines. Lists are comma-separated on one line. Every key is required except `originated` and `popularised`.
 
 | Key | Value |
 |---|---|
 | `id` | kebab-case, same as the folder name |
 | `name` | the most standard name, sentence case |
 | `also_called` | other names, comma-separated, or `none` |
-| `tier` | `official`, `standard` or `award` |
-
-`award` means the kind of interaction seen on websites featured on Awwwards (awwwards.com). It does not mean this collection or its site has won or been featured.
+| `tier` | `official`, `standard`, `award` or `product` (known mainly from shipped products, documented by no platform; needs `originated` or `popularised`) |
 | `sources` | URLs, comma-separated, or `unverified` |
+| `originated` | optional: who introduced it first, as one `Name=https://proof-page`. See "Who started it" |
+| `popularised` | optional, instead of `originated`: who made it widely known when someone else had it before, or when being first is not certain. Same form |
 | `component` | the UI element: button, toggle, list, sheet, card, tooltip, ... |
 | `behaviour` | the input: tap, hold, drag, swipe, scroll, hover, none |
 | `motion` | the movement: fill, spring, stretch, ripple, slide, shimmer, ... |
 | `driver` | `self-playing`, `state-transition`, `gesture-tracked` or `scrubbed` |
 | `platform` | any of `android`, `ios`, `web`, `desktop`, `any`, comma-separated |
 | `status` | `draft` or `verified`. `verified` means the owner has opened the demo and accepted how it moves, and `sources` holds at least one checked URL. Only the owner sets it. |
+
+`award` means the kind of interaction seen on websites featured on Awwwards (awwwards.com). It does not mean this collection or its site has won or been featured.
 
 Body, with exactly these five `##` headings, a few lines each, plain words:
 
@@ -46,6 +48,17 @@ Body, with exactly these five `##` headings, a few lines each, plain words:
 - **`.hint` line** under the stage says how to try it, in a few words ("Press and hold", "Drag down past the top").
 - **First line of the file** is `<!-- ponytail: ... -->` naming what the demo simplifies compared with the real platform behaviour, or `<!-- ponytail: none -->`.
 - No console output, no errors, nothing outside the stage moves.
+
+## Who started it
+
+`originated` puts an "Originally from <name>" badge on the card and `popularised` a "Made popular by <name>" badge, in the brand's own colour and linked to the proof. Most entries have neither: a basic that every platform or app has gets no product name, however many products use it. Using an interaction is not starting it.
+
+- **Proof for `originated`:** an opened page that says this product, platform or company introduced or first shipped this interaction (its own announcement, a patent, a named author or publication), and a search that found nothing earlier.
+- **Proof for `popularised`:** an opened page that credits them with making it widely known, calls theirs the best-known example, or shows others taking it from them.
+- Not accepted: listicles, AI-written round-ups, interaction or screenshot libraries, search snippets, memory. No proof, no badge.
+- **The demo behaves like the original.** Someone who knows it must recognise it: what a second and a tenth press does, whether it counts, repeats or toggles, its limit, how it ends and how it is undone. If ours differs in one of these, fix the demo or drop the badge.
+- **Name the pattern, not the brand:** never a brand's name in `id`, `name` or `also_called`.
+- **The demo is our own:** no brand logos, colours, fonts, copy, screenshots or real people's names. Build the behaviour, not the product's look. Brand colours appear only on the badge and come from `tools/brand-colours.json`, each with the page it was read on.
 
 ## Default numbers
 

@@ -1,0 +1,239 @@
+<!-- ponytail: shows the later pie menu form (press, move, release), not the first light-pen version; no second-level wheels; choices only report what was picked -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radial menu</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  position: relative;
+  width: min(100%, 360px); min-height: 340px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* The card stays one wheel radius away from every edge, so the wheel always fits around the pointer. */
+.card {
+  position: absolute; inset: var(--margin); padding: 8px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--track); color: var(--text);
+  font: inherit; font-weight: 500; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wheel {
+  position: absolute; left: 0; top: 0; overflow: visible; touch-action: none; cursor: pointer;
+  user-select: none; -webkit-user-select: none;
+  opacity: 0; visibility: hidden; transform: scale(var(--open-scale));
+  transition: opacity var(--close-ms) linear, visibility 0s var(--close-ms), transform 0s var(--close-ms);
+}
+.wheel.open {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity var(--open-ms) linear, visibility 0s, transform var(--open-ms) cubic-bezier(0.2, 0, 0, 1);
+}
+.wheel path { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.wheel text { fill: var(--text); font-size: 13px; font-weight: 500; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.wheel .lit path { fill: var(--accent); }
+.wheel .lit text { fill: var(--on-accent); }
+.wheel circle { fill: var(--track); stroke: var(--line); stroke-width: 1.5; }
+.wheel .x { fill: var(--text); font-size: 16px; }
+.status { position: absolute; left: 0; right: 0; bottom: 14px; min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <button class="card" id="card" type="button" aria-haspopup="menu" aria-expanded="false" aria-describedby="hint">Trip note</button>
+    <p class="status" id="status" aria-live="polite"></p>
+    <svg class="wheel" id="wheel" aria-hidden="true"></svg>
+  </div>
+  <p class="hint" id="hint">Press the note, move towards a choice and let go. Or click, move, click. The centre cancels. Keyboard: Enter, arrow keys (two for a diagonal), Enter.</p>
+</main>
+<script>
+const RADIUS_PX = 88;
+const DEAD_PX = 22;
+const LABEL_PX = 62;
+const EDGE_PX = 4;
+const OPEN_MS = 140;
+const CLOSE_MS = 100;
+const OPEN_SCALE = 0.6;
+
+const OPTIONS = ['Pin', 'Copy', 'Share', 'Tag', 'Done', 'Later', 'Move', 'Star'];  // clockwise from the top, never reordered
+const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+const DIGITS = { 8: 0, 9: 1, 6: 2, 3: 3, 2: 4, 1: 5, 4: 6, 7: 7 };  // number pad layout
+
+const stage = document.getElementById('stage');
+const card = document.getElementById('card');
+const wheel = document.getElementById('wheel');
+const status = document.getElementById('status');
+
+let isOpen = false;
+let centre = { x: 0, y: 0 };  // client coordinates
+let lit = -1;
+let pressId = null;           // pointer that is down now
+let fresh = false;            // the opening press has not left the centre yet
+const held = new Set();       // arrow keys that are down
+
+stage.style.setProperty('--margin', RADIUS_PX + EDGE_PX + 'px');
+wheel.style.setProperty('--open-ms', OPEN_MS + 'ms');
+wheel.style.setProperty('--close-ms', CLOSE_MS + 'ms');
+wheel.style.setProperty('--open-scale', OPEN_SCALE);
+wheel.setAttribute('width', RADIUS_PX * 2);
+wheel.setAttribute('height', RADIUS_PX * 2);
+wheel.setAttribute('viewBox', [-RADIUS_PX, -RADIUS_PX, RADIUS_PX * 2, RADIUS_PX * 2].join(' '));
+
+const STEP = 2 * Math.PI / OPTIONS.length;
+function at(angle, r) { return (Math.sin(angle) * r).toFixed(2) + ' ' + (-Math.cos(angle) * r).toFixed(2); }
+wheel.innerHTML = OPTIONS.map(function (name, i) {
+  const a = (i - 0.5) * STEP, b = (i + 0.5) * STEP;
+  const label = at(i * STEP, LABEL_PX).split(' ');
+  return '<g><path d="M' + at(a, DEAD_PX) + 'L' + at(a, RADIUS_PX) +
+    'A' + RADIUS_PX + ' ' + RADIUS_PX + ' 0 0 1 ' + at(b, RADIUS_PX) + 'L' + at(b, DEAD_PX) +
+    'A' + DEAD_PX + ' ' + DEAD_PX + ' 0 0 0 ' + at(a, DEAD_PX) + 'Z"/>' +
+    '<text x="' + label[0] + '" y="' + label[1] + '">' + name + '</text></g>';
+}).join('') + '<circle r="' + DEAD_PX + '"/><text class="x">×</text>';
+const slices = Array.from(wheel.querySelectorAll('g'));
+
+function setLit(i) {
+  lit = i;
+  slices.forEach(function (g, n) { g.classList.toggle('lit', n === i); });
+}
+
+function toward(dx, dy) {
+  return Math.round((Math.atan2(dx, -dy) + 2 * Math.PI) / STEP) % OPTIONS.length;
+}
+
+function aim(e) {
+  const dx = e.clientX - centre.x, dy = e.clientY - centre.y;
+  setLit(Math.hypot(dx, dy) < DEAD_PX ? -1 : toward(dx, dy));
+  if (lit >= 0) fresh = false;
+}
+
+function open(x, y) {
+  const s = stage.getBoundingClientRect();
+  isOpen = true;
+  centre = { x: x, y: y };
+  wheel.style.left = x - s.left - stage.clientLeft - RADIUS_PX + 'px';
+  wheel.style.top = y - s.top - stage.clientTop - RADIUS_PX + 'px';
+  setLit(-1);
+  held.clear();
+  wheel.classList.add('open');
+  card.setAttribute('aria-expanded', 'true');
+  status.textContent = '';
+  card.focus({ preventScroll: true });
+}
+
+function close(text) {
+  if (!isOpen) return;
+  isOpen = false;
+  pressId = null;
+  wheel.classList.remove('open');
+  card.setAttribute('aria-expanded', 'false');
+  status.textContent = text;
+}
+
+function finish() { close(lit >= 0 ? OPTIONS[lit] + ' chosen' : 'Cancelled'); }
+
+function openInMiddle() {
+  const r = card.getBoundingClientRect();
+  open(r.left + r.width / 2, r.top + r.height / 2);
+  status.textContent = 'Menu open. Up is ' + OPTIONS[0] + ', then clockwise: ' + OPTIONS.slice(1).join(', ');
+}
+
+stage.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || pressId !== null) return;
+  if (isOpen) {
+    fresh = false;
+    aim(e);
+  } else {
+    if (!card.contains(e.target)) return;
+    open(e.clientX, e.clientY);
+    fresh = true;
+  }
+  pressId = e.pointerId;
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', function (e) {
+  if (isOpen && (pressId === null || pressId === e.pointerId)) aim(e);
+});
+stage.addEventListener('pointerup', function (e) {
+  if (e.pointerId !== pressId) return;
+  pressId = null;
+  aim(e);
+  if (lit < 0 && fresh) return;  // a plain click: the wheel stays open for a second click
+  finish();
+});
+stage.addEventListener('pointercancel', function (e) {
+  if (e.pointerId === pressId) close('Cancelled');
+});
+stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+document.addEventListener('pointerdown', function (e) {
+  if (!stage.contains(e.target)) close('Cancelled');
+});
+
+// Assistive technology sends a click with no pointer; real pointers are handled above.
+card.addEventListener('click', function (e) {
+  if (e.detail === 0 && e.pointerType !== 'mouse' && e.pointerType !== 'touch' && e.pointerType !== 'pen' && !isOpen) openInMiddle();
+});
+card.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (isOpen) finish(); else openInMiddle();
+    return;
+  }
+  if (!isOpen) return;
+  if (e.key === 'Tab') return close('');
+  let i = -1;
+  if (ARROWS[e.key]) {
+    held.add(e.key);
+    let dx = 0, dy = 0;
+    held.forEach(function (k) { dx += ARROWS[k][0]; dy += ARROWS[k][1]; });
+    if (dx || dy) i = toward(dx, dy);
+  } else if (e.key in DIGITS && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    i = DIGITS[e.key];
+  } else return;
+  e.preventDefault();
+  if (i < 0 || i === lit) return;
+  setLit(i);
+  status.textContent = OPTIONS[i];
+});
+card.addEventListener('keyup', function (e) {
+  held.delete(e.key);
+  if (e.key === ' ') e.preventDefault();
+});
+card.addEventListener('blur', function () { held.clear(); });
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') close('Cancelled');
+});
+</script>
+</body>
+</html>

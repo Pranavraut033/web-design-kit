@@ -1,0 +1,375 @@
+<!-- ponytail: the plus opens on click, the simpler later version; in the early version hovering over it was enough. Inserted items are drawn placeholders, no real files; undo does not step back through inserts -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inline insert button</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.wrap { position: relative; width: 100%; }
+.editor {
+  position: relative; height: 272px; margin-left: 44px; padding: 8px 0; overflow-y: auto;
+  border-radius: 6px; cursor: text; line-height: 28px; caret-color: var(--accent);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.editor:focus { outline: none; }
+.editor:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.line { min-height: 28px; margin-bottom: 8px; }
+.item {
+  height: 52px; margin-bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 8px; background: var(--track); color: var(--text); font-size: 14px;
+  user-select: none; -webkit-user-select: none;
+}
+.item svg { width: 22px; height: 22px; }
+.item[data-kind="part"] { height: 28px; background: none; }
+.item[data-kind="part"]::before { content: ""; width: 80px; height: 1px; background: var(--muted); }
+.item[data-kind="part"] > * { display: none; }
+
+svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.plus, .choices button {
+  width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text);
+  display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.plus span, .choices span {
+  width: 32px; height: 32px; display: grid; place-items: center;
+  border: 1px solid var(--muted); border-radius: 50%; background: var(--surface);
+}
+.plus:hover span, .choices button:hover span { background: var(--track); }
+.plus:focus-visible, .choices button:focus-visible { outline: none; }
+.plus:focus-visible span, .choices button:focus-visible span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.plus { position: absolute; left: -6px; top: 0; opacity: 0; visibility: hidden; }
+.plus.shown { opacity: 1; visibility: visible; transition: opacity var(--show-ms) ease-out; }
+.plus svg { transition: transform var(--turn-ms) cubic-bezier(0.2, 0, 0, 1); }
+.plus[aria-expanded="true"] svg { transform: rotate(45deg); }
+
+.choices { position: absolute; left: 40px; top: 0; display: flex; visibility: hidden; }
+.choices button { opacity: 0; transform: translateX(var(--slide)); }
+.choices.open { visibility: visible; }
+.choices.open button {
+  opacity: 1; transform: none;
+  transition: opacity var(--turn-ms) ease-out, transform var(--turn-ms) cubic-bezier(0.2, 0, 0, 1);
+  transition-delay: calc(var(--i) * var(--stagger-ms));
+}
+.choices span { border-color: var(--accent); color: var(--accent); }
+
+.reset {
+  display: block; height: 44px; margin: 8px 0 0 auto; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.reset:hover { background: var(--track); }
+.reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .plus.shown, .plus svg, .choices.open button { transition: none; }
+  .choices button { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="wrap" id="wrap">
+      <div class="editor" id="editor" contenteditable="true" role="textbox" aria-multiline="true"
+        aria-label="Story text" spellcheck="false"></div>
+      <button class="plus" id="plus" type="button" aria-label="Insert at this line" aria-expanded="false" aria-controls="choices">
+        <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></span>
+      </button>
+      <div class="choices" id="choices" role="toolbar" aria-label="Insert"></div>
+      <button class="reset" id="reset" type="button">Reset</button>
+      <p class="sr" id="live" aria-live="polite"></p>
+    </div>
+  </div>
+  <p class="hint">Click at the end of the text and press Return. Then press the plus in the margin.</p>
+</main>
+<script>
+const SHOW_MS = 140;
+const TURN_MS = 200;
+const STAGGER_MS = 25;
+const SLIDE_PX = -10;
+
+const KINDS = [
+  { id: 'photo', label: 'Photo', icon: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><circle cx="7" cy="8.5" r="1.3"/><path d="M3 15l4.5-4 3 2.5L14 10l3.5 3.5"/>' },
+  { id: 'video', label: 'Video', icon: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M8.5 7.5v5l4-2.5z"/>' },
+  { id: 'embed', label: 'Embed code', icon: '<path d="M7 6l-4 4 4 4M13 6l4 4-4 4"/>' },
+  { id: 'part', label: 'New part', icon: '<path d="M3 10h14M6 5h8M6 15h8"/>' }
+];
+const START = ['The path starts behind the old mill.', 'After an hour you reach the water.'];
+
+const wrap = document.getElementById('wrap');
+const editor = document.getElementById('editor');
+const plus = document.getElementById('plus');
+const choices = document.getElementById('choices');
+const live = document.getElementById('live');
+const sel = getSelection();
+
+wrap.style.setProperty('--show-ms', SHOW_MS + 'ms');
+wrap.style.setProperty('--turn-ms', TURN_MS + 'ms');
+wrap.style.setProperty('--stagger-ms', STAGGER_MS + 'ms');
+wrap.style.setProperty('--slide', SLIDE_PX + 'px');
+
+let caretLine = null;  // the line the caret is, or last was, in
+let hoverLine = null;  // an empty line under the mouse
+let line = null;       // the empty line the plus belongs to, or null when hidden
+let open = false;
+
+function icon(kind) { return '<svg viewBox="0 0 20 20" aria-hidden="true">' + kind.icon + '</svg>'; }
+
+KINDS.forEach(function (kind, i) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.title = kind.label;
+  b.setAttribute('aria-label', kind.label);
+  b.style.setProperty('--i', i);
+  b.innerHTML = '<span>' + icon(kind) + '</span>';
+  b.addEventListener('click', function () { insert(kind); });
+  choices.append(b);
+});
+const buttons = Array.from(choices.children);
+
+/* Lines: each child of the editor is a .line (plain text) or an inserted .item */
+function setText(el, text) {
+  if (text) el.textContent = text;
+  else el.innerHTML = '<br>';
+}
+function makeLine(text) {
+  const el = document.createElement('div');
+  el.className = 'line';
+  setText(el, text);
+  return el;
+}
+function currentLine() {
+  let n = sel.anchorNode;
+  if (!n || !editor.contains(n)) return null;
+  if (n === editor) n = editor.childNodes[Math.min(sel.anchorOffset, editor.childNodes.length - 1)];
+  while (n && n.parentNode !== editor) n = n.parentNode;
+  return n && n.nodeType === 1 && n.matches('.line') ? n : null;
+}
+function caretOffset(el) {
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  r.setEnd(sel.anchorNode, sel.anchorOffset);
+  return r.toString().length;
+}
+function placeCaret(el, off) {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let n, node = el, at = 0;
+  while ((n = walk.nextNode())) {
+    node = n;
+    at = Math.min(off, n.length);
+    if (off <= n.length) break;
+    off -= n.length;
+  }
+  sel.collapse(node, at);
+  caretLine = el;
+  const bottom = el.offsetTop + el.offsetHeight + 8;
+  if (bottom > editor.scrollTop + editor.clientHeight) editor.scrollTop = bottom - editor.clientHeight;
+  else if (el.offsetTop < editor.scrollTop) editor.scrollTop = el.offsetTop - 8;
+}
+function normalise() {  // browser edits can leave stray nodes behind
+  let stray = null;
+  Array.from(editor.childNodes).forEach(function (n) {
+    if (n.nodeType === 1 && n.matches('.item')) return;
+    if (n.nodeType === 1 && n.matches('.line')) {
+      if (n.querySelector(':not(br)') || !n.firstChild) {
+        const off = currentLine() === n ? caretOffset(n) : -1;
+        setText(n, n.textContent);
+        if (off >= 0) placeCaret(n, off);
+      }
+      return;
+    }
+    stray = makeLine(n.textContent);
+    n.replaceWith(stray);
+  });
+  if (!editor.querySelector('.line')) {
+    stray = makeLine('');
+    editor.append(stray);
+  }
+  if (stray) placeCaret(stray, stray.textContent.length);
+}
+
+/* The plus and its row */
+function isEmpty(el) { return !!el && editor.contains(el) && !el.textContent; }
+function setOpen(next, message) {
+  if (open === next) return;
+  open = next;
+  plus.setAttribute('aria-expanded', open);
+  choices.classList.toggle('open', open);
+  live.textContent = message || (open ? 'Insert row open: photo, video, embed code, new part' : 'Insert row closed');
+}
+function update() {
+  if (!(open && isEmpty(line))) {  // while the row is open it stays with its line
+    const next = isEmpty(hoverLine) ? hoverLine : isEmpty(caretLine) ? caretLine : null;
+    if (next !== line) setOpen(false);
+    line = next;
+  }
+  let shown = !!line;
+  if (line) {
+    const r = line.getBoundingClientRect(), view = editor.getBoundingClientRect();
+    shown = r.top >= view.top - 1 && r.bottom <= view.bottom + 1;
+    const top = r.top + r.height / 2 - wrap.getBoundingClientRect().top - 22 + 'px';  // 22: half the hit area
+    plus.style.top = choices.style.top = top;
+  }
+  if (!shown) setOpen(false);
+  plus.classList.toggle('shown', shown);
+}
+function leave() {  // focus or a press went elsewhere
+  caretLine = hoverLine = null;
+  setOpen(false);
+  update();
+}
+function backToText() {
+  const el = line;
+  editor.focus({ preventScroll: true });
+  if (el) placeCaret(el, 0);
+}
+function insert(kind) {
+  if (!isEmpty(line)) return;
+  const el = line;
+  const item = document.createElement('div');
+  item.className = 'item';
+  item.dataset.kind = kind.id;
+  item.contentEditable = 'false';
+  item.setAttribute('role', kind.id === 'part' ? 'separator' : 'img');
+  item.setAttribute('aria-label', kind.label);
+  item.innerHTML = icon(kind) + '<span>' + kind.label + '</span>';
+  el.before(item);  // the empty line moves down and is the new line below the item
+  hoverLine = null;
+  setOpen(false, kind.label + ' inserted');
+  editor.focus({ preventScroll: true });
+  placeCaret(el, 0);
+  update();
+}
+
+plus.addEventListener('click', function (e) {
+  const byKey = e.detail === 0;
+  if (open) {
+    setOpen(false);
+    if (!byKey) backToText();
+    return;
+  }
+  if (!byKey) backToText();  // typing then goes into the line and closes the row
+  setOpen(true);
+  update();
+  if (byKey) buttons[0].focus();
+});
+choices.addEventListener('keydown', function (e) {
+  const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (!step) return;
+  e.preventDefault();
+  buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length].focus();
+});
+wrap.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && e.repeat && e.target !== editor) e.preventDefault();  // a held Enter must not also choose
+  if (e.key !== 'Escape' || !open) return;
+  e.preventDefault();
+  setOpen(false);
+  backToText();
+});
+
+/* Text editing */
+function splitLine() {
+  if (!sel.isCollapsed) { sel.deleteFromDocument(); normalise(); }
+  const el = currentLine();
+  if (!el) return;
+  const off = caretOffset(el), text = el.textContent;
+  const next = makeLine(text.slice(off));
+  setText(el, text.slice(0, off));
+  el.after(next);
+  placeCaret(next, 0);
+}
+function joinBack(el) {
+  const prev = el.previousElementSibling;
+  if (!prev) return;
+  if (prev.matches('.item')) { prev.remove(); live.textContent = 'Item removed'; return; }
+  const off = prev.textContent.length;
+  setText(prev, prev.textContent + el.textContent);
+  el.remove();
+  placeCaret(prev, off);
+}
+editor.addEventListener('beforeinput', function (e) {
+  if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+    e.preventDefault();
+    setOpen(false);
+    splitLine();
+    update();
+  } else if (e.inputType === 'deleteContentBackward' && sel.isCollapsed) {
+    const el = currentLine();
+    if (el && caretOffset(el) === 0) { e.preventDefault(); setOpen(false); joinBack(el); update(); }
+  } else if (e.inputType.startsWith('format')) {
+    e.preventDefault();
+  }
+});
+editor.addEventListener('input', function () { normalise(); caretLine = currentLine() || caretLine; update(); });
+editor.addEventListener('paste', function (e) {
+  e.preventDefault();
+  document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' '));
+});
+function followCaret() {
+  const el = document.activeElement === editor ? currentLine() : null;
+  if (!el) return;
+  caretLine = el;
+  if (open && el !== line) setOpen(false);
+  update();
+}
+document.addEventListener('selectionchange', followCaret);
+editor.addEventListener('focus', followCaret);
+editor.addEventListener('scroll', update);
+
+/* An empty line under the mouse shows the plus too */
+editor.addEventListener('pointerover', function (e) {
+  if (e.pointerType !== 'mouse') return;
+  const el = e.target.closest('.line');
+  hoverLine = isEmpty(el) ? el : null;
+  update();
+});
+wrap.addEventListener('pointerleave', function () { hoverLine = null; update(); });
+
+document.addEventListener('pointerdown', function (e) {
+  if (!wrap.contains(e.target)) leave();
+  else if (!plus.contains(e.target) && !choices.contains(e.target)) setOpen(false);
+});
+document.addEventListener('focusin', function (e) {
+  if (!wrap.contains(e.target) || e.target.id === 'reset') leave();
+});
+
+function reset() {
+  editor.replaceChildren.apply(editor, START.map(makeLine));
+  leave();
+}
+document.getElementById('reset').addEventListener('click', reset);
+reset();
+</script>
+</body>
+</html>

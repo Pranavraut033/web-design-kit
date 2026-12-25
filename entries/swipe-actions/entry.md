@@ -4,6 +4,7 @@ name: Swipe actions
 also_called: swipe to reveal, swipe to delete, trailing actions
 tier: official
 sources: https://developer.apple.com/documentation/swiftui/view/swipeactions(edge:allowsfullswipe:content:), https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/swipe, https://www.nngroup.com/articles/contextual-swipe/
+originated: Apple=https://www.nngroup.com/articles/contextual-swipe/
 component: list
 behaviour: swipe
 motion: slide

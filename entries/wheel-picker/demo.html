@@ -1,4 +1,4 @@
-<!-- ponytail: a flat projection of the drum drawn inside a phone frame; no haptic tick or click sound per row, and the list does not loop -->
+<!-- ponytail: a flat projection of the drum drawn inside a phone frame; no haptic tick or click sound per row; the mouse wheel stops at the first and last number, so the page around it can scroll on -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -36,7 +36,8 @@ main {
 .hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
 
 
-.phone { width: 260px; padding: 16px 12px; border: 1px solid var(--line); border-radius: 28px; background: var(--bg); }
+.stage { padding: 24px 12px; }   /* room for the phone in a narrow card */
+.phone { width: 260px; max-width: 100%; padding: 16px 12px; border: 1px solid var(--line); border-radius: 28px; background: var(--bg); }
 .title { margin: 0 0 8px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .wheels { position: relative; display: flex; justify-content: center; gap: 8px; }
 .band { position: absolute; left: 8px; right: 8px; top: 50%; height: 36px; margin-top: -18px; border-radius: 8px; background: var(--track); }
@@ -58,7 +59,7 @@ main {
       </div>
     </div>
   </div>
-  <p class="hint">Drag or flick a wheel. Tap a number, scroll, or use arrow keys.</p>
+  <p class="hint">Drag or flick a wheel. Tap a number, scroll, or use arrow keys. Dragging and keys loop round.</p>
 </main>
 <script>
 const ITEM_PX = 36;
@@ -69,8 +70,6 @@ const GLIDE_TAU_S = 0.32;
 const FLICK_ROWS_PER_S = 3;
 const STIFFNESS = 220;
 const DAMPING = 28;
-const RUBBER_RATIO = 0.55;
-const RUBBER_SIZE_ROWS = 3;
 const VELOCITY_WINDOW_MS = 80;
 const MAX_FLICK_ROWS_PER_S = 40;
 const TAP_SLOP_PX = 5;
@@ -98,26 +97,19 @@ function setup(el) {
   el.setAttribute('aria-valuemin', 0);
   el.setAttribute('aria-valuemax', max);
 
-  let pos = Number(el.dataset.start);   // in rows; 7.5 is halfway between 7 and 8
+  let pos = Number(el.dataset.start);   // in rows; 7.5 is halfway between 7 and 8; runs on past the ends
   let v = 0;                            // rows per second
   let target = pos;
   let glide = null;                     // momentum after a flick
   let drag = null;
   let raf = 0, last = 0, wheelSum = 0;
 
-  function clamp(n) { return Math.max(0, Math.min(max, n)); }
-  function band(rows_) { return (1 - 1 / (rows_ * RUBBER_RATIO / RUBBER_SIZE_ROWS + 1)) * RUBBER_SIZE_ROWS; }
-  function unband(off) {
-    const o = Math.min(off, RUBBER_SIZE_ROWS * 0.98);
-    return RUBBER_SIZE_ROWS * o / (RUBBER_RATIO * (RUBBER_SIZE_ROWS - o));
-  }
-  // Position as the finger sees it (no resistance) and as it is drawn.
-  function soften(raw) { return raw < 0 ? -band(-raw) : raw > max ? max + band(raw - max) : raw; }
-  function harden(p) { return p < 0 ? -unband(-p) : p > max ? max + unband(p - max) : p; }
+  function mod(n) { return ((n % count) + count) % count; }
+  function nearest(d) { return mod(d + count / 2) - count / 2; }   // shortest way round the loop
 
   function render() {
     rows.forEach(function (row, i) {
-      const angle = (i - pos) * ITEM_ANGLE_DEG;
+      const angle = nearest(i - pos) * ITEM_ANGLE_DEG;
       if (Math.abs(angle) >= 80) { row.style.visibility = 'hidden'; return; }
       const rad = angle * Math.PI / 180, c = Math.cos(rad);
       const size = 1 - SHRINK_RATIO * (1 - c);
@@ -125,7 +117,7 @@ function setup(el) {
       row.style.transform = 'translateY(' + (RADIUS_PX * Math.sin(rad)) + 'px) scale(' + size + ', ' + (size * c) + ')';
       row.style.opacity = c * c * c;
     });
-    const n = clamp(Math.round(pos));
+    const n = mod(Math.round(pos));
     el.setAttribute('aria-valuenow', n);
     el.setAttribute('aria-valuetext', pad(n));
     if (chosen[el.id] !== n) { chosen[el.id] = n; announce(); }
@@ -140,8 +132,7 @@ function setup(el) {
       const left = (glide.aim - glide.from) * Math.exp(-Math.max(0, now - glide.start) / 1000 / GLIDE_TAU_S);
       pos = glide.aim - left;
       v = left / GLIDE_TAU_S;
-      if (pos < 0 || pos > max) { target = clamp(pos); glide = null; }   // hit an end: bounce
-      else if (Math.abs(left) < 0.005) { pos = target = glide.aim; v = 0; glide = null; render(); raf = 0; return; }
+      if (Math.abs(left) < 0.005) { pos = target = glide.aim; v = 0; glide = null; render(); raf = 0; return; }
     } else {
       while (dt > 0) {
         const h = Math.min(dt, SUBSTEP_S);
@@ -156,7 +147,7 @@ function setup(el) {
   }
   function goTo(n) {
     glide = null;
-    target = clamp(n);
+    target = n;
     if (reduced.matches) { halt(); pos = target; v = 0; render(); return; }
     run();
   }
@@ -167,13 +158,13 @@ function setup(el) {
     const moving = raf !== 0;
     halt();                                  // grab: keep the current position
     v = 0;
-    drag = { id: e.pointerId, y: e.clientY, raw: harden(pos), moved: false, moving: moving,
+    drag = { id: e.pointerId, y: e.clientY, from: pos, moved: false, moving: moving,
       samples: [{ t: e.timeStamp, y: e.clientY }] };
   });
   el.addEventListener('pointermove', function (e) {
     if (!drag || e.pointerId !== drag.id) return;
     if (Math.abs(e.clientY - drag.y) > TAP_SLOP_PX) drag.moved = true;
-    pos = soften(drag.raw - (e.clientY - drag.y) / ITEM_PX);
+    pos = drag.from - (e.clientY - drag.y) / ITEM_PX;
     drag.samples.push({ t: e.timeStamp, y: e.clientY });
     if (drag.samples.length > 20) drag.samples.shift();
     render();
@@ -196,15 +187,12 @@ function setup(el) {
       if (b.t > a.t) speed = -(b.y - a.y) / ITEM_PX / ((b.t - a.t) / 1000);
       speed = Math.max(-MAX_FLICK_ROWS_PER_S, Math.min(MAX_FLICK_ROWS_PER_S, speed));
     }
-    const inside = pos >= 0 && pos <= max;
-    if (!reduced.matches && inside && Math.abs(speed) > FLICK_ROWS_PER_S) {
-      let aim = Math.round(pos + speed * GLIDE_TAU_S);
-      if (aim >= 0 && aim <= max) target = aim;   // lands on a row
-      else target = clamp(aim);                   // runs past the end, then bounces
-      glide = { from: pos, aim: aim, start: performance.now() };
+    if (!reduced.matches && Math.abs(speed) > FLICK_ROWS_PER_S) {
+      target = Math.round(pos + speed * GLIDE_TAU_S);   // lands on a row
+      glide = { from: pos, aim: target, start: performance.now() };
       run();
     } else {
-      v = inside ? speed : 0;
+      v = speed;
       goTo(Math.round(pos));
     }
   }
@@ -213,18 +201,21 @@ function setup(el) {
   el.addEventListener('lostpointercapture', end);
 
   el.addEventListener('wheel', function (e) {
+    if (drag) { e.preventDefault(); return; }
+    const from = raf ? target : Math.round(pos);
+    const room = e.deltaY < 0 ? mod(from) : max - mod(from);   // rows left before the loop starts over
+    if (!room) { wheelSum = 0; return; }                        // at the first or last number the page scrolls on
     e.preventDefault();
-    if (drag) return;
     wheelSum += e.deltaY * (e.deltaMode === 1 ? ITEM_PX : 1);
     const steps = Math.trunc(wheelSum / ITEM_PX);
     if (!steps) return;
     wheelSum -= steps * ITEM_PX;
-    goTo((raf ? target : Math.round(pos)) + steps);
+    goTo(from + Math.max(-room, Math.min(room, steps)));
   }, { passive: false });
 
   el.addEventListener('keydown', function (e) {
     const from = raf ? target : Math.round(pos);
-    const next = { ArrowUp: from + 1, ArrowDown: from - 1, PageUp: from + PAGE_ROWS, PageDown: from - PAGE_ROWS, Home: 0, End: max }[e.key];
+    const next = { ArrowUp: from + 1, ArrowDown: from - 1, PageUp: from + PAGE_ROWS, PageDown: from - PAGE_ROWS, Home: from + nearest(0 - from), End: from + nearest(max - from) }[e.key];
     if (next === undefined) return;
     e.preventDefault();
     if (!drag) goTo(next);

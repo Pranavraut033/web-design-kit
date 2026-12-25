@@ -5,6 +5,8 @@ description: >
   direction (sites, app UI, dashboards, slides, posters): research a brand theme and palette instead of
   falling back on default Claude aesthetics. Not for building a whole marketing page (marketing-website)
   or for polishing or adding to a UI that already has a look (ui-builder, conversion-blocks).
+metadata:
+  author: Pranav Raut
 ---
 
 # Brand-First Design (the "de-Claude" pass)
@@ -112,7 +114,8 @@ Go through all of these:
 2. **Default test:** check it against the list below. Any item from the list that's present needs a reason from the research, stated in writing.
 3. **Contrast test:** every pair you used passes AA, calculated rather than guessed.
 4. **Anchor test:** you can point at the anchor in at least three places (palette, type, and one shape or detail).
-5. **Restraint test:** the accent stays near 10%, and there are no more than 2 typefaces.
+5. **Restraint test:** the accent stays near 10%, and there are no more than 2 typefaces. One status gets one treatment, shown once; the loudest thing on the screen is the most important thing, not a warning badge or a delete button.
+6. **Stranger test:** someone who has never seen the product can read it without the theme being explained. A themed gauge, chart or label must show its value at a glance (2 of 6 looks like a third, not like full), with the plain number or word beside it. If the theme and the meaning pull apart, change the theme. Large areas left empty because nothing was designed for them count as a failure.
 
 ### Default list: never use without a stated reason
 
@@ -125,6 +128,8 @@ Go through all of these:
 - Rounded-2xl white cards with soft drop shadows on every element
 - Glassmorphism or blur panels used as decoration
 - Emoji as icons; generic sparkle or rocket icons
+- One word of the headline in italics or a second color as the only typographic idea
+- Hard offset shadows on cards as a shortcut to "character"
 - A centered hero, then three feature cards, then a CTA band, used as the automatic page layout
 
 The items on this list are allowed. **What's ruled out is using one without having decided to.** If research shows a cream background really suits the brand, such as an old-paper archive, use it and say why.

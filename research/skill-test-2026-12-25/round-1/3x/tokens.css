@@ -1,0 +1,56 @@
+:root {
+  /* surfaces */
+  --bg: #E6EDEA;
+  --surface: #F8FBFA;
+  --sink: #D7E2DD;
+  --tin: #0E4F3C;
+  --tin-raised: #17614B;
+  --rubber: #14211D;
+  --chalk: #EAF3EF;
+
+  /* text */
+  --text: #14211D;
+  --text-muted: #475751;
+  --on-tin: #FFFFFF;
+  --on-tin-muted: #BCD6CB;
+
+  /* marks */
+  --primary: #0E4F3C;
+  --primary-hover: #0A3D2F;
+  --patch: #EB4620;
+  --crayon: #FFD23F;
+  --danger: #A82A0D;
+
+  /* lines */
+  --line: #BECDC6;
+  --control: #667A72;
+  --on-tin-line: #3B7763;
+  --on-tin-control: #A5C7B9;
+  --scrim: rgb(10 30 23 / .45);
+
+  /* 4px scale */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+
+  /* type */
+  --font: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --t-small: 13px;
+  --t-body: 15px;
+  --t-head: 18px;
+  --t-title: 26px;
+  --wide: 120%;
+
+  /* shape */
+  --r: 6px;
+  --r-tin: 16px;
+  --lift: 0 12px 28px rgb(10 30 23 / .24);
+
+  /* motion */
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --quick: 140ms;
+}

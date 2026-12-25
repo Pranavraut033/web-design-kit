@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stackpilot: find the change that raised your cloud bill</title>
+<meta name="description" content="Stackpilot watches your cloud bill and tells developers in Slack which change made it go up. 29 USD a month, with a 14-day trial.">
+<meta property="og:title" content="Your cloud bill went up. Here's the change.">
+<meta property="og:description" content="Stackpilot watches your cloud bill and tells developers in Slack which change made it go up.">
+<!-- [NEEDS: public address] then add canonical, og:url and an absolute og:image pointing at og.png -->
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+  <a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24h11V9h15" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="14" cy="9" r="4.5" fill="var(--red)"/></svg>Stackpilot</a>
+  <a class="toplink" href="#price">$29 a month</a>
+</header>
+<main id="main">
+<section class="hero wrap" aria-labelledby="h1">
+  <div class="intro">
+    <h1 id="h1">Your cloud bill went up. <span>Here’s the change.</span></h1>
+    <div class="ask">
+      <p>Stackpilot watches your cloud bill and tells developers in Slack which change made it go up.</p>
+      <div class="row"><a class="btn" href="start.html">Start 14-day trial</a><span class="terms">29 USD a month<br>14-day trial</span></div>
+    </div>
+  </div>
+  <figure class="replay" id="replay">
+    <div class="readout"><span>Cost per day, November</span><output id="out" for="day"><b>30 Nov</b> $68</output></div>
+    <div class="stage">
+      <div class="plot" role="img" aria-label="Sample chart: daily cost holds near 41 dollars until 17 November, then steps up to about 68 dollars from 18 November.">
+        <svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
+          <path class="ghost" d="M0 200.0 L34.5 195.0 L69.0 195.0 L103.4 200.0 L137.9 190.0 L172.4 195.0 L206.9 200.0 L241.4 195.0 L275.9 190.0 L310.3 195.0 L344.8 200.0 L379.3 195.0 L413.8 195.0 L448.3 190.0 L482.8 200.0 L517.2 195.0 L551.7 195.0 L586.2 195.0 L586.2 60.0 L620.7 60.0 L655.2 55.0 L689.7 60.0 L724.1 65.0 L758.6 60.0 L793.1 60.0 L827.6 55.0 L862.1 60.0 L896.6 60.0 L931.0 65.0 L965.5 60.0 L1000.0 60.0"/>
+          <g class="live"><path class="trace" d="M0 200.0 L34.5 195.0 L69.0 195.0 L103.4 200.0 L137.9 190.0 L172.4 195.0 L206.9 200.0 L241.4 195.0 L275.9 190.0 L310.3 195.0 L344.8 200.0 L379.3 195.0 L413.8 195.0 L448.3 190.0 L482.8 200.0 L517.2 195.0 L551.7 195.0 L586.2 195.0 L586.2 60.0 L620.7 60.0 L655.2 55.0 L689.7 60.0 L724.1 65.0 L758.6 60.0 L793.1 60.0 L827.6 55.0 L862.1 60.0 L896.6 60.0 L931.0 65.0 L965.5 60.0 L1000.0 60.0"/></g>
+        </svg>
+        <span class="ylab" style="top:15.0%">$68</span>
+        <span class="ylab" style="top:48.8%">$41</span>
+        <span class="pen" aria-hidden="true"></span>
+        <span class="flag" style="left:58.62%;top:15.0%">+$27 a day</span>
+      </div>
+      <input id="day" type="range" min="1" max="30" value="30" aria-label="Replay November: choose a day" hidden>
+      <div class="axis" aria-hidden="true"><span>1 Nov</span><span style="left:58.62%">18 Nov</span><span>30 Nov</span></div>
+      <div class="msg card" id="card">
+        <div class="who"><i aria-hidden="true"></i><b>Stackpilot</b><small>in Slack</small></div>
+        <p class="after">Your bill went up <strong>$27 a day</strong> on the <code>worker</code> service.<br>The change: <code>replicas 3 → 12</code>, 17 Nov, 16:40.</p>
+        <p class="before">18 Nov hasn’t happened yet in this replay. Drag forward to see the jump.</p>
+      </div>
+    </div>
+    <figcaption><span id="hint" hidden>Drag across the chart to replay the month. </span>Illustration with sample data, not a screenshot of the product.</figcaption>
+  </figure>
+</section>
+
+<section class="story" aria-labelledby="how">
+  <div class="wrap">
+    <h2 id="how">A total tells you it went up. You need to know what did it.</h2>
+    <div class="steps">
+      <article class="step">
+        <div class="text"><h3>The bill steps up</h3><p>Stackpilot watches your cloud bill, so the jump doesn’t sit there until someone opens the invoice.</p></div>
+        <figure class="shot jump">
+          <svg viewBox="0 0 400 260" aria-hidden="true"><path d="M0 205H190V55H400" fill="none" stroke="var(--red)" stroke-width="7"/></svg>
+          <p class="n1">$41<small>a day, 17 Nov</small></p>
+          <p class="n2">$68<small>a day, 18 Nov</small></p>
+          <figcaption>Illustration, sample data</figcaption>
+        </figure>
+      </article>
+      <article class="step">
+        <div class="text"><h3>It comes down to a change</h3><p>Stackpilot tells you which change made the bill go up. In this sample it is a replica count, raised the afternoon before the jump.</p></div>
+        <figure class="shot changes">
+          <ol>
+            <li class="other"><time>17 Nov 09:12</time><span><code>web</code> new text on the sign-up page</span></li>
+            <li class="other"><time>17 Nov 11:05</time><span><code>api</code> extra request logging</span></li>
+            <li class="hit"><time>17 Nov 16:40</time><span><code>worker</code> more replicas</span>
+              <pre><del>- replicas: 3</del>
+<ins>+ replicas: 12</ins></pre><b>This one: +$27 a day</b></li>
+          </ol>
+          <figcaption>Illustration, sample data</figcaption>
+        </figure>
+      </article>
+      <article class="step">
+        <div class="text"><h3>You hear it in Slack</h3><p>The answer goes to developers where they already talk, so whoever made the change can look at it.</p></div>
+        <figure class="shot slack">
+          <div class="bar"># your-team</div>
+          <div class="msg">
+            <div class="who"><i aria-hidden="true"></i><b>Stackpilot</b><small>9:02</small></div>
+            <p>Your bill went up <strong>$27 a day</strong>.</p>
+            <dl><dt>Service</dt><dd>worker</dd><dt>Change</dt><dd>replicas 3 → 12</dd><dt>When</dt><dd>17 Nov, 16:40</dd><dt>Per day</dt><dd>$41 → $68</dd></dl>
+          </div>
+          <figcaption>Illustration, not a screenshot</figcaption>
+        </figure>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="price wrap" id="price" aria-labelledby="ph">
+  <h2 id="ph"><span>$29</span> a month</h2>
+  <div class="buy">
+    <p>Prices in US dollars. Try it for 14 days first.</p>
+    <a class="btn" href="start.html">Start 14-day trial</a>
+  </div>
+  <div class="gaps">
+    <h3>Details still to be written</h3>
+    <ul>
+      <li>[NEEDS: which cloud providers are supported]</li>
+      <li>[NEEDS: what access Stackpilot needs to your accounts and code]</li>
+      <li>[NEEDS: whether the trial asks for a card, and what happens on day 15]</li>
+      <li>[NEEDS: what one $29 subscription covers, tax, and how to cancel]</li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer class="wrap"><span>Stackpilot</span><span>[NEEDS: company name, contact, privacy notice]</span></footer>
+</body>
+</html>

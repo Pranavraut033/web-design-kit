@@ -4,6 +4,7 @@ name: Floating label input
 also_called: floating label
 tier: official
 sources: https://raw.githubusercontent.com/material-components/material-components-android/master/docs/components/TextField.md
+originated: Matt D. Smith=https://bradfrost.com/blog/post/float-label-pattern/
 component: text field
 behaviour: focus
 motion: slide, scale

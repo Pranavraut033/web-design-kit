@@ -43,6 +43,13 @@ main {
 .status { margin: 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* prefers-reduced-motion is handled in the script: the line stays flat and still. */
+
+.pause {
+  min-width: 96px; min-height: 44px; border: 0; border-radius: 12px; position: relative;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.pause:active { transform: scale(0.97); }
+.pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -54,8 +61,9 @@ main {
       <circle class="stop" cx="278" cy="12" r="2"/>
     </svg>
     <p class="status" id="status"></p>
+    <button class="pause" id="pause" type="button">Pause</button>
   </div>
-  <p class="hint">Nothing to press. The wave travels while the bar fills.</p>
+  <p class="hint">The wave travels while the bar fills.</p>
 </main>
 <script>
 const FILL_MS = 7000;
@@ -73,9 +81,13 @@ const wave = document.getElementById('wave');
 const active = document.getElementById('active');
 const rest = document.getElementById('rest');
 const status = document.getElementById('status');
+const pause = document.getElementById('pause');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-const start = performance.now();
+let start = performance.now();
+let raf = 0;
+let paused = false;
+let pausedAt = 0;
 let shown = -1;
 
 function clamp(n) { return Math.max(0, Math.min(1, n)); }
@@ -104,9 +116,17 @@ function draw(now) {
     wave.setAttribute('aria-valuenow', percent);
     status.textContent = percent === 100 ? 'Downloaded' : 'Downloading ' + percent + '%';
   }
-  requestAnimationFrame(draw);
+  raf = requestAnimationFrame(draw);
 }
-requestAnimationFrame(draw);
+pause.addEventListener('click', function () {
+  paused = !paused;
+  pause.textContent = paused ? 'Play' : 'Pause';
+  cancelAnimationFrame(raf);
+  if (paused) { pausedAt = performance.now(); return; }
+  start += performance.now() - pausedAt;   // go on from where it stopped
+  raf = requestAnimationFrame(draw);
+});
+raf = requestAnimationFrame(draw);
 </script>
 </body>
 </html>

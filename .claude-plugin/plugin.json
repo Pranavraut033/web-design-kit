@@ -1,8 +1,9 @@
 {
   "name": "web-design-kit",
   "displayName": "Web Design Kit",
-  "description": "Fifteen skills for building marketing websites: one conductor (marketing-website, with a fast mode) plus brand, copy, media, components, 145 UI interactions with demos, accessibility, speed, search, privacy, legal drafts and launch.",
-  "version": "0.3.2",
+  "description": "Sixteen skills that stop a coding agent from making generic UI. They cover the jobs a design team splits up: brand, words, components, motion (219 interactions with demos), accessibility, speed and launch. For a marketing site, marketing-website runs them in order.",
+  "version": "0.4.6",
+  "license": "MIT",
   "author": { "name": "Pranav Raut", "url": "https://github.com/Pranavraut033" },
   "homepage": "https://github.com/Pranavraut033/web-design-kit",
   "repository": "https://github.com/Pranavraut033/web-design-kit",

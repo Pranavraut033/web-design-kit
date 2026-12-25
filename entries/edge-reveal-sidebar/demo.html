@@ -1,0 +1,182 @@
+<!-- ponytail: watches the edge of a small drawn window, with a wider zone because the pointer does not stop there; the shortcut is the [ key and works only while focus is in this demo; no resizing of the sidebar -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edge-reveal sidebar</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root { --slide-ms: 220ms; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.window {
+  width: 100%; overflow: hidden; border: 1px solid var(--muted); border-radius: 12px;
+  background: var(--bg); font-size: 14px;
+}
+.bar { display: flex; align-items: center; padding-left: 14px; border-bottom: 1px solid var(--line); }
+button {
+  height: 44px; border: 0; border-radius: 8px; background: none; color: inherit;
+  font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.toggle { width: 44px; padding: 0; display: grid; place-items: center; }
+.toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.toggle .pane { stroke: none; }
+.toggle[aria-pressed="true"] .pane { fill: currentColor; }
+.body { position: relative; height: 192px; overflow: hidden; }
+.content {
+  height: 100%; padding: 16px;
+  transition: margin-left var(--slide-ms) cubic-bezier(0.2, 0, 0, 1);
+}
+.content h2 { margin: 0 0 12px; font-size: 16px; }
+.content i { display: block; height: 8px; margin-bottom: 12px; border-radius: 4px; background: var(--track); }
+.content i:last-child { width: 60%; }
+.sidebar {
+  position: absolute; left: 0; top: 0; bottom: 0; width: var(--sidebar-px); padding: 8px;
+  background: var(--surface); border-right: 1px solid var(--muted);
+  transform: translateX(-100%); transition: transform var(--slide-ms) cubic-bezier(0.2, 0, 0, 1);
+}
+.window.peek .sidebar, .window.pinned .sidebar { transform: none; }
+.window.pinned .content { margin-left: var(--sidebar-px); }
+.sidebar button { display: block; width: 100%; padding: 0 10px; text-align: left; }
+.sidebar button[aria-current] { background: var(--track); font-weight: 500; }
+@media (hover: hover) { .sidebar button:hover, .toggle:hover { background: var(--track); } }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .content { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="window" id="window">
+      <div class="bar">
+        <button class="toggle" id="toggle" type="button" aria-label="Keep sidebar open" aria-keyshortcuts="[" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="pane" x="3" y="5" width="7" height="14"/><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 5v14"/></svg>
+        </button>
+      </div>
+      <div class="body">
+        <div class="content"><h2 id="heading">Today</h2><i></i><i></i><i></i><i></i></div>
+        <nav class="sidebar" id="sidebar" aria-label="Places" inert>
+          <button type="button" aria-current="page">Today</button>
+          <button type="button">Trips</button>
+          <button type="button">Recipes</button>
+          <button type="button">Notes</button>
+        </nav>
+      </div>
+    </div>
+    <p class="status" id="status" aria-live="polite">Sidebar hidden</p>
+  </div>
+  <p class="hint">Move the pointer to the left edge of the small window, or tap there. The button or the [ key keeps the sidebar open.</p>
+</main>
+<script>
+const EDGE_PX = 12;
+const TOUCH_EDGE_PX = 24;
+const CLOSE_DELAY_MS = 250;
+const SIDEBAR_PX = 136;
+const CONTENT_MIN_PX = 96;
+
+const win = document.getElementById('window');
+const toggle = document.getElementById('toggle');
+const sidebar = document.getElementById('sidebar');
+const heading = document.getElementById('heading');
+const status = document.getElementById('status');
+
+win.style.setProperty('--sidebar-px', 'min(' + SIDEBAR_PX + 'px, 100% - ' + CONTENT_MIN_PX + 'px)');
+
+const LABELS = { hidden: 'Sidebar hidden', peek: 'Sidebar peeking', pinned: 'Sidebar fixed open' };
+let state = 'hidden';
+let timer = 0;
+
+function set(next) {
+  clearTimeout(timer);
+  timer = 0;
+  if (next === state) return;
+  state = next;
+  if (state === 'hidden' && sidebar.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+  sidebar.inert = state === 'hidden';
+  win.classList.toggle('peek', state === 'peek');
+  win.classList.toggle('pinned', state === 'pinned');
+  toggle.setAttribute('aria-pressed', state === 'pinned');
+  status.textContent = LABELS[state];
+}
+
+function closeSoon() {
+  if (state === 'peek' && !timer) timer = setTimeout(set, CLOSE_DELAY_MS, 'hidden');
+}
+
+function fromLeft(e) { return e.clientX - win.getBoundingClientRect().left; }
+
+// The position decides, not enter and leave on the sidebar, because the sidebar is moving.
+function track(e) {
+  if (e.pointerType === 'touch' || state === 'pinned') return;
+  const x = fromLeft(e);
+  if (x <= EDGE_PX || (state === 'peek' && x <= sidebar.offsetWidth)) set('peek');
+  else closeSoon();
+}
+win.addEventListener('pointerenter', track);
+win.addEventListener('pointermove', track);
+win.addEventListener('pointerleave', function (e) {
+  if (e.pointerType === 'touch') return;
+  if (state === 'hidden' && fromLeft(e) <= EDGE_PX) set('peek');  // a fast move can jump right over the zone
+  closeSoon();
+});
+
+// The tap that opens the sidebar must not also press the item that slides in under the finger.
+let startedHidden = false;
+document.addEventListener('pointerdown', function () { startedHidden = state === 'hidden'; });
+document.addEventListener('pointerup', function (e) {
+  if (e.pointerType !== 'touch' || state === 'pinned' || toggle.contains(e.target)) return;
+  const x = fromLeft(e);
+  if (!win.contains(e.target)) set('hidden');
+  else if (x <= TOUCH_EDGE_PX) set('peek');
+  else if (x > sidebar.offsetWidth) set('hidden');
+});
+
+function togglePin() { set(state === 'pinned' ? 'hidden' : 'pinned'); }
+toggle.addEventListener('click', togglePin);
+document.addEventListener('keydown', function (e) {
+  if (e.key === '[' && !e.repeat && !e.metaKey) togglePin();
+  else if (e.key === 'Escape' && state === 'peek') set('hidden');
+});
+
+sidebar.addEventListener('click', function (e) {
+  const item = e.target.closest('button');
+  if (!item || (startedHidden && e.detail > 0)) return;
+  sidebar.querySelector('[aria-current]').removeAttribute('aria-current');
+  item.setAttribute('aria-current', 'page');
+  heading.textContent = item.textContent;
+  status.textContent = item.textContent + ' opened';
+});
+</script>
+</body>
+</html>

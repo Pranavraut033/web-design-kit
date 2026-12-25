@@ -4,6 +4,7 @@ name: Context menu with preview
 also_called: peek and pop, haptic touch preview, touch and hold, quick actions
 tier: official
 sources: https://developer.apple.com/design/human-interface-guidelines/context-menus, https://developer.apple.com/design/human-interface-guidelines/gestures, https://support.apple.com/guide/iphone/perform-quick-actions-iphcc8f419db/ios
+originated: Apple=https://www.apple.com/uk/newsroom/2015/09/09Apple-Introduces-iPhone-6s-iPhone-6s-Plus/
 component: menu
 behaviour: hold
 motion: lift, dim

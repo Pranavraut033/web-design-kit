@@ -1,0 +1,217 @@
+<!-- ponytail: one object, always selected, and one menu of five blend modes; the wait before a preview is a constant, not a user setting; on touch the first tap previews and the second keeps -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live preview on hover</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root { --tint-ms: 120ms; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* The menu opens beside the picture, never over it. Its space is reserved. */
+.editor { width: 100%; height: 280px; display: grid; grid-template-columns: 1fr 132px; gap: 12px; }
+.left { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.right { position: relative; }
+.picture {
+  position: relative; flex: 1; overflow: hidden; isolation: isolate; border-radius: 12px;
+  background: linear-gradient(var(--danger) 0 34%, var(--track) 34% 67%, var(--muted) 67%);
+}
+.object {
+  position: absolute; inset: 0; width: min(84px, 100% - 16px); height: 150px; margin: auto;
+  border-radius: 42px; background: var(--accent);
+}
+button {
+  min-height: 44px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: inherit; font: inherit; font-size: 14px; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.trigger { width: 100%; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; }
+.trigger svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; }
+.menu {
+  position: absolute; left: 0; right: 0; top: 50px; padding: 4px;
+  background: var(--surface); border: 1px solid var(--muted); border-radius: 12px; outline: none;
+}
+.menu[hidden] { display: none; }
+.menu button {
+  display: flex; align-items: center; width: 100%; padding: 0 8px 0 0; border: 0; border-radius: 8px;
+  text-align: left; transition: background-color var(--tint-ms) cubic-bezier(0.2, 0, 0, 1);
+}
+.menu button::before { content: ""; width: 26px; text-align: center; }
+.menu button[aria-checked="true"]::before { content: "\2713"; }
+.menu button.active { background: var(--track); }
+.menu button:focus-visible { outline-offset: -2px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .menu button { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="editor">
+      <div class="left">
+        <div class="picture" role="img" aria-label="A pill shape over three bands of colour"><div class="object" id="object"></div></div>
+        <button id="undo" type="button">Undo</button>
+      </div>
+      <div class="right">
+        <button class="trigger" id="trigger" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span id="value"></span>
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+        </button>
+        <div class="menu" id="menu" role="menu" aria-label="Blend mode" tabindex="-1" hidden></div>
+      </div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Open the menu and move over the options. Click to keep one, or move away. Arrow keys, Enter and Escape work too.</p>
+</main>
+<script>
+const PREVIEW_DELAY_MS = 80;
+const MODES = ['Normal', 'Multiply', 'Screen', 'Difference', 'Luminosity'];
+
+const object = document.getElementById('object');
+const trigger = document.getElementById('trigger');
+const value = document.getElementById('value');
+const menu = document.getElementById('menu');
+const undo = document.getElementById('undo');
+const status = document.getElementById('status');
+
+let kept = 0;        // the option that is really set
+let active = -1;     // the option under the pointer or the arrow keys
+let timer = 0;
+let touch = false;
+const history = [];  // kept choices only, never previews
+
+const items = MODES.map(function (mode, i) {
+  const item = document.createElement('button');
+  item.type = 'button';
+  item.tabIndex = -1;
+  item.textContent = mode;
+  item.setAttribute('role', 'menuitemradio');
+  item.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch') activate(i, PREVIEW_DELAY_MS); });
+  item.addEventListener('pointerdown', function (e) { touch = e.pointerType === 'touch'; });
+  item.addEventListener('click', function (e) {
+    if (touch && e.detail > 0 && active !== i) activate(i, 0);
+    else keep(i);
+  });
+  menu.append(item);
+  return item;
+});
+
+function look(i) { object.style.mixBlendMode = MODES[i].toLowerCase(); }
+
+function render() {
+  look(kept);
+  value.textContent = MODES[kept];
+  trigger.setAttribute('aria-label', 'Blend mode: ' + MODES[kept]);
+  items.forEach(function (item, i) { item.setAttribute('aria-checked', i === kept); });
+}
+
+function mark(i) {
+  clearTimeout(timer);
+  active = i;
+  items.forEach(function (item, n) { item.classList.toggle('active', n === i); });
+  (items[i] || menu).focus({ preventScroll: true });
+}
+
+function preview(i) {
+  look(i);
+  status.textContent = 'Previewing ' + MODES[i];
+}
+
+function activate(i, delay) {
+  mark(i);
+  if (delay) timer = setTimeout(preview, delay, i);
+  else preview(i);
+}
+
+function restore() {
+  mark(-1);
+  look(kept);
+  status.textContent = 'Still ' + MODES[kept];
+}
+
+function open() {
+  menu.hidden = false;
+  trigger.setAttribute('aria-expanded', 'true');
+  mark(kept);
+}
+
+function close() {
+  restore();
+  menu.hidden = true;
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.focus({ preventScroll: true });
+}
+
+function keep(i) {
+  if (i !== kept) history.push(kept);
+  kept = i;
+  close();
+  render();
+  status.textContent = 'Kept ' + MODES[i];
+}
+
+trigger.addEventListener('click', function () { if (menu.hidden) open(); else close(); });
+trigger.addEventListener('keydown', function (e) {
+  if (menu.hidden && e.key === 'ArrowDown') { e.preventDefault(); open(); }
+});
+
+menu.addEventListener('pointerleave', function (e) {
+  if (e.pointerType !== 'touch' && !menu.hidden) restore();
+});
+menu.addEventListener('keydown', function (e) {
+  const n = MODES.length;
+  if (e.key === 'ArrowDown') activate((active + 1) % n, PREVIEW_DELAY_MS);
+  else if (e.key === 'ArrowUp') activate(active < 1 ? n - 1 : active - 1, PREVIEW_DELAY_MS);
+  else if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'Delete') close();
+  else if (e.key === 'Tab') return close();  // back on the menu button first, then Tab moves on from there
+  else return;
+  e.preventDefault();
+});
+document.addEventListener('pointerdown', function (e) {
+  if (!menu.hidden && !menu.contains(e.target) && !trigger.contains(e.target)) close();
+});
+
+undo.addEventListener('click', function () {
+  if (!history.length) { status.textContent = 'Nothing to undo'; return; }
+  kept = history.pop();
+  render();
+  status.textContent = 'Back to ' + MODES[kept];
+});
+
+render();
+</script>
+</body>
+</html>

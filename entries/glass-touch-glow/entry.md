@@ -4,6 +4,7 @@ name: Glass flex and glow on touch
 also_called: interactive glass, Liquid Glass interactive
 tier: official
 sources: https://developer.apple.com/videos/play/wwdc2025/219/
+originated: Apple=https://developer.apple.com/videos/play/wwdc2025/219/
 component: button
 behaviour: tap, drag
 motion: flex, glow

@@ -4,6 +4,7 @@ name: Ripple
 also_called: ink ripple, touch ripple, state layer
 tier: official
 sources: https://developer.android.com/reference/android/graphics/drawable/RippleDrawable, https://raw.githubusercontent.com/material-components/material-web/main/docs/components/ripple.md
+popularised: Material Design=https://blog.logrocket.com/designing-ripple-effect-ui-feedback/
 component: button
 behaviour: tap
 motion: ripple

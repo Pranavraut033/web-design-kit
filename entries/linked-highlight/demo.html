@@ -1,0 +1,166 @@
+<!-- ponytail: a drawn map with four made-up places; clicking a row to select or open it, and a preference to turn the highlight off, are left out -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linked highlighting</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.map {
+  position: relative; overflow: hidden; width: 100%; height: 140px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+}
+.map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map path { fill: none; stroke: var(--line); stroke-width: 5px; vector-effect: non-scaling-stroke; }
+.map ellipse { fill: var(--track); }
+/* No transitions on the highlight: both ends must change in the same frame. */
+.pin {
+  position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+  display: grid; place-items: center; cursor: default; -webkit-tap-highlight-color: transparent;
+}
+.pin span {
+  width: 26px; height: 26px; border: 2px solid var(--muted); border-radius: 50%;
+  background: var(--surface); color: var(--text);
+  font-size: 13px; font-weight: 600; line-height: 22px; text-align: center;
+}
+.pin.on { z-index: 1; }
+.pin.on span {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+  outline: 3px solid var(--text); outline-offset: 1px; transform: scale(var(--pin-scale, 1.25));
+}
+.list { width: 100%; margin: 0; padding: 0; list-style: none; }
+.row {
+  width: 100%; height: 44px; padding: 0 10px; display: flex; align-items: center; gap: 10px;
+  border: 0; border-radius: 10px; background: none; color: var(--text);
+  font: inherit; font-size: 15px; text-align: left; cursor: default;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.row b { width: 1em; font-weight: 600; }
+.row.on { background: var(--track); }
+.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pin.on span { transform: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="map" id="map">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <ellipse cx="47" cy="50" rx="13" ry="16"/>
+        <path d="M0 40 L25 30 L60 22 L100 30"/>
+        <path d="M25 30 L32 74 L30 100"/>
+        <path d="M32 74 L68 66 L100 78"/>
+        <path d="M60 0 L60 22 L68 66 L66 100"/>
+      </svg>
+      <p class="sr" id="status" aria-live="polite"></p>
+    </div>
+    <ul class="list" id="list" aria-label="Stops on the trip"></ul>
+  </div>
+  <p class="hint">Point at a row and watch the map. Tap a row, or use Tab and the arrow keys.</p>
+</main>
+<script>
+const PIN_SCALE = 1.25;
+// left and top are percentages of the map. The list order is not the order on the map.
+const PLACES = [
+  { name: 'Harbour walk', where: 'lower right', left: 82, top: 72 },
+  { name: 'Lunch by the lake', where: 'middle', left: 47, top: 50 },
+  { name: 'Old mill', where: 'upper left', left: 18, top: 32 },
+  { name: 'Hill viewpoint', where: 'upper right', left: 72, top: 24 }
+];
+
+const map = document.getElementById('map');
+const list = document.getElementById('list');
+const status = document.getElementById('status');
+
+map.style.setProperty('--pin-scale', PIN_SCALE);
+
+let pointed = -1;  // under the pointer, or last tapped
+let focused = -1;  // reached with the keyboard
+
+const pins = [];
+const rows = PLACES.map(function (place, i) {
+  const pin = document.createElement('div');
+  pin.className = 'pin';
+  pin.setAttribute('aria-hidden', 'true');  // the row carries the same information
+  pin.style.left = place.left + '%';
+  pin.style.top = place.top + '%';
+  pin.innerHTML = '<span>' + (i + 1) + '</span>';
+  map.append(pin);
+  pins.push(pin);
+
+  const li = document.createElement('li');
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'row';
+  row.innerHTML = '<b>' + (i + 1) + '</b>' + place.name;
+  li.append(row);
+  list.append(li);
+
+  [pin, row].forEach(function (el) {
+    el.addEventListener('pointerenter', function () { pointed = i; update(); });
+    el.addEventListener('pointerleave', function (e) {
+      if (e.pointerType === 'touch') return;  // lifting a finger keeps the tapped match lit
+      pointed = -1; update();
+    });
+  });
+  row.addEventListener('focus', function () {
+    if (row.matches(':focus-visible')) { pointed = -1; focused = i; update(); }  // the latest input wins
+  });
+  row.addEventListener('blur', function () { focused = -1; update(); });
+  row.addEventListener('keydown', function (e) {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    if (rows[i + step]) rows[i + step].focus();
+  });
+  return row;
+});
+
+function update() {
+  const active = pointed >= 0 ? pointed : focused;
+  rows.forEach(function (row, i) { row.classList.toggle('on', i === active); });
+  pins.forEach(function (pin, i) { pin.classList.toggle('on', i === active); });
+  status.textContent = active < 0 ? '' : PLACES[active].name + ' is lit on the map, ' + PLACES[active].where;
+}
+
+// A tap anywhere else switches the highlight off.
+document.addEventListener('pointerdown', function (e) {
+  if (e.target.closest('.row, .pin')) return;
+  pointed = -1; update();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Today · Evenly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23173b4a'/%3E%3Crect x='4' y='11' width='24' height='10' rx='5' fill='%23c8f031'/%3E%3Cpath d='M12 9v14M20 9v14' stroke='%23101f1d' stroke-width='1.5'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <p class="brand"><span class="mark" aria-hidden="true"><i></i></span>Evenly</p>
+  <p class="date" id="todayLabel"></p>
+  <button class="btn btn-primary" type="button" id="addBtn" aria-haspopup="dialog">New habit</button>
+</header>
+
+<main>
+  <p class="alert" id="storeError" role="alert" hidden>This browser is blocking storage, so changes will be lost when you close the page.</p>
+
+  <section class="level" aria-labelledby="dayTitle">
+    <div class="level-text">
+      <h1 id="dayTitle">Today</h1>
+      <p class="score"><span class="roll" id="doneNum">0</span> <span>of <span id="dueNum">0</span> done</span></p>
+    </div>
+    <div class="vial" aria-hidden="true">
+      <div class="bubble" id="bubble"></div>
+      <span class="grad g1"></span><span class="grad g2"></span>
+    </div>
+    <p class="level-note" id="levelNote" role="status"></p>
+  </section>
+
+  <div class="columns">
+    <section class="panel today" aria-labelledby="listTitle">
+      <div class="panel-head">
+        <h2 id="listTitle">Habits for today</h2>
+        <button class="btn btn-ghost" type="button" id="backToday" hidden>Back to today</button>
+      </div>
+      <ul class="habits" id="habitList"></ul>
+      <p class="rest" id="restNote" hidden></p>
+      <div class="empty" id="emptyState" hidden>
+        <p><strong>No habits yet.</strong> Add one and it shows up here on the days you pick.</p>
+        <button class="btn btn-primary" type="button" data-add>Add a habit</button>
+      </div>
+    </section>
+
+    <section class="panel streaks" aria-labelledby="streakTitle">
+      <div class="panel-head"><h2 id="streakTitle">Streaks</h2><p class="hint">Scheduled days in a row</p></div>
+      <table>
+        <thead><tr><th scope="col">Habit</th><th scope="col" class="num">Now</th><th scope="col" class="num">Best</th><th scope="col">Last 30 days</th></tr></thead>
+        <tbody id="streakRows"></tbody>
+      </table>
+      <p class="empty-line" id="streakEmpty" hidden>Streaks appear once you have a habit.</p>
+    </section>
+
+    <section class="panel month" aria-labelledby="monthTitle">
+      <div class="panel-head"><h2 id="monthTitle">Last 30 days</h2><p class="hint" id="monthRange"></p></div>
+      <dl class="stats">
+        <div><dt>Completed</dt><dd id="statRate"></dd><dd class="sub" id="statDelta"></dd></div>
+        <div><dt>Full days</dt><dd id="statFull"></dd><dd class="sub">everything done</dd></div>
+        <div><dt>Strongest day</dt><dd id="statBest"></dd><dd class="sub" id="statBestSub"></dd></div>
+      </dl>
+      <div class="cal-head" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div class="cal" id="cal" role="group" aria-label="Choose a day to view or correct it. Arrow keys move between days."></div>
+      <p class="hint">Each day fills with the share of habits done. Select a day to see it or fix a missed tick.</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <p>Showing sample data. Your changes are saved in this browser only.</p>
+  <button class="btn btn-ghost" type="button" id="resetBtn">Reset sample data</button>
+</footer>
+
+<dialog id="addDialog" aria-labelledby="addTitle">
+  <form id="addForm" novalidate>
+    <h2 id="addTitle">New habit</h2>
+    <label for="nameInput">Name</label>
+    <input id="nameInput" name="name" maxlength="48" autocomplete="off" aria-describedby="formError">
+    <fieldset>
+      <legend>Repeat on</legend>
+      <div class="days" id="dayPicker"></div>
+    </fieldset>
+    <p class="form-error" id="formError" role="alert"></p>
+    <div class="actions">
+      <button class="btn btn-ghost" type="button" id="cancelAdd">Cancel</button>
+      <button class="btn btn-primary" type="submit">Add habit</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast-wrap" role="status">
+  <div class="toast" id="toast" hidden>
+    <span id="toastText"></span>
+    <button type="button" id="undoBtn">Undo</button>
+    <button type="button" id="toastClose" aria-label="Dismiss message">×</button>
+  </div>
+</div>
+
+<noscript><p class="alert">Evenly needs JavaScript to show your habits.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>

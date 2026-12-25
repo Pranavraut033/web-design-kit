@@ -4,6 +4,7 @@ name: Double-tap to like
 also_called: heart burst
 tier: standard
 sources: unverified
+originated: Instagram=https://thenextweb.com/news/instagram-updates-to-add-double-tap-likes-and-improved-comments
 component: image
 behaviour: tap
 motion: scale, fade

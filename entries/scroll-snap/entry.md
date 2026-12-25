@@ -36,6 +36,7 @@ Starting values tuned by eye. None is taken from a platform source unless its ro
 | `STIFFNESS` | 200 | Spring pull to the stop |
 | `DAMPING` | 28 | Spring braking |
 | `WHEEL_END_MS` | 120 | Quiet time that ends a wheel gesture |
+| `WHEEL_PASS_CLIPS` | 3 | Clips' worth of wheel travel in one gesture before the page scrolls instead |
 | `MAX_STEP_S` | 0.004 | Longest physics slice, in seconds |
 | `VELOCITY_WINDOW_MS` | 80 | How much recent finger travel sets the release speed |
 | `MAX_FLING_PX_PER_S` | 4000 | Cap on the release speed |

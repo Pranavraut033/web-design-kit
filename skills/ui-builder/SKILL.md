@@ -1,6 +1,8 @@
 ---
 name: ui-builder
 description: Polish an existing app UI (Tailwind CSS, or plain CSS that can move to Tailwind v4) into a consistent, accessible, reusable component set — audit the current screens, set up design tokens, build or extract a small component library, apply it across screens, check every state, keyboard and contrast rule and dark mode, then verify by running the app and taking screenshots. Use whenever the user says "polish the UI", "make reusable components", "clean up the styling", "make this app look professional", "the app UI looks off / inconsistent", "extract a component library", "set up design tokens", "tidy the Tailwind classes", "add dark mode properly", "fix the spacing", "make this screen feel premium", or asks for a UI pass on a web, Tauri or Electron app, even if they don't name Tailwind or components. Not for a brand-new visual design from scratch with no UI to start from, not for redesigning a marketing or landing page (marketing-website), and not for back-end work.
+metadata:
+  author: Pranav Raut
 ---
 
 # UI Builder

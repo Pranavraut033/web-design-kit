@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stackpilot: find the change that raised your cloud bill</title>
+<meta name="description" content="Stackpilot watches your cloud bill and tells your developers in Slack which change made it go up. 29 USD a month, 14 day trial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,750&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="script.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top wrap">
+  <span class="brand">Stackpilot</span>
+  <nav aria-label="Main">
+    <a class="navlink" href="#how">How it works</a>
+    <a class="navlink" href="#pricing">Pricing</a>
+    <a class="btn small" href="#start" data-trial>Start 14-day trial</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero wrap">
+    <div>
+      <h1>Your cloud bill went up. <em>Here is the change that did it.</em></h1>
+      <p class="lede">Stackpilot watches your cloud bill and tells your developers in Slack which change made it go up.</p>
+
+      <form class="trial" id="start" novalidate>
+        <label for="email">Work email</label>
+        <div class="row">
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required aria-describedby="msg">
+          <button class="btn" type="submit">Start 14-day trial</button>
+        </div>
+        <p class="msg" id="msg" role="status"></p>
+        <p class="terms">14 day trial. 29 USD a month.</p>
+        <noscript><p class="terms">Turn on JavaScript to start a trial.</p></noscript>
+      </form>
+    </div>
+
+    <figure class="demo">
+      <div class="chart">
+        <p class="chart-title">Daily cloud spend</p>
+        <svg viewBox="0 0 400 170" role="img" aria-label="Illustration: daily spend stays flat, then steps up right after a deploy.">
+          <path class="grid" d="M0 40H400M0 85H400M0 130H400"/>
+          <path class="area" d="M0 126 L45 122 L90 128 L135 120 L180 124 L225 119 L250 122 L280 62 L320 55 L360 58 L400 50 V170 H0Z"/>
+          <path class="line" pathLength="1" d="M0 126 L45 122 L90 128 L135 120 L180 124 L225 119 L250 122 L280 62 L320 55 L360 58 L400 50"/>
+          <path class="mark" d="M250 18V170"/>
+          <circle class="dot" cx="250" cy="122" r="6"/>
+          <text x="242" y="24" text-anchor="end">deploy</text>
+        </svg>
+      </div>
+      <div class="slack">
+        <p class="who"><strong>Stackpilot</strong> <span class="tag">APP</span> <span class="chan">#cloud-costs</span></p>
+        <p>Spend went up after a change.</p>
+        <dl>
+          <dt>Change</dt><dd><code>Raise worker replicas from 3 to 12</code></dd>
+          <dt>Service</dt><dd>image-worker</dd>
+          <dt>Effect</dt><dd class="up">about +41 USD a day</dd>
+        </dl>
+      </div>
+      <figcaption>Example alert with made-up data.</figcaption>
+    </figure>
+  </section>
+
+  <section class="band" id="how">
+    <div class="wrap">
+      <h2>From a higher bill to a named change</h2>
+      <ol class="steps">
+        <li><h3>It watches the bill</h3><p>Stackpilot keeps an eye on your cloud spend, so nobody has to remember to open the billing console.</p></li>
+        <li><h3>It finds the change</h3><p>When the cost goes up, Stackpilot works out which change made it go up.</p></li>
+        <li><h3>It tells your developers</h3><p>The answer arrives in Slack, where the people who can fix it are already talking.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="wrap why">
+    <h2>A total tells you how much. Developers need to know what.</h2>
+    <p>A bill that is higher than last month starts a search through dashboards, deploy logs and memory. Stackpilot starts you at the other end, with the change. Then you decide: keep it because it is worth the money, fix it, or roll it back.</p>
+  </section>
+
+  <section class="band" id="pricing">
+    <div class="wrap pricing">
+      <div>
+        <h2>One price</h2>
+        <p>Try it for 14 days and see what it tells you about your own bill.</p>
+      </div>
+      <div class="card">
+        <p class="price"><span>29 USD</span> a month</p>
+        <ul>
+          <li>Watches your cloud bill</li>
+          <li>Names the change that raised it</li>
+          <li>Alerts your developers in Slack</li>
+          <li>14 day trial</li>
+        </ul>
+        <a class="btn" href="#start" data-trial>Start 14-day trial</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <span class="brand">Stackpilot</span>
+  <span>Know which change raised the bill.</span>
+</footer>
+</body>
+</html>

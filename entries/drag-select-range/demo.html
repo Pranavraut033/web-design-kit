@@ -1,0 +1,275 @@
+<!-- ponytail: one fixed month; left out: Cmd/Ctrl-click for single extra days, copy and paste, and dragging into the next month. A touch that moves before the hold is up scrolls the page by script, without the glide of a native scroll -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag to select a range</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.head { width: 100%; display: flex; justify-content: space-between; align-items: baseline; }
+.head b { font-weight: 600; }
+.head span { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.calendar { width: 100%; user-select: none; -webkit-user-select: none; }
+.names, .week { display: grid; grid-template-columns: repeat(7, 1fr); }
+.names { font-size: 12px; color: var(--muted); text-align: center; }
+.grid { touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.week { height: 40px; padding: 1px 0; }
+.day {
+  display: flex; align-items: center; justify-content: center; font-size: 14px;
+  cursor: pointer; transition: background-color 80ms ease-out;
+}
+.day:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.day.busy { color: var(--muted); text-decoration: line-through; }
+.day.sel { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.day.first { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+.day.last { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+.grid:focus, .day:focus { outline: none; }
+.day:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.day.sel:focus-visible { outline-color: var(--on-accent); outline-offset: -5px; }
+.actions { width: 100%; display: flex; gap: 8px; }
+.actions button {
+  flex: 1; height: 44px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer;
+}
+.actions button:disabled { color: var(--muted); cursor: default; }
+.actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .day { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="head"><b>March</b><span id="count" aria-hidden="true"></span></div>
+    <div class="calendar">
+      <div class="names" aria-hidden="true"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+      <div class="grid" id="grid" role="grid" tabindex="-1" aria-label="March" aria-multiselectable="true"></div>
+    </div>
+    <div class="actions">
+      <button id="mark" type="button">Mark busy</button>
+      <button id="clear" type="button">Clear</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Press a day and drag to another. On touch, hold first. Keys: Shift+arrows extend, Esc clears.</p>
+</main>
+<script>
+const DAY_COUNT = 31;       // days in the month
+const BLANK_COUNT = 2;      // empty cells before day 1
+const HOLD_MS = 350;        // touch: hold this long before the swipe selects
+const HOLD_SLOP_PX = 8;     // touch: moving further than this before that is a scroll
+
+const stage = document.getElementById('stage');
+const grid = document.getElementById('grid');
+const count = document.getElementById('count');
+const status = document.getElementById('status');
+const markBtn = document.getElementById('mark');
+const clearBtn = document.getElementById('clear');
+const cells = [];
+const busy = new Set();
+let anchor = -1;            // day where the range started, -1 when nothing is selected
+let head = -1;              // day at its other end; may be before the anchor
+let cursor = 0;             // day that Tab lands on
+let press = null;
+let raf = 0;
+
+const rowCount = Math.ceil((BLANK_COUNT + DAY_COUNT) / 7);
+for (let r = 0; r < rowCount; r++) {
+  const week = document.createElement('div');
+  week.className = 'week';
+  week.setAttribute('role', 'row');
+  for (let c = 0; c < 7; c++) {
+    const cell = document.createElement('div');
+    const day = r * 7 + c - BLANK_COUNT;
+    cell.setAttribute('role', 'gridcell');
+    if (day >= 0 && day < DAY_COUNT) {
+      cell.className = 'day';
+      cell.textContent = day + 1;
+      cells[day] = cell;
+    }
+    week.append(cell);
+  }
+  grid.append(week);
+}
+
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+function from() { return Math.min(anchor, head); }
+function to() { return Math.max(anchor, head); }
+function size() { return anchor < 0 ? 0 : to() - from() + 1; }
+function range() {
+  const n = size();
+  if (!n) return 'No days selected';
+  return (n === 1 ? from() + 1 + ' March' : from() + 1 + ' to ' + (to() + 1) + ' March') + ', ' + n + (n === 1 ? ' day' : ' days');
+}
+function allBusy() {
+  if (anchor < 0) return false;
+  for (let d = from(); d <= to(); d++) if (!busy.has(d)) return false;
+  return true;
+}
+
+function render() {
+  raf = 0;
+  cells.forEach(function (cell, d) {
+    const sel = anchor >= 0 && d >= from() && d <= to();
+    const col = (d + BLANK_COUNT) % 7;
+    cell.classList.toggle('sel', sel);
+    cell.classList.toggle('first', sel && (d === from() || col === 0));
+    cell.classList.toggle('last', sel && (d === to() || col === 6));
+    cell.classList.toggle('busy', busy.has(d));
+    cell.tabIndex = d === cursor ? 0 : -1;
+    cell.setAttribute('aria-selected', sel);
+    cell.setAttribute('aria-label', d + 1 + ' March' + (busy.has(d) ? ', busy' : ''));
+  });
+  count.textContent = size() ? range() : '';
+  markBtn.textContent = allBusy() ? 'Mark free' : 'Mark busy';
+  markBtn.disabled = clearBtn.disabled = !size();
+}
+
+// Worked out from the position, not from the cell that was hit, so a fast drag leaves no holes
+// and a pointer outside the calendar still counts.
+function dayAt(e) {
+  const box = grid.getBoundingClientRect();
+  const col = clamp(Math.floor((e.clientX - box.left) / box.width * 7), 0, 6);
+  const row = clamp(Math.floor((e.clientY - box.top) / box.height * rowCount), 0, rowCount - 1);
+  return clamp(row * 7 + col - BLANK_COUNT, 0, DAY_COUNT - 1);
+}
+
+function begin(day, extend) {
+  press.active = true;
+  if (!extend || anchor < 0) anchor = day;
+  head = cursor = day;
+  render();
+}
+
+// Touch only: the page this demo sits in, when it may be reached.
+function scrollPage(dy) {
+  let view = window;
+  try { if (parent.document) view = parent; } catch (err) { /* other origin: scroll our own page */ }
+  view.scrollBy(0, dy);
+}
+
+grid.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || press) return;
+  const day = dayAt(e);
+  press = { id: e.pointerId, day: day, x: e.screenX, y: e.screenY, active: false, scroll: false, timer: 0, old: [anchor, head, cursor] };
+  grid.setPointerCapture(e.pointerId);
+  if (e.pointerType === 'touch') press.timer = setTimeout(function () { begin(day, false); }, HOLD_MS);
+  else begin(day, e.shiftKey);
+});
+
+grid.addEventListener('pointermove', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  if (press.active) {
+    head = cursor = dayAt(e);
+    if (!raf) raf = requestAnimationFrame(render);
+    return;
+  }
+  if (!press.scroll && Math.hypot(e.screenX - press.x, e.screenY - press.y) > HOLD_SLOP_PX) {
+    clearTimeout(press.timer);
+    press.scroll = true;
+  }
+  if (press.scroll) {
+    scrollPage(press.y - e.screenY);
+    press.y = e.screenY;
+  }
+});
+
+grid.addEventListener('pointerup', function (e) {
+  if (!press || e.pointerId !== press.id) return;
+  clearTimeout(press.timer);
+  if (!press.active && !press.scroll) begin(press.day, false);  // a short tap picks one day
+  const selected = press.active;
+  press = null;
+  if (!selected) return;
+  render();
+  cells[cursor].focus({ preventScroll: true });
+  status.textContent = range() + ' selected';
+});
+
+function cancel() {
+  clearTimeout(press.timer);
+  if (press.active) {
+    anchor = press.old[0]; head = press.old[1]; cursor = press.old[2];
+    status.textContent = 'Cancelled';
+  }
+  press = null;
+  render();
+}
+grid.addEventListener('pointercancel', function (e) { if (press && e.pointerId === press.id) cancel(); });
+grid.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+function clear() {
+  anchor = head = -1;
+  status.textContent = 'Selection cleared';
+  render();
+}
+
+grid.addEventListener('keydown', function (e) {
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  const pick = e.key === ' ' || e.key === 'Enter';
+  if ((!step && !pick) || e.altKey || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  if (press) return;
+  const next = clamp(cursor + (step || 0), 0, DAY_COUNT - 1);
+  if (!e.shiftKey) anchor = next;
+  else if (anchor < 0) anchor = cursor;
+  head = cursor = next;
+  render();
+  cells[cursor].focus({ preventScroll: true });
+  status.textContent = range() + ' selected';
+});
+
+stage.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || (!press && anchor < 0)) return;
+  e.preventDefault();
+  if (press) cancel();
+  else { clear(); cells[cursor].focus({ preventScroll: true }); }
+});
+
+markBtn.addEventListener('click', function () {
+  const free = allBusy();
+  for (let d = from(); d <= to(); d++) { if (free) busy.delete(d); else busy.add(d); }
+  status.textContent = range() + (free ? ' marked free' : ' marked busy');
+  render();
+});
+clearBtn.addEventListener('click', function () {
+  clear();
+  cells[cursor].focus({ preventScroll: true });  // the button is disabled now
+});
+
+render();
+</script>
+</body>
+</html>

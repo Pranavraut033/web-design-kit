@@ -1,0 +1,166 @@
+<!-- ponytail: the self-running ring always grows outward, where one published marker also shrinks back and adds a faint outer circle; pressing the round button only counts, without the swell and particles some products add -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulse ring</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ring { position: absolute; inset: 0; border-radius: 50%; background: var(--accent); opacity: 0; pointer-events: none; }
+
+.feature {
+  width: 100%; height: 64px; padding: 0 8px 0 16px; display: flex; align-items: center; justify-content: space-between;
+  border: 1px solid var(--line); border-radius: 12px;
+}
+.marker { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; }
+.marker:focus-visible { outline-offset: 0; }
+.dot { position: relative; width: 18px; height: 18px; }
+.core { position: absolute; inset: 0; border-radius: 50%; background: var(--accent); border: 2px solid var(--accent); }
+.marker:hover .core, .marker:focus-visible .core { border-color: var(--text); }
+.again { min-height: 44px; padding: 0 12px; border-radius: 8px; background: var(--track); font-size: 14px; }
+[hidden] { display: none; }
+
+.cheer { position: relative; width: 60px; height: 60px; margin: 14px; border-radius: 50%; }
+.cheer .face {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--line); color: var(--accent);
+  transition: border-color 150ms;
+}
+.cheer:hover .face, .cheer:focus-visible .face { border-color: var(--accent); }
+.cheer svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dot .ring { opacity: 0.3; transform: scale(1.8); }
+  .cheer:hover .ring, .cheer:focus-visible .ring { opacity: 0.3; transform: scale(1.2); }
+  .cheer .face { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="feature">
+      <span>Packing list</span>
+      <button class="marker" id="marker" type="button" aria-label="New: packing list. Show what it does">
+        <span class="dot"><span class="ring" id="dotRing"></span><span class="core"></span></span>
+      </button>
+      <button class="again" id="again" type="button" hidden>Show again</button>
+    </div>
+    <button class="cheer" id="cheer" type="button" aria-label="Add a star">
+      <span class="ring" id="cheerRing"></span>
+      <span class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/></svg></span>
+    </button>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Watch the dot, then press it. Hover, tap or tab to the round button for one ring.</p>
+</main>
+<script>
+const HOVER_MS = 2000;
+const HOVER_SCALE = 1.4;
+const START_OPACITY = 0.7;
+const DOT_CYCLE_MS = 5000;
+const DOT_RING_MS = 1500;
+const DOT_GAP_MS = 200;
+const DOT_SCALE = 2.4;
+
+const marker = document.getElementById('marker');
+const again = document.getElementById('again');
+const dotRing = document.getElementById('dotRing');
+const cheer = document.getElementById('cheer');
+const cheerRing = document.getElementById('cheerRing');
+const status = document.getElementById('status');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let dotPulse = null, hoverPulse = null, stars = 0;
+
+// Each ring starts behind the dot at the same size, so only the part that leaves the edge is seen.
+function startDot() {
+  if (dotPulse) dotPulse.cancel();
+  dotPulse = null;
+  if (reduced.matches || marker.hidden) return;
+  const from = { transform: 'scale(1)', opacity: START_OPACITY, easing: 'ease-out' };
+  const gone = { transform: 'scale(' + DOT_SCALE + ')', opacity: 0 };
+  const ring = DOT_RING_MS / DOT_CYCLE_MS, second = (DOT_RING_MS + DOT_GAP_MS) / DOT_CYCLE_MS;
+  dotPulse = dotRing.animate([
+    { ...from, offset: 0 },
+    { ...gone, offset: ring },
+    { ...gone, offset: second },
+    { ...from, offset: second },
+    { ...gone, offset: second + ring },
+    { ...gone, offset: 1 }
+  ], { duration: DOT_CYCLE_MS, iterations: Infinity });
+}
+
+function pulseOnce() {
+  if (hoverPulse) hoverPulse.cancel();
+  hoverPulse = null;
+  if (reduced.matches) return;
+  hoverPulse = cheerRing.animate([
+    { transform: 'scale(1)', opacity: START_OPACITY },
+    { transform: 'scale(' + HOVER_SCALE + ')', opacity: 0 }
+  ], { duration: HOVER_MS, easing: 'ease-out' });
+}
+
+// A tap also enters the button, so touch gets its ring here too.
+cheer.addEventListener('pointerenter', pulseOnce);
+cheer.addEventListener('focus', function () { if (!cheer.matches(':hover')) pulseOnce(); });
+cheer.addEventListener('click', function () {
+  stars++;
+  status.textContent = 'Stars: ' + stars;
+});
+
+marker.addEventListener('click', function () {
+  marker.hidden = true;
+  again.hidden = false;
+  again.focus();
+  startDot();
+  status.textContent = 'Tick off what you have packed.';
+});
+again.addEventListener('click', function () {
+  again.hidden = true;
+  marker.hidden = false;
+  marker.focus();
+  startDot();
+  status.textContent = '';
+});
+reduced.addEventListener('change', function () {
+  startDot();
+  if (hoverPulse) hoverPulse.cancel();
+});
+
+startDot();
+</script>
+</body>
+</html>

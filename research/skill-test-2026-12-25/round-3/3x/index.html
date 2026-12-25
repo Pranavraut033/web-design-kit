@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today · Evenly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <p class="brand"><svg viewBox="0 0 44 20" aria-hidden="true"><rect x="1" y="1" width="42" height="18" rx="9" class="m-glass"/><ellipse cx="22" cy="10" rx="6.5" ry="5" class="m-bubble"/><path d="M13.5 2v16M30.5 2v16" class="m-line"/></svg>Evenly</p>
+  <div class="top-actions">
+    <button class="btn quiet" id="reset" type="button">Reset sample data</button>
+    <button class="btn primary" id="add" type="button">New habit</button>
+  </div>
+</header>
+<p class="notice" id="notice" role="alert" hidden></p>
+
+<main>
+  <section class="level" aria-labelledby="dayTitle">
+    <div class="level-head">
+      <div>
+        <h1 id="dayTitle">Today</h1>
+        <p class="date" id="dayDate"></p>
+      </div>
+      <div class="day-nav">
+        <button class="btn on-dark" type="button" id="prev" aria-label="Previous day"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+        <button class="btn on-dark" type="button" id="toToday">Back to today</button>
+        <button class="btn on-dark" type="button" id="next" aria-label="Next day"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+      </div>
+      <p class="count"><span class="roll" id="doneCount"></span><span class="of" id="ofCount"></span></p>
+    </div>
+    <div class="vial" aria-hidden="true">
+      <div class="fluid" id="fluid"><span class="bubble"></span></div>
+      <div class="marks" id="marks"></div>
+    </div>
+    <p class="level-note" id="levelNote" role="status"></p>
+  </section>
+
+  <div class="columns">
+    <section class="panel habits" aria-labelledby="habitsTitle">
+      <div class="panel-head">
+        <h2 id="habitsTitle">Habits</h2>
+        <p class="col-labels" aria-hidden="true"><span>Last 7 days</span><span>Streak</span></p>
+      </div>
+      <ul id="list"></ul>
+      <div class="empty" id="empty" hidden>
+        <h3>No habits yet</h3>
+        <p>Add one small thing you want to do every day. Its streak starts the first time you tick it.</p>
+        <button class="btn primary" type="button" data-add>New habit</button>
+      </div>
+    </section>
+
+    <section class="panel month" aria-labelledby="monthTitle">
+      <div class="panel-head">
+        <h2 id="monthTitle">Last 30 days</h2>
+        <p class="range" id="range"></p>
+      </div>
+      <dl class="figures">
+        <div><dt>Habits done</dt><dd id="fRate"></dd></div>
+        <div><dt>Full days</dt><dd id="fFull"></dd></div>
+        <div><dt>Against the 30 days before</dt><dd id="fTrend"></dd></div>
+      </dl>
+      <div class="chart">
+        <div class="y" aria-hidden="true"><span>100%</span><span>50%</span><span>0</span></div>
+        <div class="plot">
+          <div class="bars" id="bars" role="group" aria-label="Share of habits done on each day. Use the arrow keys to move between days; the list above follows."></div>
+          <div class="avg" id="avg" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div class="x" aria-hidden="true"><span id="xFirst"></span><span>Today</span></div>
+      <p class="hint"><span id="avgText"></span> Pick a day to see it or correct it.</p>
+
+      <h3>By habit</h3>
+      <ul class="rates" id="rates"></ul>
+      <h3>By weekday</h3>
+      <ul class="week" id="week"></ul>
+      <p class="weeknote" id="weekNote"></p>
+    </section>
+  </div>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <form id="form" novalidate>
+    <h2 id="dlgTitle">New habit</h2>
+    <label for="name">What will you do each day?</label>
+    <input id="name" maxlength="40" autocomplete="off" aria-describedby="nameErr">
+    <p class="err" id="nameErr" role="alert"></p>
+    <label for="cue">When or how much <span>(optional)</span></label>
+    <input id="cue" maxlength="40" autocomplete="off">
+    <div class="dlg-actions">
+      <button class="btn quiet" type="button" id="cancel">Cancel</button>
+      <button class="btn primary">Add habit</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" hidden>
+  <span id="toastMsg"></span>
+  <button class="btn on-dark" type="button" id="undo">Undo</button>
+  <button class="btn on-dark" type="button" id="close" aria-label="Dismiss message"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+</div>
+<p class="sr" id="live" role="status"></p>
+<noscript><p class="notice">Evenly needs JavaScript to show your habits.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>

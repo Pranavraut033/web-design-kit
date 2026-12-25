@@ -1,0 +1,236 @@
+<!-- ponytail: one page only, so the list never changes; no setting to switch single-key shortcuts off, which a real product should offer -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyboard shortcuts dialog</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+:root { --in-ms: 200ms; --out-ms: 150ms; --rise-px: 8px; --scrim: rgba(0, 0, 0, 0.45); }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  position: relative; overflow: hidden;
+  width: min(100%, 360px); min-height: 356px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+button { font: inherit; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page { display: flex; flex-direction: column; gap: 8px; }
+.tasks { display: flex; flex-direction: column; gap: 4px; }
+.task {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: none; text-align: left;
+}
+.task.current { background: var(--track); }
+.box {
+  flex: none; width: 20px; height: 20px; border: 2px solid var(--text); border-radius: 5px;
+  font-size: 14px; line-height: 16px; text-align: center;
+}
+.task[aria-checked="true"] .box { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.task[aria-checked="true"] .name { text-decoration: line-through; }
+.note { font-size: 14px; color: var(--muted); }
+.note input {
+  display: block; width: 100%; height: 44px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: none; color: var(--text); font: inherit; font-size: 16px;
+}
+.show { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: none; }
+.show:hover { background: var(--track); }
+
+.scrim {
+  position: absolute; inset: 0; display: flex; padding: 12px; background: var(--scrim);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--out-ms) ease-out, visibility 0s var(--out-ms);
+}
+.scrim.shown {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transition: opacity var(--in-ms) ease-out, visibility 0s;
+}
+.sheet {
+  width: 100%; margin: auto; padding: 4px 16px 12px; border-radius: 12px;
+  background: var(--surface); font-size: 14px;
+  transform: translateY(var(--rise-px)); transition: transform var(--out-ms) ease-out;
+}
+.scrim.shown .sheet { transform: none; transition: transform var(--in-ms) cubic-bezier(0.2, 0, 0, 1); }
+.sheet:focus { outline: none; }
+.head { display: flex; align-items: center; justify-content: space-between; }
+.head h2 { margin: 0; font-size: 16px; }
+.close { width: 44px; height: 44px; margin-right: -12px; border: 0; border-radius: 10px; background: none; font-size: 22px; }
+.close:focus-visible { outline-offset: -4px; }
+.sheet h3 { margin: 6px 0 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.sheet dl { margin: 0; }
+.row { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+.row dt { order: 2; }
+.row dd { margin: 0; }
+kbd {
+  display: inline-block; min-width: 26px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--track); font: inherit; font-size: 13px; text-align: center;
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --in-ms: 100ms; --out-ms: 100ms; --rise-px: 0px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <div class="page" id="page">
+      <div class="tasks" id="tasks" role="group" aria-label="To-do list"></div>
+      <label class="note">Note
+        <input id="note" type="text" autocomplete="off" placeholder="Try typing ? here">
+      </label>
+      <button class="show" id="show" type="button" aria-haspopup="dialog">Keyboard shortcuts <kbd>?</kbd></button>
+      <span class="sr" id="status" aria-live="polite"></span>
+    </div>
+    <div class="scrim" id="scrim" inert>
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="title" tabindex="-1">
+        <div class="head">
+          <h2 id="title">Keyboard shortcuts</h2>
+          <button class="close" id="close" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div id="groups"></div>
+      </div>
+    </div>
+  </div>
+  <p class="hint">Click the list, then press ? on the keyboard, or use the button. Every listed key works.</p>
+</main>
+<script>
+// Durations and distance are CSS custom properties at the top of the style.
+const $ = function (id) { return document.getElementById(id); };
+const page = $('page'), tasks = $('tasks'), note = $('note'), statusLine = $('status');
+const scrim = $('scrim'), sheet = $('sheet'), closeBtn = $('close');
+
+// The dialog is built from this list and the key handler runs it, so the two cannot disagree.
+const SHORTCUTS = [
+  { group: 'Tasks', key: 'j', label: 'Next task', run: function () { select(current + 1); } },
+  { group: 'Tasks', key: 'k', label: 'Previous task', run: function () { select(current - 1); } },
+  { group: 'Tasks', key: 'x', label: 'Tick or untick task', run: function () { toggle(current); } },
+  { group: 'Page', key: 'n', label: 'Write a note', run: function () { note.focus(); } },
+  { group: 'Page', key: 'Escape', cap: 'Esc', label: 'Leave the note, or close this' },   // handled below, by where focus is
+  { group: 'Page', key: '?', label: 'Show or hide this list', run: function () { showSheet(); } }
+];
+
+let current = 0;
+let isOpen = false;
+let returnTo = null;
+let pressedOn = null;
+
+['Water the plants', 'Book the train', 'Buy lemons'].forEach(function (name, i) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'task';
+  b.setAttribute('role', 'checkbox');
+  b.setAttribute('aria-checked', 'false');
+  b.innerHTML = '<span class="box" aria-hidden="true"></span><span class="name"></span>';
+  b.lastChild.textContent = name;
+  b.addEventListener('focus', function () { mark(i); });
+  b.addEventListener('click', function () { mark(i); toggle(i); });
+  tasks.append(b);
+});
+
+function mark(i) {
+  current = i;
+  Array.from(tasks.children).forEach(function (b, n) { b.classList.toggle('current', n === i); });
+}
+function select(i) {
+  mark(Math.max(0, Math.min(tasks.children.length - 1, i)));
+  tasks.children[current].focus();
+}
+function toggle(i) {
+  const b = tasks.children[i];
+  const on = b.getAttribute('aria-checked') !== 'true';
+  b.setAttribute('aria-checked', on);
+  b.firstChild.textContent = on ? '\u2713' : '';
+  statusLine.textContent = b.lastChild.textContent + (on ? ' ticked' : ' unticked');
+}
+
+['Tasks', 'Page'].forEach(function (group) {
+  const h = document.createElement('h3');
+  h.textContent = group;
+  const dl = document.createElement('dl');
+  SHORTCUTS.filter(function (s) { return s.group === group; }).forEach(function (s) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<dt><kbd></kbd></dt><dd></dd>';
+    row.querySelector('kbd').textContent = s.cap || s.key.toUpperCase();
+    row.lastChild.textContent = s.label;
+    dl.append(row);
+  });
+  $('groups').append(h, dl);
+});
+
+function showSheet() {
+  if (isOpen) return;
+  isOpen = true;
+  returnTo = document.activeElement;
+  page.inert = true;
+  scrim.inert = false;
+  scrim.classList.add('shown');
+  closeBtn.focus();
+}
+function hideSheet() {
+  if (!isOpen) return;
+  isOpen = false;
+  page.inert = false;
+  scrim.inert = true;   // no focus into it while it fades
+  scrim.classList.remove('shown');
+  if (returnTo && returnTo !== document.body) returnTo.focus();
+  else document.activeElement.blur();
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (isOpen) {
+    if (e.key === 'Tab') { e.preventDefault(); closeBtn.focus(); }   // the only control in the dialog
+    else if (e.key === 'Escape' || (e.key === '?' && !e.repeat)) { e.preventDefault(); hideSheet(); }
+    return;
+  }
+  if (e.target === note) {   // typing: every character, ? included, belongs to the field
+    if (e.key === 'Escape') note.blur();
+    return;
+  }
+  // Compare the character typed, not the physical key, so any keyboard layout works.
+  const hit = SHORTCUTS.find(function (s) { return s.key === e.key || s.key === e.key.toLowerCase(); });
+  if (!hit || hit.key === 'Escape' || (e.repeat && hit.key !== 'j' && hit.key !== 'k')) return;
+  e.preventDefault();
+  hit.run();
+});
+
+$('show').addEventListener('click', function () { $('show').focus(); showSheet(); });
+closeBtn.addEventListener('click', hideSheet);
+// Close only when the press both starts and ends outside the dialog.
+scrim.addEventListener('pointerdown', function (e) { pressedOn = e.target; });
+scrim.addEventListener('click', function (e) {
+  if (e.target === scrim && pressedOn === scrim) hideSheet();
+});
+
+mark(0);
+</script>
+</body>
+</html>

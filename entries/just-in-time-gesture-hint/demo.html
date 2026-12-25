@@ -1,0 +1,270 @@
+<!-- ponytail: no sound is recorded, the voice note only measures how long you held. Left out: a missed-shortcut count, showing the hint only every few clicks, and turning hints off one shortcut at a time -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Just-in-time hint</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.stage:focus { outline: none; }
+.stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.list { width: 100%; margin: 0; padding: 0; list-style: none; }
+.list li { height: 34px; padding: 0 10px; border-radius: 8px; line-height: 34px; font-size: 15px; }
+.list li[aria-current="true"] { background: var(--track); }
+.list li.done span { text-decoration: line-through; }
+.list li.done::after { content: " \2713"; }
+.tip-slot { width: 100%; height: 56px; }
+.tip {
+  position: relative; display: block; width: 100%; height: 56px; padding: 6px 10px;
+  border: 0; border-radius: 10px; background: var(--text); color: var(--surface);
+  font: inherit; font-size: 14px; line-height: 1.5; text-align: center; cursor: pointer;
+}
+.tip[hidden] { display: none; }
+.tip small { display: block; font-size: 12px; }
+.tip kbd {
+  padding: 0 6px; border: 1px solid currentColor; border-radius: 4px;
+  font: inherit; font-weight: 600;
+}
+.tools { width: 100%; display: flex; gap: 8px; }
+.tool {
+  flex: 1 1 0; min-width: 0; height: 44px; padding: 0 4px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.tool:hover { border-color: var(--muted); }
+#record { touch-action: none; -webkit-touch-callout: none; }
+#record.recording { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
+.tool:focus-visible, .tip:focus-visible, .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+.switch { min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tool, .tip { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage" tabindex="-1">
+    <ul class="list" id="list" aria-label="To do">
+      <li><span>Book the train</span></li>
+      <li><span>Pack a raincoat</span></li>
+      <li><span>Water the plants</span></li>
+    </ul>
+    <div class="tip-slot" aria-live="polite">
+      <button class="tip" id="tip" type="button" hidden><span id="tip-text"></span><small>Select this to turn hints off</small></button>
+    </div>
+    <div class="tools">
+      <button class="tool" id="next" type="button" aria-keyshortcuts="J">Next</button>
+      <button class="tool" id="done" type="button" aria-keyshortcuts="D">Done</button>
+      <button class="tool" id="record" type="button">Record</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+    <label class="switch"><input type="checkbox" id="hints" checked> Show hints</label>
+  </div>
+  <p class="hint">Click Next or Done, then try the key it names. Tap Record, then hold it.</p>
+</main>
+<script>
+const HINT_MS = 4000;
+const FADE_IN_MS = 180;
+const FADE_OUT_MS = 150;
+const HOLD_MS = 300;
+
+const stage = document.getElementById('stage');
+const items = Array.from(document.querySelectorAll('#list li'));
+const tip = document.getElementById('tip');
+const tipText = document.getElementById('tip-text');
+const record = document.getElementById('record');
+const status = document.getElementById('status');
+const hints = document.getElementById('hints');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let current = 0;
+let tipTimer = 0;
+let fade = null;
+let hiding = false;    // true while the fade-out runs
+let pressed = null;    // 'pointer' or the key that is holding Record
+let holdTimer = 0;
+let recordingSince = 0;  // 0 when not recording
+
+// The hint
+
+function showTip(before, key, after) {
+  if (!hints.checked) return;
+  clearTimeout(tipTimer);
+  if (fade) fade.cancel();
+  hiding = false;
+  tipText.textContent = before;
+  if (key) {
+    const kbd = document.createElement('kbd');
+    kbd.textContent = key;
+    tipText.append(kbd, after);
+  }
+  const wasHidden = tip.hidden;  // fast clicks keep it lit instead of fading in again
+  tip.hidden = false;
+  if (wasHidden && !reduced.matches) fade = tip.animate([{ opacity: 0 }, { opacity: 1 }], FADE_IN_MS);
+  tipTimer = setTimeout(expireTip, HINT_MS);
+}
+
+function expireTip() {
+  // Do not take the hint away from under a pointer or the keyboard focus.
+  if (tip.matches(':hover, :focus-visible')) tipTimer = setTimeout(expireTip, HINT_MS);
+  else hideTip();
+}
+
+function hideTip() {
+  clearTimeout(tipTimer);
+  if (tip.hidden || hiding) return;  // fast keys let a running fade-out finish
+  if (tip === document.activeElement) stage.focus();
+  if (fade) fade.cancel();
+  if (reduced.matches) { tip.hidden = true; return; }
+  hiding = true;
+  fade = tip.animate([{ opacity: 1 }, { opacity: 0 }], FADE_OUT_MS);
+  fade.onfinish = function () { tip.hidden = true; hiding = false; };
+}
+
+tip.addEventListener('click', function () {
+  hints.checked = false;
+  hideTip();
+  status.textContent = 'Hints are off';
+});
+hints.addEventListener('change', function () {
+  if (!hints.checked) hideTip();
+  status.textContent = hints.checked ? 'Hints are on' : 'Hints are off';
+});
+
+// The actions: the button and the key do the same thing, only the button shows the hint
+
+function select(index) {
+  current = index;
+  items.forEach(function (li, i) { li.setAttribute('aria-current', i === current); });
+}
+
+const actions = {
+  j: {
+    button: document.getElementById('next'), after: ' for the next task',
+    run: function () {
+      select((current + 1) % items.length);
+      status.textContent = 'On: ' + items[current].textContent;
+    }
+  },
+  d: {
+    button: document.getElementById('done'), after: ' to mark it done',
+    run: function () {
+      const done = items[current].classList.toggle('done');
+      status.textContent = items[current].textContent + (done ? ': done' : ': not done');
+    }
+  }
+};
+
+Object.keys(actions).forEach(function (key) {
+  const action = actions[key];
+  action.button.addEventListener('click', function () {
+    action.run();
+    showTip('Press ', key.toUpperCase(), action.after);
+  });
+});
+
+stage.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (e.key === 'Escape') {
+    if (pressed) cancelRecord();
+    hideTip();
+    return;
+  }
+  const action = actions[e.key.toLowerCase()];
+  if (!action) return;
+  e.preventDefault();
+  hideTip();
+  action.run();
+});
+
+// Record: a tap records nothing and shows the hint, a hold records until release
+
+function press(source) {
+  if (pressed) return;
+  pressed = source;
+  holdTimer = setTimeout(function () {
+    recordingSince = performance.now();
+    record.classList.add('recording');
+    status.textContent = 'Recording, let go to save';
+    hideTip();
+  }, HOLD_MS);
+}
+
+function endPress() {
+  clearTimeout(holdTimer);
+  pressed = null;
+  recordingSince = 0;
+  record.classList.remove('recording');
+}
+
+function release(source) {
+  if (pressed !== source) return;
+  const since = recordingSince;
+  endPress();
+  if (since) {
+    status.textContent = 'Voice note saved, ' + ((performance.now() - since) / 1000).toFixed(1) + ' s';
+  } else {
+    status.textContent = 'Nothing recorded';
+    showTip('Press and hold to record');
+  }
+}
+
+function cancelRecord() {
+  if (!pressed) return;
+  if (recordingSince) status.textContent = 'Recording cancelled';
+  endPress();
+}
+
+record.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || pressed) return;
+  record.setPointerCapture(e.pointerId);
+  press('pointer');
+});
+record.addEventListener('pointerup', function () { release('pointer'); });
+record.addEventListener('pointercancel', cancelRecord);
+record.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+record.addEventListener('keydown', function (e) {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+  if (!e.repeat) press(e.key);
+});
+record.addEventListener('keyup', function (e) { release(e.key); });
+record.addEventListener('blur', cancelRecord);
+
+select(0);
+</script>
+</body>
+</html>

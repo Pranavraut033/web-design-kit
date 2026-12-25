@@ -10,6 +10,8 @@ description: >
   that builds a first version and lists the passes it skipped. Not for app screens or dashboards
   (ui-builder), nor for one pass only on an existing page: copy, one section, media, motion, speed,
   accessibility, search, privacy and launch each have their own skill.
+metadata:
+  author: Pranav Raut
 ---
 
 # Marketing website
@@ -61,7 +63,7 @@ are in fast mode and what it leaves out.
 | 2 Look | Keep: `brand-first-design` with one or two searches, tokens only |
 | 3 Words | Write the copy yourself from the brief; no `page-copy` run |
 | 4 Pictures and sound | Owner's real assets only, sized and compressed; no generation |
-| 5 Build | Keep, with the ambition check |
+| 5 Build | Keep, with the ambition and stranger checks; no `design-mockups` run unless the owner asks for it |
 | 6 Tidy | Skip the skill; keep one set of tokens while building |
 | 7 Motion | Build the signature moment plus press and hover feedback by hand, with reduced-motion versions; no `ui-interactions` run |
 | 8 Access, 9 Speed | Skip the skills. Tab through once, check focus is visible and text contrast; check no console errors and no requests to other hosts |
@@ -152,6 +154,12 @@ Fallback: use the owner's real assets, compressed and sized; label anything simu
 
 ### 5. Build
 
+*Optional, before any code:* run `design-mockups` when the owner asks for mockups, Claude Design or
+Stitch, wants options to compare, or has turned down a layout you built. It draws two or three
+directions from the brief, tokens and words above, **stops for the owner's choice**, and hands the
+chosen one back here. Offer it; do not run it unasked. Stitch is an outside service and needs its
+own yes.
+
 Read `references/tech-guardrails.md` before choosing tools.
 
 - Use the project's stack. With no stack, write plain HTML and CSS with a little JavaScript.
@@ -174,6 +182,29 @@ your reference sites. Ask: does the first screen have one dominant thing at real
 the type doing visible work? Is there a reason to scroll? If the honest answer is "clean but
 forgettable", go back: bigger signature moment, stronger type contrast, a carried element,
 more real material. Do this before polishing, not after.
+
+**Stranger check (do not skip).** A page can be distinctive and still leave people guessing.
+Look at the same screenshots as someone who has never heard of the product:
+
+- **First screen, desktop and phone:** the product itself is visible, already showing a result,
+  not an empty frame, a cropped edge or type alone. The sentence that says what it is and who it
+  is for sits next to the headline and comes before the button. From this screen alone, answer:
+  what is it, who is it for, what do I get? If you need a second screen, fix the first one.
+- **Product visuals carry the details that prove the point:** the name, the amount, the date, the
+  outcome. "The bill went up" is thin; which change, on which service, by how much, is the product.
+  Sample data is fine when labelled; put the label under the visual, never as its first line.
+- **States agree:** a voted row has its mark filled in, a finished step looks finished, totals add up.
+- **No half-empty screens.** Screenshot every scroll step at both sizes. Each one shows something
+  new and large enough to matter. If small text floats beside a visual that barely changes, make
+  the text bigger, merge steps or shorten the scene. Quiet space around one strong thing is fine;
+  space because nothing was made is not.
+- **A pinned visual earns every step.** If a visual stays on screen while the text moves on, put
+  the step screenshots side by side: the picture itself must look clearly different in each (a new
+  state, a closer crop, another part of the product), not the same frame with one small mark
+  changed. Where it does not, drop the pin and give that step its own visual, or cut the step.
+- **On the phone** nothing in the product visual touches or overflows its box. Do not pin a visual
+  there by default: put each step's own picture above its text. If one is pinned, it stays under a
+  third of the screen, no text slides behind it or is cut by it, and no blank gap follows it.
 
 ### 6. Tidy: `ui-builder`
 
@@ -218,12 +249,16 @@ proposed, do not apply. The same holds for anything `page-copy` marked "not appr
 `a11y-audit` listed as pending. Filling in a missing title or description is fine. Alt text
 that says what an image shows is the owner's to approve unless `a11y-audit` already did that.
 With no public address yet, leave the canonical link, `og:url`
-and share-image address as marked gaps for step 13.
+and share-image address as marked gaps for step 13. Its step 7 (Search Console, and Cloudflare's visit
+counter on a Cloudflare host) then also waits for step 13: carry it to the report.
 Fallback: one clear title and description, one h1, valid structured data matching the text.
 
 ### 11. Privacy: `gdpr-audit` (and `privacy-analytics`, `legal-pages-de`)
 
-- *Optional, first:* if the owner wants to count visits, run `privacy-analytics`. It stops
+- *First:* on a Cloudflare host, run `privacy-analytics`' short path for the counter that `rank-and-cite`
+  step 7 prepares, so the consent choice and the privacy text draft exist before the audit, even if the
+  counter is switched on after launch. On another host, or for events, run it in full if the owner wants
+  to count visits. It stops
   for the owner's choice, and hands back a data-flow entry: pass it to `legal-pages-de`, or
   list it as an open item for the privacy notice. If the owner chose "gated" (count only
   after consent), ask `gdpr-audit` for the banner as an item in its fix plan, then return to
@@ -235,7 +270,7 @@ Fallback: one clear title and description, one h1, valid structured data matchin
   `legal-pages-de` after the scan. For German sites it owns the imprint and privacy drafts
   (gdpr-audit's own drafts feed into it). Drafts only, for legal review, never linked live
   without the owner's word.
-- If the owner keeps a privacy facts file (on the owner's machine: `~/Documents/Workspace/GDPR.md`),
+- If the owner keeps a privacy facts file (they point to it, or their agent instructions name it),
   read it first, never fill its blanks with guesses, and create no second facts file.
 - If this step added a banner, a script or an embed, re-run `a11y-audit` on the new parts
   and repeat `page-speed`'s measurement before step 12.
@@ -252,6 +287,7 @@ Look at the served page yourself. Screenshots, not source reading.
 - No console errors; no request to another host the owner has not agreed to.
 - The swap test: put a competitor's logo on it. If it still fits, the direction was too generic.
 - The memory test: can you state the signature moment in one sentence after looking away?
+- The stranger check from step 5, again, on the finished page.
 
 If a check fails, fix it and check again. After any copy change approved in step 10 or
 privacy change approved in step 11, repeat this step, run gdpr-audit's own re-scan, and

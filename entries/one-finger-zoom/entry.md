@@ -4,6 +4,7 @@ name: One-finger zoom
 also_called: double-tap and hold, then drag
 tier: official
 sources: https://support.apple.com/guide/iphone/learn-basic-gestures-iph75e97af9b/ios
+originated: Google Maps=https://thenextweb.com/news/google-updates-maps-android-search-history-single-handed-zoom
 component: map
 behaviour: double tap, drag
 motion: scale

@@ -4,6 +4,7 @@ name: Pinch to zoom
 also_called: spread to zoom
 tier: official
 sources: https://support.apple.com/guide/iphone/learn-basic-gestures-iph75e97af9b/ios
+popularised: Apple=https://www.macrumors.com/2013/05/22/fiftythree-gives-behind-the-scenes-look-at-developing-papers-zoom-feature/
 component: image, map
 behaviour: pinch
 motion: scale

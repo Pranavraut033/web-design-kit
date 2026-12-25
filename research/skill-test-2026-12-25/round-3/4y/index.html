@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fernwell: watering reminders for each house plant</title>
+<meta name="description" content="Fernwell reminds you when each house plant needs water, worked out from the plant, the pot and the season. Free for 5 plants.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top wrap">
+  <a class="brand" href="#">Fernwell</a>
+  <nav>
+    <a href="#try">Try it</a>
+    <a href="#price">Price</a>
+    <a class="btn small" href="#download" data-download>Download</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero wrap">
+  <h1>Every pot dries at its own pace.</h1>
+  <div class="hero-side">
+    <p>Fernwell reminds you when each house plant needs water. It works that out from the plant, the pot it sits in and the season.</p>
+    <a class="btn" href="#download" data-download>Download Fernwell</a>
+    <p class="fine">Free for 5 plants. 2 EUR a month for more.</p>
+  </div>
+</section>
+
+<section class="shelf-block" aria-labelledby="shelf-title">
+  <div class="wrap">
+    <div class="shelf-head">
+      <h2 id="shelf-title">Same shelf, different days</h2>
+      <fieldset class="seg" id="shelf-season">
+        <legend>Season</legend>
+        <label><input type="radio" name="ss" value="spring"><span>Spring</span></label>
+        <label><input type="radio" name="ss" value="summer"><span>Summer</span></label>
+        <label><input type="radio" name="ss" value="autumn"><span>Autumn</span></label>
+        <label><input type="radio" name="ss" value="winter" checked><span>Winter</span></label>
+      </fieldset>
+    </div>
+    <ul class="shelf" id="shelf"></ul>
+    <p class="fine">Example figures to show the idea. Your light and rooms will differ.</p>
+  </div>
+</section>
+
+<section class="try wrap" id="try" aria-labelledby="try-title">
+  <div class="try-intro">
+    <h2 id="try-title">Change the pot. The date moves.</h2>
+    <p>A small terracotta pot in July and a large glazed one in January should not share a schedule. Set one up and see.</p>
+  </div>
+  <form class="calc" id="calc">
+    <label class="field">Plant
+      <select name="plant">
+        <option value="fern">Boston fern</option>
+        <option value="monstera">Monstera</option>
+        <option value="pothos">Pothos</option>
+        <option value="snake">Snake plant</option>
+        <option value="cactus">Cactus</option>
+      </select>
+    </label>
+    <fieldset class="seg"><legend>Pot size</legend>
+      <label><input type="radio" name="size" value="small"><span>Small</span></label>
+      <label><input type="radio" name="size" value="medium" checked><span>Medium</span></label>
+      <label><input type="radio" name="size" value="large"><span>Large</span></label>
+    </fieldset>
+    <fieldset class="seg"><legend>Pot material</legend>
+      <label><input type="radio" name="mat" value="terracotta" checked><span>Terracotta</span></label>
+      <label><input type="radio" name="mat" value="plastic"><span>Plastic</span></label>
+      <label><input type="radio" name="mat" value="glazed"><span>Glazed</span></label>
+    </fieldset>
+    <fieldset class="seg"><legend>Season</legend>
+      <label><input type="radio" name="season" value="spring"><span>Spring</span></label>
+      <label><input type="radio" name="season" value="summer"><span>Summer</span></label>
+      <label><input type="radio" name="season" value="autumn"><span>Autumn</span></label>
+      <label><input type="radio" name="season" value="winter" checked><span>Winter</span></label>
+    </fieldset>
+    <div class="result">
+      <p class="answer" aria-live="polite">Water every <strong id="days">7</strong> <span id="unit">days</span></p>
+      <p class="cal-label">The next four weeks, starting from a watering today</p>
+      <ol class="cal" id="cal" aria-hidden="true"></ol>
+      <p class="fine">A simplified demo with example numbers, not plant-care advice.</p>
+    </div>
+  </form>
+</section>
+
+<section class="price wrap" id="price" aria-labelledby="price-title">
+  <h2 id="price-title">Five plants free</h2>
+  <div class="plans">
+    <div class="plan">
+      <p class="cost">0 EUR</p>
+      <p>Reminders for up to 5 plants.</p>
+      <div class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="plan paid">
+      <p class="cost">2 EUR <small>a month</small></p>
+      <p>For when you have more than 5.</p>
+      <div class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="more">+</i></div>
+    </div>
+  </div>
+</section>
+
+<section class="end" id="download" aria-labelledby="end-title">
+  <div class="wrap">
+    <h2 id="end-title">Start with the plant you worry about most.</h2>
+    <a class="btn light" href="#download" data-download>Download Fernwell</a>
+    <p class="note" id="note" role="status"></p>
+  </div>
+</section>
+</main>
+
+<footer class="wrap">Fernwell</footer>
+<script src="app.js"></script>
+</body>
+</html>

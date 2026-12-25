@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidewise: know when the coast is safe to cross</title>
+<meta name="description" content="Tidewise shows when your beach or causeway is safe to cross, counts down to the turn of the tide, and alerts you before the water cuts off your way back. Free for iPhone and Android.">
+<meta name="theme-color" content="#f8e2a0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f8e2a0'/%3E%3Cpath d='M6 7h20v5h-7.400v14h-5.200V12H6z' fill='%2313232d'/%3E%3Cpath d='M0 20q4-3 8 0t8 0 8 0 8 0v12H0z' fill='%2355a8d3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;0,800;0,900;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <a class="brand" href="#top" aria-label="Tidewise, top of page">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 4h24v6h-9v18h-6V10H4z" fill="#13232d"/><path d="M2 21q3.500-3.400 7 0t7 0 7 0 7 0" fill="none" stroke="#2f8fc4" stroke-width="3.400"/></svg>
+    Tidewise
+  </a>
+  <nav aria-label="Main">
+    <a href="#alerts">Alerts</a>
+    <a href="#places">Places</a>
+    <a href="#offline">Offline</a>
+    <a href="#price">Price</a>
+  </nav>
+  <a class="btn btn-s" href="#get">Get the app</a>
+</header>
+
+<main id="main">
+
+<section class="hero" id="top">
+  <canvas id="chart" role="img" aria-label="Chart of an example island joined to the mainland by a causeway. The water covers and uncovers the causeway as the time changes."></canvas>
+
+  <div class="hero-in">
+    <div class="pitch">
+      <h1>Be back before the&nbsp;sea&nbsp;is.</h1>
+      <p>Tidewise shows when your beach or causeway is safe to cross, counts down to the turn of the tide, and alerts you before the water cuts off your way back.</p>
+      <div class="stores">
+        <a class="btn" data-os="ios" href="https://www.apple.com/app-store/">Download for iPhone</a>
+        <a class="btn" data-os="android" href="https://play.google.com/store/apps">Download for Android</a>
+      </div>
+      <p class="fine">Free for two saved places.</p>
+    </div>
+
+    <div class="phone" id="phone" aria-hidden="true">
+      <div class="screen gauge">
+        <div class="bar"><span data-t="clock">11:38</span><i class="sig"><b></b><b></b><b></b><b></b></i></div>
+        <div class="g-top">
+          <div class="g-place">St Orran’s causeway</div>
+          <div class="g-status" data-t="status">Safe to cross</div>
+          <div class="g-until" data-t="until">until 15:50</div>
+        </div>
+        <div class="g-count">
+          <div data-t="turnlabel">Tide turns in</div>
+          <div class="num" data-t="count">1:42:00</div>
+        </div>
+        <div class="g-tank">
+          <div class="g-water" id="gwater"><svg viewBox="0 0 200 10" preserveAspectRatio="none"><path d="M0 6q12.500-8 25 0t25 0 25 0 25 0 25 0 25 0 25 0 25 0v6H0z"/></svg></div>
+          <div class="g-line" id="gline"><span>Way back closes</span></div>
+          <div class="g-ruler" id="gruler"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="strip" id="strip">
+    <svg id="curve" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="hours" id="hours" aria-hidden="true"></div>
+    <div class="window" id="window" aria-hidden="true"></div>
+    <input id="time" type="range" min="300" max="1380" step="1" value="698" aria-label="Time of day at the example causeway">
+    <div class="knob" id="knob" aria-hidden="true"><b data-t="clock">11:38</b><i></i></div>
+    <div class="hint" id="hint" aria-hidden="true">Drag the tide</div>
+  </div>
+</section>
+
+<section class="flood" id="alerts" aria-labelledby="h-alerts">
+  <div class="pin">
+    <svg id="scene" aria-hidden="true"></svg>
+    <div class="flood-in">
+      <div class="flood-head">
+        <h2 id="h-alerts">The way back floods first.</h2>
+        <p>Low ground by the beach can fill while the sand under your feet is still dry. Tidewise alerts you while the way back is still open.</p>
+      </div>
+      <div class="flood-now">
+        <div class="num" id="ftime" aria-hidden="true">13:20</div>
+        <ol id="fsteps">
+          <li class="on">The tide has turned. You’re out on the bar with a bucket, and it’s dry all the way to the beach.</li>
+          <li>The gully behind you is ankle deep and rising. Your phone buzzes.</li>
+          <li>You start back while the gully is still shallow enough to wade.</li>
+          <li>The gully is too deep to wade. You’re already on the beach.</li>
+          <li>The bar has gone under.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="places" id="places" aria-labelledby="h-places">
+  <div class="wrap">
+    <div class="split">
+      <h2 id="h-places">Same tide, different&nbsp;times.</h2>
+      <p>A cove, a mussel bed and a causeway on one stretch of coast each open and close at their own hour. Choose the place you’re going to and you get the times for that place.</p>
+    </div>
+    <div class="rows" id="rows"></div>
+    <p class="fine">Example places and times.</p>
+  </div>
+</section>
+
+<section class="offline" id="offline" aria-labelledby="h-offline">
+  <div class="wrap off-grid">
+    <div class="off-copy">
+      <h2 id="h-offline"><span>Save it at home.</span> <span>Use it with no signal.</span></h2>
+      <p>Once a place is saved, Tidewise works offline. Turn the signal off here and see what happens to the app.</p>
+      <button class="switch" id="sig" type="button" role="switch" aria-checked="true"><span class="track"><i></i></span><span>Phone signal</span></button>
+      <p class="off-say" id="sigsay" aria-live="polite">Signal on. Three places saved.</p>
+    </div>
+    <div class="phone phone-crop" id="phone2" aria-hidden="true">
+      <div class="screen list">
+        <div class="bar"><span data-t="clock">11:38</span><i class="sig"><b></b><b></b><b></b><b></b></i><em>No signal</em></div>
+        <div class="l-title">Saved places</div>
+        <div id="lrows"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="price" id="price" aria-labelledby="h-price">
+  <div class="wrap">
+    <div class="split">
+      <h2 id="h-price"><span>Two places free.</span> <span>As many as you like for €3 a month.</span></h2>
+      <p>Start with two and pay only if you want a third. Tap places on the coast to see the price change.</p>
+    </div>
+  </div>
+  <div class="coast" id="coast"><svg id="coastline" aria-hidden="true"></svg></div>
+  <div class="tally" aria-live="polite"><div class="wrap"><span class="num" id="tprice">Free</span><span id="tsay">2 places saved</span></div></div>
+</section>
+
+<section class="get" id="get" aria-labelledby="h-get">
+  <div class="wrap">
+    <h2 id="h-get">Save your first beach before you leave the house.</h2>
+    <div class="stores">
+      <a class="btn" data-os="ios" href="https://www.apple.com/app-store/">Download for iPhone</a>
+      <a class="btn" data-os="android" href="https://play.google.com/store/apps">Download for Android</a>
+    </div>
+  </div>
+  <svg class="homeward" id="homeward" viewBox="0 0 900 160" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"></svg>
+</section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <strong>Tidewise</strong>
+    <p>Wind and swell can bring the water in early. Look at the sea, read the local signs, and if you’re unsure, don’t cross. If someone is cut off, call the emergency services.</p>
+  </div>
+</footer>
+
+<div class="dock" id="dock"><a class="btn" id="dockbtn" href="#get">Get Tidewise free</a></div>
+
+<script src="app.js"></script>
+</body>
+</html>

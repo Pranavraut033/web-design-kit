@@ -1,0 +1,298 @@
+<!-- ponytail: four tabs that fit the row, so the row itself never scrolls; the ends stop with a rubber-band pull instead of wrapping round -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swipeable tabs</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.box {
+  width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+}
+.tabs { position: relative; display: flex; background: var(--surface); border-bottom: 1px solid var(--line); }
+.tab {
+  flex: 1 1 0; min-width: 0; height: 46px; padding: 0; border: 0; background: none;
+  color: var(--muted); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer;
+  transition: color 140ms ease-out; -webkit-tap-highlight-color: transparent;
+}
+.tab.on { color: var(--text); }
+.tab:focus-visible, .page:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
+.line {
+  position: absolute; left: 0; bottom: 0; width: 25%; height: 3px; padding: 0 12px; pointer-events: none;
+}
+.line::before { content: ""; display: block; height: 100%; border-radius: 3px 3px 0 0; background: var(--accent); }
+.pages { overflow: hidden; overflow: clip; touch-action: pan-y; }
+.strip { display: flex; }
+.page {
+  flex: 0 0 100%; min-width: 0; height: 230px; overflow-x: hidden; overflow-y: auto;
+  touch-action: pan-y; overscroll-behavior-x: contain;
+  user-select: none; -webkit-user-select: none; cursor: grab;
+}
+.page ul { list-style: none; margin: 0; padding: 0; }
+.page li { padding: 11px 14px; border-bottom: 1px solid var(--line); }
+.status { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .tab { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="box">
+      <div class="tabs" id="tabs" role="tablist" aria-label="To-do lists">
+        <button class="tab" id="tab0" type="button" role="tab" aria-controls="page0">Today</button>
+        <button class="tab" id="tab1" type="button" role="tab" aria-controls="page1">Home</button>
+        <button class="tab" id="tab2" type="button" role="tab" aria-controls="page2">Trip</button>
+        <button class="tab" id="tab3" type="button" role="tab" aria-controls="page3">Shop</button>
+        <span class="line" id="line"></span>
+      </div>
+      <div class="pages" id="pages">
+        <div class="strip" id="strip">
+          <div class="page" id="page0" role="tabpanel" aria-labelledby="tab0" tabindex="0"><ul>
+            <li>Water the plants</li><li>Call the dentist</li><li>Book the train</li><li>Finish the report</li><li>Walk by the river</li><li>Post the parcel</li><li>Cook soup</li>
+          </ul></div>
+          <div class="page" id="page1" role="tabpanel" aria-labelledby="tab1" tabindex="0"><ul>
+            <li>Fix the kitchen tap</li><li>Wash the curtains</li><li>Change the light bulb</li><li>Sort the bookshelf</li><li>Clean the oven</li><li>Oil the door</li><li>Paint the fence</li>
+          </ul></div>
+          <div class="page" id="page2" role="tabpanel" aria-labelledby="tab2" tabindex="0"><ul>
+            <li>Print the tickets</li><li>Pack walking boots</li><li>Check the weather</li><li>Charge the camera</li><li>Download the map</li><li>Leave the spare key</li><li>Empty the fridge</li>
+          </ul></div>
+          <div class="page" id="page3" role="tabpanel" aria-labelledby="tab3" tabindex="0"><ul>
+            <li>Bread</li><li>Four lemons</li><li>Eggs</li><li>Olive oil</li><li>Tomatoes</li><li>Rice</li><li>Dish soap</li>
+          </ul></div>
+        </div>
+      </div>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <p class="hint">Drag or flick the list sideways, or tap a tab. On the tab row, the left and right arrow keys work.</p>
+</main>
+<script>
+const TURN_PAGES = 0.5;
+const FLICK_PX_PER_S = 350;
+const SLOP_PX = 6;
+const STRETCH_PX = 120;
+const WHEEL_TURN_PAGES = 0.3;
+const WHEEL_GAP_MS = 120;
+const WHEEL_LOCK_MS = 250;
+const WHEEL_KICK_PX = 12;
+const STIFFNESS_PER_S2 = 400;
+const DAMPING_PER_S = 40;
+
+const stage = document.getElementById('stage');
+const row = document.getElementById('tabs');
+const line = document.getElementById('line');
+const pagesBox = document.getElementById('pages');
+const strip = document.getElementById('strip');
+const status = document.getElementById('status');
+const tabs = Array.from(row.querySelectorAll('.tab'));
+const pages = Array.from(strip.children);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const LAST = tabs.length - 1;
+
+let current = 0;   // the chosen tab
+let p = 0;         // position in pages: 1.5 is halfway between the second and third
+let v = 0;         // pages per second
+let drag = null;
+let wheel = null;
+let raf = 0;
+let last = 0;
+
+function clamp(i) { return Math.max(0, Math.min(LAST, i)); }
+function width() { return pagesBox.clientWidth || 1; }
+function rubber(d) { return (1 - 1 / (d * 0.55 / STRETCH_PX + 1)) * STRETCH_PX; }
+function unrubber(d) { return (1 / (1 - Math.min(d, STRETCH_PX - 1) / STRETCH_PX) - 1) * STRETCH_PX / 0.55; }
+function stretch(raw) {
+  const w = width();
+  if (raw < 0) return -rubber(-raw * w) / w;
+  if (raw > LAST) return LAST + rubber((raw - LAST) * w) / w;
+  return raw;
+}
+function unstretch(x) {
+  const w = width();
+  if (x < 0) return -unrubber(-x * w) / w;
+  if (x > LAST) return LAST + unrubber((x - LAST) * w) / w;
+  return x;
+}
+
+function render() {
+  strip.style.transform = 'translateX(' + -p * 100 + '%)';
+  line.style.transform = 'translateX(' + p * 100 + '%)';
+  const near = clamp(Math.round(p));
+  tabs.forEach(function (t, i) { t.classList.toggle('on', i === near); });
+}
+
+function halt() { cancelAnimationFrame(raf); raf = 0; }
+
+function tick(now) {
+  const dt = Math.min(0.032, Math.max(0, (now - last) / 1000));
+  last = now;
+  v += (-STIFFNESS_PER_S2 * (p - current) - DAMPING_PER_S * v) * dt;
+  p += v * dt;
+  if (Math.abs(p - current) < 0.001 && Math.abs(v) < 0.01) { p = current; v = 0; raf = 0; }
+  else raf = requestAnimationFrame(tick);
+  render();
+}
+
+function choose(i) {
+  current = i;
+  tabs.forEach(function (t, n) {
+    t.setAttribute('aria-selected', n === i);
+    t.tabIndex = n === i ? 0 : -1;
+  });
+  pages.forEach(function (page, n) { page.inert = n !== i; });
+}
+
+// Settle on tab i from wherever the strip is now.
+function goTo(i) {
+  if (i !== current) {
+    const hadFocus = strip.contains(document.activeElement);
+    choose(i);
+    if (hadFocus) pages[i].focus({ preventScroll: true });
+    status.textContent = 'Showing ' + tabs[i].textContent;
+  }
+  if (reduced.matches) { halt(); p = i; v = 0; return render(); }
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+}
+
+pagesBox.addEventListener('pointerdown', function (e) {
+  if (drag || e.button !== 0) return;
+  endWheel();
+  halt();
+  v = 0;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, start: p, raw: 0, lastX: e.clientX, lastT: e.timeStamp };
+});
+pagesBox.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.moved) {
+    const dx = Math.abs(e.clientX - drag.x);
+    const dy = Math.abs(e.clientY - drag.y);
+    if (Math.max(dx, dy) < SLOP_PX) return;
+    if (dy > dx) return cancelDrag();  // a vertical move belongs to the page
+    drag.moved = true;
+    drag.x = drag.lastX = e.clientX;
+    drag.lastT = e.timeStamp;
+    drag.raw = unstretch(p);
+    pagesBox.setPointerCapture(e.pointerId);
+    return;
+  }
+  const dt = (e.timeStamp - drag.lastT) / 1000;
+  if (dt > 0) v = 0.7 * (drag.lastX - e.clientX) / width() / dt + 0.3 * v;
+  drag.lastX = e.clientX;
+  drag.lastT = e.timeStamp;
+  p = stretch(drag.raw + (drag.x - e.clientX) / width());
+  render();
+});
+pagesBox.addEventListener('pointerup', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (e.timeStamp - drag.lastT > 80) v = 0;
+  const start = drag.start;
+  const moved = drag.moved;
+  drag = null;
+  let to = current;
+  if (moved) {
+    const dir = Math.sign(v);
+    if (Math.abs(v) * width() < FLICK_PX_PER_S) to = Math.floor(p + 1 - TURN_PAGES);
+    else if (dir === Math.sign(p - start)) {
+      // Counting from the chosen tab, so quick flicks in a row each turn one page.
+      to = dir > 0 ? Math.max(Math.ceil(p), current + 1) : Math.min(Math.floor(p), current - 1);
+    } else to = dir > 0 ? Math.ceil(p) : Math.floor(p);
+  }
+  goTo(clamp(to));
+});
+function cancelDrag() {
+  if (!drag) return;
+  drag = null;
+  v = 0;
+  goTo(current);
+}
+pagesBox.addEventListener('pointercancel', cancelDrag);
+// On touch, a child loses its automatic capture when the box takes over; ignore that one.
+pagesBox.addEventListener('lostpointercapture', function (e) { if (e.target === pagesBox) cancelDrag(); });
+// A press that leaves before it became a drag has no capture, so end it here.
+pagesBox.addEventListener('pointerleave', function () { if (drag && !drag.moved) cancelDrag(); });
+
+// Trackpad: a sideways swipe moves the page, turns it once, then its leftover glide is ignored.
+function endWheel() {
+  if (!wheel) return;
+  clearTimeout(wheel.timer);
+  wheel = null;
+}
+pagesBox.addEventListener('wheel', function (e) {
+  if (drag || e.ctrlKey) return;
+  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;  // vertical scrolling stays native
+  e.preventDefault();
+  const dx = e.deltaX * (e.deltaMode === 1 ? 16 : 1);
+  const size = Math.abs(dx);
+  if (wheel && wheel.turned && e.timeStamp - wheel.turned > WHEEL_LOCK_MS && size > wheel.size + WHEEL_KICK_PX) endWheel();
+  if (!wheel) wheel = { raw: unstretch(p), moved: 0, turned: 0, size: 0, timer: 0 };
+  wheel.size = size;
+  clearTimeout(wheel.timer);
+  wheel.timer = setTimeout(function () {
+    const turned = wheel.turned;
+    wheel = null;
+    if (!turned) goTo(current);
+  }, WHEEL_GAP_MS);
+  if (wheel.turned) return;
+  halt();
+  v = 0;
+  wheel.moved += dx / width();
+  p = stretch(wheel.raw + wheel.moved);
+  render();
+  const to = clamp(current + Math.sign(wheel.moved));
+  if (Math.abs(wheel.moved) >= WHEEL_TURN_PAGES && to !== current) {
+    wheel.turned = e.timeStamp;
+    goTo(to);
+  }
+}, { passive: false });
+
+tabs.forEach(function (t, i) {
+  t.addEventListener('click', function () { endWheel(); goTo(i); });
+});
+row.addEventListener('keydown', function (e) {
+  let to;
+  if (e.key === 'ArrowRight') to = clamp(current + 1);
+  else if (e.key === 'ArrowLeft') to = clamp(current - 1);
+  else if (e.key === 'Home') to = 0;
+  else if (e.key === 'End') to = LAST;
+  else return;
+  e.preventDefault();
+  endWheel();
+  goTo(to);
+  tabs[to].focus({ preventScroll: true });
+});
+stage.addEventListener('keydown', function (e) { if (e.key === 'Escape') cancelDrag(); });
+
+choose(0);
+render();
+</script>
+</body>
+</html>

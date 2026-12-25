@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagewell: pick the next book, vote, and set the date</title>
+<meta name="description" content="Pagewell is a free app that helps book clubs choose the next book, vote on it and agree a date to meet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="wrap top">
+  <span class="logo">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 7c5-2 9-1 13 2 4-3 8-4 13-2v18c-5-2-9-1-13 2-4-3-8-4-13-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 9v18" stroke="currentColor" stroke-width="2"/></svg>
+    Pagewell
+  </span>
+  <a class="btn small" href="#start">Start a club</a>
+</header>
+
+<main id="main">
+  <section class="wrap hero">
+    <div>
+      <h1>Your book club, <em>decided.</em></h1>
+      <p class="lede">Pagewell helps you pick the next book, vote on it and agree a date to meet. It is free.</p>
+      <a class="btn" href="#start">Start a club</a>
+    </div>
+    <div class="shelf" aria-hidden="true">
+      <div class="spine s1"><span>Middlemarch</span></div>
+      <div class="spine s2"><span>Piranesi</span></div>
+      <div class="spine s3"><span>Kindred</span></div>
+      <div class="spine s4"><span>Beloved</span></div>
+      <div class="spine s5"><span>Emma</span></div>
+      <div class="spine s6"><span>The next one?</span></div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="how">
+    <div class="wrap">
+      <h2 id="how">From "what shall we read?" to a date in the diary</h2>
+      <ol class="steps">
+        <li><h3>Pick</h3><p>Put the books people suggest on one shortlist, so good ideas don't get lost in the group chat.</p></li>
+        <li><h3>Vote</h3><p>Everyone chooses from the same list. You can see which book is ahead.</p></li>
+        <li><h3>Meet</h3><p>Offer a few dates, see which suits people, and settle it.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="wrap try" aria-labelledby="try-title">
+    <div>
+      <h2 id="try-title">Have a go</h2>
+      <p>This is an example club with made-up votes. Choose a book, then a date, and watch the plan come together. Nothing is sent anywhere.</p>
+    </div>
+    <div class="card">
+      <noscript><p>Turn on JavaScript to try the example.</p></noscript>
+      <div id="demo" hidden>
+        <fieldset>
+          <legend>1. Vote for the next book</legend>
+          <div id="books"></div>
+        </fieldset>
+        <fieldset>
+          <legend>2. Which evening can you make?</legend>
+          <div id="dates" class="chips"></div>
+        </fieldset>
+        <p id="result" class="result" role="status"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="start" id="start" aria-labelledby="start-title">
+    <div class="wrap narrow">
+      <h2 id="start-title">Start a club</h2>
+      <p>Give it a name and add the first book you have in mind. It costs nothing.</p>
+      <form id="form" novalidate>
+        <label for="club">Club name</label>
+        <input id="club" name="club" maxlength="60" autocomplete="off" required aria-describedby="club-error">
+        <p class="error" id="club-error" hidden>Give your club a name.</p>
+        <label for="book">First book suggestion <span>(optional)</span></label>
+        <input id="book" name="book" maxlength="100" autocomplete="off">
+        <button class="btn" type="submit">Start a club</button>
+      </form>
+      <div id="done" class="done" tabindex="-1" hidden>
+        <h3 id="done-title"></h3>
+        <p id="done-text"></p>
+        <button type="button" class="link" id="again">Change the details</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">Pagewell. For book clubs.</footer>
+<script src="script.js"></script>
+</body>
+</html>

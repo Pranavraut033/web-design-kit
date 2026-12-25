@@ -1,0 +1,162 @@
+<!-- ponytail: the task is a timer, nothing is sent; the count of ignored presses is there only to make the lock visible -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loading button</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.row { display: grid; grid-template-columns: 124px 1fr; align-items: center; gap: 14px; width: 100%; }
+.btn {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 124px; height: 48px; padding: 0; border: 0; border-radius: 12px;
+  background: var(--accent); color: var(--on-accent);
+  font: inherit; font-weight: 500; cursor: pointer;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.btn:active { transform: scale(var(--press-scale)); }
+.btn[aria-disabled="true"] { cursor: default; transform: none; }
+.btn svg {
+  width: 20px; height: 20px; fill: none; stroke: currentColor;
+  stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.btn .spin { display: none; }
+.btn[aria-disabled="true"] .spin { display: block; animation: turn var(--spin-ms) linear infinite; }
+.btn .spin circle { opacity: 0.35; }
+/* With an icon: the spinner takes the icon's place and the label stays. */
+.btn[aria-disabled="true"] .glyph { display: none; }
+/* Without an icon: the spinner takes the middle; the unseen label keeps the size. */
+.btn.plain .spin { position: absolute; left: calc(50% - 10px); top: calc(50% - 10px); }
+.btn.plain[aria-disabled="true"] .label { opacity: 0; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: 0.4; } }
+
+.msg { margin: 0; font-size: 14px; line-height: 1.35; }
+.msg.error { padding-left: 8px; border-left: 3px solid var(--danger); }
+.msg.sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.fail { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.fail input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.fail input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.count { margin: 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+  .btn:active { transform: none; }
+  .btn[aria-disabled="true"] .spin { animation: pulse 1600ms ease-in-out infinite; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="row">
+      <button class="btn plain" type="button" data-busy="Saving" data-ok="Saved" data-bad="Not saved">
+        <svg class="spin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>
+        <span class="label">Save</span>
+      </button>
+      <p class="msg" aria-live="polite"></p>
+    </div>
+    <div class="row">
+      <button class="btn" type="button" data-busy="Uploading" data-ok="Uploaded" data-bad="Not uploaded">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+        <svg class="spin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>
+        <span class="label">Upload</span>
+      </button>
+      <p class="msg" aria-live="polite"></p>
+    </div>
+    <label class="fail"><input type="checkbox" id="fail">Make the task fail</label>
+    <p class="count" id="count">Tasks started: 0. Presses ignored: 0</p>
+  </div>
+  <p class="hint">Press a button, then keep pressing while it spins. Enter or Space also works.</p>
+</main>
+<script>
+const WORK_MS = 2200;
+const DONE_MS = 2000;
+const SPIN_MS = 800;
+const PRESS_SCALE = 0.97;
+
+const stage = document.getElementById('stage');
+const fail = document.getElementById('fail');
+const count = document.getElementById('count');
+
+stage.style.setProperty('--spin-ms', SPIN_MS + 'ms');
+stage.style.setProperty('--press-scale', PRESS_SCALE);
+
+let started = 0;
+let ignored = 0;
+
+document.querySelectorAll('.btn').forEach(function (btn) {
+  const msg = btn.nextElementSibling;
+  let busy = false;
+  let clear = 0;
+
+  function say(text, kind) {
+    msg.className = 'msg ' + kind;
+    msg.textContent = text;
+  }
+
+  btn.addEventListener('click', function () {
+    if (busy) ignored++; else { started++; start(); }
+    count.textContent = 'Tasks started: ' + started + '. Presses ignored: ' + ignored;
+  });
+  // A held Enter key repeats the click; one press is one start.
+  btn.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.repeat) e.preventDefault();
+  });
+
+  function start() {
+    const fails = fail.checked;
+    busy = true;
+    clearTimeout(clear);
+    btn.setAttribute('aria-disabled', 'true');  // not disabled: that would drop the focus
+    btn.setAttribute('aria-busy', 'true');
+    say(btn.dataset.busy, 'sr');
+    setTimeout(finish, WORK_MS, fails);
+  }
+
+  function finish(fails) {
+    busy = false;
+    btn.removeAttribute('aria-disabled');
+    btn.removeAttribute('aria-busy');
+    if (fails) return say(btn.dataset.bad, 'error');  // stays until the next try
+    say(btn.dataset.ok, '');
+    clear = setTimeout(say, DONE_MS, '', '');
+  }
+});
+</script>
+</body>
+</html>

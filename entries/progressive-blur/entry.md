@@ -3,7 +3,8 @@ id: progressive-blur
 name: Progressive blur at scroll edges
 also_called: scroll edge effect
 tier: official
-sources: unverified
+sources: https://developer.apple.com/documentation/swiftui/scrolledgeeffectstyle, https://developer.apple.com/videos/play/wwdc2025/356/
+popularised: Apple=https://spline.design/blog/introducing-progressive-blur-gradients
 component: toolbar edge
 behaviour: scroll
 motion: blur

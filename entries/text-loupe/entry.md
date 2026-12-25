@@ -4,6 +4,7 @@ name: Text magnifier
 also_called: insertion point magnifier, loupe
 tier: official
 sources: https://support.apple.com/guide/iphone/select-edit-and-move-text-iph1a9cae52c/ios
+originated: Apple=https://patents.google.com/patent/US8570278B2/en
 component: text area
 behaviour: hold, drag
 motion: magnify

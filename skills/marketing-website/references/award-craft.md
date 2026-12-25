@@ -60,7 +60,8 @@ step 1, then find references closer to the product at hand.
    A visitor should be able to describe it in a sentence.
 3. **Type first.** Large, confident display type on a clear scale, with real space around it.
    The page should look designed in a still screenshot.
-4. **Pacing.** Alternate dense and quiet screens. Give the important line a screen to itself.
+4. **Pacing.** Alternate dense and quiet screens. Give the important line a screen to itself,
+   at a size that fills it. A scroll scene earns each step with a visible change.
 5. **Real content.** Real product, real screenshots, real words. No placeholder text, no
    stock-grade filler, no invented proof.
 6. **Motion with a reason.** Each effect shows where something came from, what changed, or

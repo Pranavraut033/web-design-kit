@@ -1,6 +1,8 @@
 ---
 name: a11y-audit
 description: Full accessibility pass over one web page, ending in a report and fixes mapped to WCAG 2.2 - keyboard and focus, headings and landmarks, accessible names, contrast, zoom and reflow, target size, motion, hover content, canvas text alternatives, accessibility tree. Use when the user says "accessibility audit", "a11y pass", "check this page with keyboard or screen reader", "fix contrast", "is this accessible", "WCAG check". Not for component structure, tokens or Tailwind clean-up (ui-builder, which has lighter checks of its own).
+metadata:
+  author: Pranav Raut
 ---
 
 # Accessibility audit for one page
@@ -17,8 +19,8 @@ Name the page and its states: menus, dialogs, form errors, dark mode, phone layo
 only. If it is one step of a process (checkout, sign-up), say the other steps were not checked.
 
 ### 2. Render it
-Use a running local server and a browser tool. If the owner has a server manager (for example
-an `sp` panel), use it. With only a live URL and no source, report and do not fix.
+Use a running local server and a browser tool. If the owner has a server manager,
+use it. With only a live URL and no source, report and do not fix.
 With no browser tool, read the source and mark every visual and keyboard check "not checked".
 STOP: without the owner's yes, do not submit a form that sends data anywhere, and do not activate
 buy, booking, sign-in, consent-accept or other controls with effects outside the page (by click,

@@ -1,0 +1,321 @@
+<!-- ponytail: made-up data from a formula; no hover tooltip, and no list of events that follows the chosen time range -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag to zoom</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1a1a1a; --muted: #6b6b6b;
+  --line: #dcdcd8; --accent: #2f6fed; --on-accent: #ffffff; --danger: #d6453d;
+  --track: #e4e4e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161616; --surface: #222222; --text: #f0f0f0; --muted: #a0a0a0;
+    --line: #383838; --accent: #6b9bff; --on-accent: #0b0b0b; --danger: #ff6b61;
+    --track: #333333;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; padding: 24px;
+}
+.stage {
+  width: min(100%, 360px); min-height: 220px; padding: 24px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.hint { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+.head { position: relative; width: 100%; display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.head p { margin: 0; }
+#range { color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart {
+  position: relative; width: 100%; height: 184px; cursor: crosshair;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.chart svg { display: block; width: 100%; height: 160px; overflow: hidden; border-bottom: 1px solid var(--line); }
+.area { fill: var(--accent); opacity: 0.15; }
+.curve { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; }
+.top { position: absolute; left: 0; top: 0; font-size: 12px; line-height: 1; color: var(--muted); pointer-events: none; }
+.band {
+  position: absolute; top: 0; height: 160px; pointer-events: none;
+  border: solid var(--text); border-width: 0 1px;
+}
+.band::before { content: ""; position: absolute; inset: 0; background: var(--text); opacity: 0.14; }
+.tick {
+  position: absolute; top: 164px; transform: translateX(-50%);
+  font-size: 12px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.actions { width: 100%; height: 44px; display: flex; justify-content: center; gap: 8px; }
+.actions button {
+  height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 500;
+  white-space: nowrap; cursor: pointer; touch-action: manipulation;
+}
+.actions .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.actions .primary:disabled { background: var(--track); border-color: var(--track); color: var(--text); cursor: default; }
+.actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[hidden] { display: none !important; }
+
+/* The redraw after Zoom in is the only movement; the script makes it instant. */
+@media (prefers-reduced-motion: reduce) {
+  .band { transition: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage">
+    <div class="head">
+      <p>Errors per minute</p>
+      <p id="range"></p>
+      <p class="sr" id="status" aria-live="polite"></p>
+    </div>
+    <div class="chart" id="chart" tabindex="0" role="application"
+      aria-label="Errors per minute over time. Left and right arrows mark a time span, with Shift they change its length, Enter zooms in, Escape clears.">
+      <svg aria-hidden="true"><path class="area" id="area"/><path class="curve" id="curve"/></svg>
+      <div class="top" id="top" aria-hidden="true"></div>
+      <div id="ticks" aria-hidden="true"></div>
+      <div class="band" id="band" hidden></div>
+    </div>
+    <div class="actions" id="actions">
+      <button class="primary" id="zoom" type="button" hidden>Zoom in</button>
+      <button id="reset" type="button" hidden>Reset zoom</button>
+    </div>
+  </div>
+  <p class="hint">Drag sideways across the spike, then choose Zoom in. Keys: arrows, Shift + arrows, Enter, Esc.</p>
+</main>
+<script>
+const ZOOM_MS = 300;
+const DRAG_SLOP_PX = 4;
+const MIN_SPAN_MIN = 10;
+const DAY_START_MIN = 480;     // 08:00
+const FULL_SPAN_MIN = 720;     // 12 hours
+const MAX_POINTS = 72;
+const MAX_TICKS = 4;
+const KEY_STEP = 0.05;         // share of the visible span
+const KEY_BAND = 0.25;         // share of the visible span
+const PLOT_PX = 160;
+const PLOT_TOP_PX = 16;
+const POINT_STEPS_MIN = [1, 2, 5, 10];
+const TICK_STEPS_MIN = [2, 5, 10, 15, 30, 60, 120, 180];
+
+const stage = document.getElementById('stage');
+const chart = document.getElementById('chart');
+const area = document.getElementById('area');
+const curve = document.getElementById('curve');
+const topLabel = document.getElementById('top');
+const ticks = document.getElementById('ticks');
+const band = document.getElementById('band');
+const rangeText = document.getElementById('range');
+const status = document.getElementById('status');
+const zoomBtn = document.getElementById('zoom');
+const resetBtn = document.getElementById('reset');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+let range = { a: 0, b: FULL_SPAN_MIN };  // chosen time range, in minutes after DAY_START_MIN
+let view = { a: 0, b: FULL_SPAN_MIN, max: peak(0, FULL_SPAN_MIN) };  // what is drawn, on its way to range
+let from = view, to = view;
+let sel = null;   // marked span { a, b }
+let drag = null;
+let start = 0;
+let raf = 0;
+
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+// One value per minute, always the same for the same minute.
+function errorsAt(m) {
+  const noise = Math.abs(Math.sin(m * 12.9898) * 43758.5453) % 1;
+  return 18 + 7 * Math.sin(m / 70) + 12 * noise +
+    90 * Math.exp(-Math.pow((m - 372) / 9, 2)) + 40 * Math.exp(-Math.pow((m - 398) / 4, 2));
+}
+
+// Points for a time range: the average of every step minutes, with a finer step for a shorter range.
+function sample(a, b) {
+  const step = POINT_STEPS_MIN.find(function (s) { return (b - a) / s <= MAX_POINTS; }) || 10;
+  const points = [];
+  for (let t = Math.floor(a / step) * step - step; t <= b + step; t += step) {
+    let sum = 0;
+    for (let i = 0; i < step; i++) sum += errorsAt(t + i);
+    points.push({ t: t + step / 2, v: sum / step });
+  }
+  return { step: step, points: points };
+}
+
+function peak(a, b) {
+  return Math.ceil(Math.max(...sample(a, b).points.map(function (p) { return p.v; })) / 20) * 20;
+}
+
+function clock(m) {
+  const t = Math.round(m) + DAY_START_MIN;
+  return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+}
+
+function render() {
+  const w = chart.clientWidth;
+  const span = view.b - view.a;
+  function x(t) { return (t - view.a) / span * w; }
+  const line = sample(view.a, view.b).points.map(function (p) {
+    return x(p.t).toFixed(1) + ' ' + (PLOT_PX - p.v / view.max * (PLOT_PX - PLOT_TOP_PX)).toFixed(1);
+  }).join(' L');
+  curve.setAttribute('d', 'M' + line);
+  area.setAttribute('d', 'M' + line + ' V' + PLOT_PX + ' H' + x(view.a - 20).toFixed(1) + ' Z');
+  topLabel.textContent = Math.round(view.max);
+
+  const step = TICK_STEPS_MIN.find(function (s) { return span / s <= MAX_TICKS; }) || 180;
+  let html = '';
+  for (let t = Math.ceil(view.a / step) * step; t <= view.b; t += step) {
+    if (x(t) >= 18 && x(t) <= w - 18) html += '<span class="tick" style="left:' + x(t) + 'px">' + clock(t) + '</span>';
+  }
+  ticks.innerHTML = html;
+
+  band.hidden = !sel;
+  if (sel) {
+    band.style.left = x(sel.a) + 'px';
+    band.style.width = x(sel.b) - x(sel.a) + 'px';
+  }
+  const shown = sel || range;
+  rangeText.textContent = clock(shown.a) + ' to ' + clock(shown.b);
+  const closest = range.b - range.a <= MIN_SPAN_MIN;
+  zoomBtn.hidden = !sel || !!drag;
+  zoomBtn.disabled = closest;
+  zoomBtn.textContent = closest ? 'Closest view' : 'Zoom in';
+  resetBtn.hidden = range.b - range.a === FULL_SPAN_MIN;
+}
+
+function tick(now) {
+  const t = clamp((now - start) / ZOOM_MS, 0, 1);
+  const e = 1 - Math.pow(1 - t, 3);
+  view = {
+    a: from.a + (to.a - from.a) * e, b: from.b + (to.b - from.b) * e, max: from.max + (to.max - from.max) * e
+  };
+  render();
+  raf = t < 1 ? requestAnimationFrame(tick) : 0;
+}
+
+function finishZoom() {
+  cancelAnimationFrame(raf);
+  raf = 0;
+  view = to;
+}
+
+function goTo(a, b) {
+  range = { a: a, b: b };
+  sel = null;
+  from = view;
+  to = { a: a, b: b, max: peak(a, b) };
+  status.textContent = 'Showing ' + clock(a) + ' to ' + clock(b);
+  if (reduced.matches) { finishZoom(); render(); return; }
+  start = performance.now();
+  render();
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+
+// Whole minutes, inside the visible range, and never shorter than the shortest useful view.
+function settle(a, b) {
+  a = Math.floor(a); b = Math.ceil(b);
+  if (b - a < MIN_SPAN_MIN) {
+    a = clamp(Math.round((a + b - MIN_SPAN_MIN) / 2), range.a, range.b - MIN_SPAN_MIN);
+    b = a + MIN_SPAN_MIN;
+  }
+  return { a: Math.max(range.a, a), b: Math.min(range.b, b) };
+}
+
+function mark(next) {
+  sel = next;
+  status.textContent = sel ? 'Marked ' + clock(sel.a) + ' to ' + clock(sel.b) : 'Mark removed';
+  render();
+}
+
+function zoomIn() {
+  if (!sel || drag || zoomBtn.disabled) return;
+  goTo(sel.a, sel.b);
+}
+
+function timeAt(e) {
+  const r = chart.getBoundingClientRect();
+  return range.a + clamp((e.clientX - r.left) / r.width, 0, 1) * (range.b - range.a);
+}
+
+chart.addEventListener('pointerdown', function (e) {
+  if (e.button !== 0 || drag) return;
+  finishZoom();
+  drag = { id: e.pointerId, x: e.clientX, t: timeAt(e), before: sel, moved: false };
+  chart.setPointerCapture(e.pointerId);
+  render();
+});
+chart.addEventListener('pointermove', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (Math.abs(e.clientX - drag.x) >= DRAG_SLOP_PX) drag.moved = true;
+  if (!drag.moved) return;
+  const t = timeAt(e);
+  sel = { a: Math.min(t, drag.t), b: Math.max(t, drag.t) };  // works in both directions
+  render();
+});
+chart.addEventListener('pointerup', function (e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const moved = drag.moved && Math.abs(e.clientX - drag.x) >= DRAG_SLOP_PX;
+  const had = drag.before;
+  drag = null;
+  if (moved) mark(settle(sel.a, sel.b));
+  else if (had) mark(null);  // a plain click removes the band
+  else { sel = null; render(); }
+});
+function cancelDrag() {
+  if (!drag) return;
+  sel = drag.before;
+  drag = null;
+  render();
+}
+chart.addEventListener('pointercancel', function (e) {
+  if (drag && e.pointerId === drag.id) cancelDrag();
+});
+document.addEventListener('pointerdown', function (e) {
+  if (sel && !e.target.closest('#chart, #actions')) mark(null);
+});
+
+chart.addEventListener('keydown', function (e) {
+  if (drag || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Enter') { e.preventDefault(); zoomIn(); return; }
+  const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (!dir) return;
+  e.preventDefault();
+  finishZoom();
+  const span = range.b - range.a;
+  const step = Math.max(1, Math.round(span * KEY_STEP)) * dir;
+  if (!sel) {
+    const mid = (range.a + range.b) / 2;
+    mark(settle(mid - span * KEY_BAND / 2, mid + span * KEY_BAND / 2));
+  } else if (e.shiftKey) {
+    mark({ a: sel.a, b: clamp(sel.b + step, Math.min(range.b, sel.a + MIN_SPAN_MIN), range.b) });
+  } else {
+    const a = clamp(sel.a + step, range.a, range.b - (sel.b - sel.a));
+    mark({ a: a, b: a + sel.b - sel.a });
+  }
+});
+stage.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  if (drag) cancelDrag();
+  else if (sel) { mark(null); chart.focus({ preventScroll: true }); }
+});
+
+// Both buttons disappear once used, so focus goes back to the chart.
+zoomBtn.addEventListener('click', function () { zoomIn(); chart.focus({ preventScroll: true }); });
+resetBtn.addEventListener('click', function () { goTo(0, FULL_SPAN_MIN); chart.focus({ preventScroll: true }); });
+
+new ResizeObserver(render).observe(chart);
+render();
+</script>
+</body>
+</html>

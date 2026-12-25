@@ -27,7 +27,7 @@ Sources for each row are under "Per option".
 | Plausible | No cookies; writes nothing to local storage | Reads a `plausible_ignore` flag from local storage (vendor's data policy) | One day: salted hash of domain, IP and User-Agent |
 | Umami | Tracker uses no cookies | Tracker source reads `umami.disabled` from local storage | One month by default (`SALT_ROTATION`): salted hash including IP and User-Agent |
 | GoatCounter | Stores nothing in the browser | `count.js` reads `skipgc` from local storage, and writes it if the URL hash is `#toggle-goatcounter` | Up to 8 hours, in memory |
-| Cloudflare | No cookies or local storage; no fingerprinting | `[NEEDS: inspection of the script]` | `[NEEDS: how long a visitor is recognised]` |
+| Cloudflare | No cookies or local storage; no fingerprinting | Script searched 2026-12-25: no `document.cookie`, `localStorage`, `sessionStorage` or `indexedDB` | Not across page views, by the vendor's description; a visit is a page view with an outside or empty referrer |
 | Logs | Sets nothing in the browser | Not applicable | As long as the log is kept |
 
 `gdpr-audit` rule CK-3 puts local storage under the same test as cookies. Re-check the script you
@@ -101,13 +101,15 @@ actually ship: a vendor's summary and its code can differ.
   The service receives the visitor's IP address and says it discards it at the nearest data center.
   Data is generally processed at the nearest data center and may be processed in a different country
   or region (https://developers.cloudflare.com/speed/observatory/rum-beacon/).
-- Data goes to `/cdn-cgi/rum` on your own domain for proxied sites, else to
-  `cloudflareinsights.com`
-  (https://developers.cloudflare.com/web-analytics/data-metrics/data-origin-and-collection/).
+- Automatic set-up on a proxied domain sends to `/cdn-cgi/rum` on your own domain. A snippet you add
+  yourself sends to `cloudflareinsights.com`, proxied or not
+  (https://developers.cloudflare.com/web-analytics/faq/).
 - Its RUM (real user monitoring) page says free customers have RUM on automatically, with EEA, UK
   and Swiss traffic excluded, and can switch it off. Excluded visitors' data is not processed
   (https://developers.cloudflare.com/speed/observatory/rum-beacon/).
-  `[NEEDS: whether this applies to a manual snippet on a site not on Cloudflare]`
+  For a proxied domain the setting is under **Manage site**: **Enable with JS Snippet installation**
+  has no EU exclusion in its description (https://developers.cloudflare.com/web-analytics/get-started/).
+  `[NEEDS: whether a manual snippet on a site not proxied is ever limited by region]`
 - No custom events. History of six months
   (https://developers.cloudflare.com/web-analytics/faq/).
 

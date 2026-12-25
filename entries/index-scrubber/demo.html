@@ -44,7 +44,7 @@ main {
 .body { position: relative; flex: 1; min-height: 0; }
 
 .scroller {
-  position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+  position: absolute; inset: 0; overflow-y: auto;
   scrollbar-width: none;
 }
 .scroller::-webkit-scrollbar { display: none; }
@@ -94,7 +94,31 @@ const LETTERS = 'ABCDEFGHIJKLMNOPRSTVWYZ';   // Q, U and X have no names
 const list = document.getElementById('list');
 const index = document.getElementById('index');
 
-const FIRST = ['da', 'ren', 'li', 'mo', 'sa', 'vin'];
+const FIRST = {
+  A: ['Aarav', 'Abena', 'Alma'],
+  B: ['Basil', 'Bea', 'Bilal', 'Bruno'],
+  C: ['Carmen', 'Celia', 'Cleo', 'Cora', 'Cyrus'],
+  D: ['Dalia', 'Dana', 'Dario', 'Demir', 'Dina', 'Dmitri'],
+  E: ['Elif', 'Emil', 'Esra'],
+  F: ['Farah', 'Femi', 'Fergus', 'Fiona'],
+  G: ['Gemma', 'Gita', 'Greta', 'Gus', 'Gwen'],
+  H: ['Hana', 'Harriet', 'Hedda', 'Heidi', 'Holly', 'Hugo'],
+  I: ['Ida', 'Idris', 'Iris'],
+  J: ['Jade', 'Jasper', 'Joelle', 'Juno'],
+  K: ['Kaveh', 'Kerstin', 'Kira', 'Klaus', 'Kofi'],
+  L: ['Lamar', 'Leila', 'Leo', 'Lorna', 'Lotte', 'Luca'],
+  M: ['Maeve', 'Malik', 'Milo'],
+  N: ['Nadim', 'Nessa', 'Nina', 'Noor'],
+  O: ['Odette', 'Olive', 'Omar', 'Orla', 'Otis'],
+  P: ['Paloma', 'Percy', 'Phoebe', 'Pia', 'Priya', 'Punit'],
+  R: ['Rafi', 'Rhea', 'Rosa'],
+  S: ['Sanna', 'Selma', 'Soren', 'Suki'],
+  T: ['Talia', 'Tariq', 'Tess', 'Thora', 'Tilda'],
+  V: ['Valentin', 'Vashti', 'Vera', 'Vidya', 'Vina', 'Vito'],
+  W: ['Walid', 'Wes', 'Willa'],
+  Y: ['Yara', 'Yasmin', 'Yohan', 'Yusuf'],
+  Z: ['Zadie', 'Zane', 'Zara', 'Zeno', 'Zola']
+};
 const LAST = ['Okafor', 'Berg', 'Silva', 'Tanaka', 'Novak', 'Haddad', 'Moreau'];
 const sections = [];
 LETTERS.split('').forEach(function (letter, n) {
@@ -103,10 +127,10 @@ LETTERS.split('').forEach(function (letter, n) {
   const h = document.createElement('h3');
   h.textContent = letter;
   sec.appendChild(h);
-  for (let i = 0; i < 3 + (n * 5) % 4; i++) {
+  for (let i = 0; i < FIRST[letter].length; i++) {
     const row = document.createElement('div');
     row.className = 'row';
-    row.textContent = letter + FIRST[(n + i) % FIRST.length] + ' ' + LAST[(n * 3 + i) % LAST.length];
+    row.textContent = FIRST[letter][i] + ' ' + LAST[(n * 3 + i) % LAST.length];
     sec.appendChild(row);
   }
   list.appendChild(sec);

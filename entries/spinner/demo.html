@@ -60,6 +60,14 @@ main {
   .arc, .spokes { animation: pulse var(--pulse-ms) ease-in-out infinite; }
   .arc circle { animation: none; stroke-dasharray: 72 28; }
 }
+
+.pause {
+  min-width: 96px; min-height: 44px; border: 0; border-radius: 12px; position: relative;
+  background: var(--track); color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+}
+.pause:active { transform: scale(0.97); }
+.pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.paused .arc, .paused .arc circle, .paused .spokes { animation-play-state: paused; }
 </style>
 </head>
 <body>
@@ -76,8 +84,9 @@ main {
       </figure>
     </div>
     <p class="status">Loading…</p>
+    <button class="pause" id="pause" type="button">Pause</button>
   </div>
-  <p class="hint">Nothing to press. The marks loop while work is under way.</p>
+  <p class="hint">The marks loop while work is under way.</p>
 </main>
 <script>
 const TURN_MS = 1600;
@@ -105,6 +114,12 @@ for (let i = 0; i < SPOKE_COUNT; i++) {
   s.style.opacity = MIN_SPOKE_OPACITY + (1 - MIN_SPOKE_OPACITY) * i / (SPOKE_COUNT - 1);
   spokes.appendChild(s);
 }
+
+const pause = document.getElementById('pause');
+pause.addEventListener('click', function () {
+  const paused = row.classList.toggle('paused');
+  pause.textContent = paused ? 'Play' : 'Pause';
+});
 </script>
 </body>
 </html>

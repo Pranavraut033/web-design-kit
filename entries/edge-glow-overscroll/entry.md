@@ -4,6 +4,7 @@ name: Edge glow overscroll
 also_called: glow effect
 tier: official
 sources: https://developer.android.com/develop/ui/views/touch-and-input/gestures/scroll
+originated: Android=https://gizmodo.com/android-2-3-gingerbread-review-better-than-fruitcake-5713374
 component: list
 behaviour: scroll
 motion: glow
