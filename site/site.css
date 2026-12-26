@@ -74,17 +74,18 @@ a { color: var(--primary); text-underline-offset: 2px; }
 
 /* Hero: the title sheet on the light table, then a few live sheets from the collection. */
 .hero { background: radial-gradient(60% 520px at 50% 300px, color-mix(in srgb, var(--surface) 75%, transparent), transparent 70%); }
-.hero > .wrap { padding-block: 32px; }
+.hero > .wrap { padding-block: clamp(28px, 4.5vw, 56px) 32px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .leaf { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 28px;
   box-shadow: 0 18px 40px -28px color-mix(in srgb, var(--text) 45%, transparent); }
-.leaf.title { display: grid; gap: 28px; }
+.title { display: grid; gap: 28px; }
+.title > section { margin-top: 44px; }
 .slate { display: flex; flex-wrap: wrap; font: 12px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.08em;
   color: var(--muted); border: 1px solid var(--rule); width: fit-content; }
 .slate span { padding: 8px 12px; border-right: 1px solid var(--rule); }
 .slate span:last-child { border-right: 0; }
 .slate b { color: var(--accent); font-weight: 600; }
-.title h1 { margin: 0; font-size: clamp(38px, 8vw, 96px); line-height: 0.94; letter-spacing: -0.045em; font-weight: 800; }
+.title h1 { margin: 0; font-size: clamp(42px, 9vw, 112px); line-height: 0.92; letter-spacing: -0.045em; font-weight: 800; }
 .title em { font-style: normal; color: var(--primary); }
 .title h1 .line { display: block; }
 @media (max-width: 760px) { .title h1 { text-wrap: balance; } .title h1 .line { display: inline; } }
@@ -101,7 +102,7 @@ a { color: var(--primary); text-underline-offset: 2px; }
 @keyframes ring { from { transform: scale(0.2); opacity: 0.7; } to { transform: scale(3.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .word { transition: none; } .word.down { transform: none; opacity: 0.7; } }
 .title .lede { display: grid; grid-template-columns: minmax(0, 56ch) auto; gap: 20px 40px; align-items: end; justify-content: space-between; }
-.title p { margin: 0; font-size: 17px; color: var(--muted); }
+.title p { margin: 0; font-size: 17px; color: var(--muted); text-wrap: pretty; }
 .lede p + p { margin-top: 8px; color: var(--text); }
 .lede .word { font-weight: 700; }
 .lede .word .ring { width: 1.4em; height: 1.4em; margin: -0.7em; }
@@ -376,7 +377,8 @@ html.generic { --bg: #F5F3FF; --surface: #FFFFFF; --surface-2: #FAF5FF; --text: 
     --accent: #E879F9; --border: #3B2D66; --rule: #4C3A82; --track: #32265A; }
 }
 .generic .hero { background: linear-gradient(135deg, #7C3AED, #DB2777); }
-.generic .leaf { border-radius: 24px; }
+.generic .leaf, .generic .title { border-radius: 24px; }
+.generic .title { padding: 28px; background: var(--surface); }   /* the one huge card this page does not use */
 .generic .title h1 { font-family: system-ui, sans-serif; }
 .generic .title, .generic .sheet { text-align: center; }
 .generic .slate, .generic .title p { margin-inline: auto; }
