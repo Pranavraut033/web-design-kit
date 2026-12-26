@@ -260,6 +260,8 @@ const eggBox = document.getElementById('eggs');
 if (eggBox) {
   const NOTE_MS = 8000, CAT_MS = 20000;
   const ALARM_SETTLE_MS = 700, ALARM_AHEAD_MS = 600000;   // the wheel must rest; an alarm further off than this never rings
+  const ALARM_LATE_MS = 120000;                      // the minute may pass while someone is still turning the wheel
+  const BIN_MS = 4300, BIN_SPREAD_MS = 500;          // one trip into the bin and back; the farthest piece leaves this much later
   const PETS = 3;
   const root = document.documentElement, off = document.getElementById('off');
   const note = document.getElementById('note'), noteText = note.querySelector('p');
@@ -278,12 +280,17 @@ if (eggBox) {
   // Called with what had the focus before something was put away: if that is gone now, the focus goes back to where it was.
   const giveBack = had => { if (had.hidden || had.matches('.stray')) back(); };
 
+  const onScreen = el => { const r = el.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < innerHeight; };
+  // Sinks the cat or the bin out of the window.
+  function sink(el) {
+    el.inert = true;
+    el.animate(calm.matches ? { opacity: [1, 0] } : { translate: ['0 0', '0 100%'] }, { duration: 150, fill: 'forwards' });
+    setTimeout(() => el.remove(), 150);              // not onfinish, which waits while the browser tab is hidden
+  }
+
   // Plays one animation on the sheets on screen, except the demo's own. With reduced motion they all just dim once.
   function sheetsPlay(own, keys, timing) {
-    let on = sheets.filter(s => {
-      const r = s.getBoundingClientRect();
-      return s !== own && r.height && r.bottom > 0 && r.top < innerHeight;
-    });
+    let on = sheets.filter(s => s !== own && onScreen(s));
     if (!on.length) on = [own];
     const plays = on.map(s => calm.matches ? s.animate({ opacity: [1, 0.4, 1] }, 1200)
       : s.animate(keys, timing(Math.max(0, s.getBoundingClientRect().left / innerWidth))));   // 0 at the left edge, 1 at the right
@@ -305,6 +312,39 @@ if (eggBox) {
         off.showModal();
         return { undo: () => off.close() };
       } },
+    { id: 'hold-to-confirm', name: 'In the bin', hint: 'One button makes sure you mean it. Mean it.', delay: 450,   // time to read "Deleted"
+      hit: d => d.querySelector('#label').textContent === 'Deleted',
+      run(own) {
+        const bin = document.createElement('div');
+        bin.className = 'bin'; bin.setAttribute('aria-hidden', 'true');
+        bin.innerHTML = '<svg viewBox="0 0 80 100"><path class="fur" d="M14 30h52l-6 66H20z"/><path class="line" d="M30 44l3 38M40 44v38M50 44l-3 38"/><path class="fur lid" d="M8 30v-8h22v-7h20v7h22v8z"/></svg>';
+        document.body.append(bin);
+        if (calm.matches) { const dim = sheetsPlay(own); return { ms: dim.ms, undo() { dim.undo(); sink(bin); } }; }
+        // Every piece of the page on screen shrinks into the bin, stays there for two seconds and comes back out.
+        const size = bin.offsetWidth, to = { x: innerWidth - 16 - size / 2, y: innerHeight - size };
+        const pieces = [...document.querySelectorAll('.pegbar > .wrap, .finder .wrap, .hero > .wrap > *, .galleryhead, .eggs, #gallery .label, .sheet, #support, .foot')].filter(onScreen).map(el => {
+          const r = el.getBoundingClientRect(), x = to.x - r.left - r.width / 2, y = to.y - r.top - r.height / 2;
+          return { el, x, y, far: Math.hypot(x, y), scale: size * 0.5 / Math.max(r.width, r.height) };
+        });
+        // A sheet at the edge of the window flies through the middle of it. Its demo must not load on that trip, or the page comes back longer.
+        const unloaded = pieces.map(p => p.el.querySelector('iframe')).filter(f => f && !f.src);
+        unloaded.forEach(f => seen.unobserve(f));
+        const farthest = Math.max(...pieces.map(p => p.far));
+        const plays = pieces.map(({ el, x, y, far, scale }, i) => {
+          const turn = i % 2 ? 1 : -1;
+          const air = `translate(${x * 0.35}px, ${y * 0.35 - 60}px) rotate(${turn * 10}deg) scale(${Math.max(scale, 0.45)})`;
+          const inside = `translate(${x}px, ${y}px) rotate(${turn * 50}deg) scale(${scale})`;
+          return el.animate([
+            { transform: 'none', opacity: 1, easing: 'ease-out' }, { offset: 0.1, transform: air, easing: 'ease-in' },
+            { offset: 0.2, transform: inside, opacity: 1 }, { offset: 0.21, transform: inside, opacity: 0 },
+            { offset: 0.7, transform: inside, opacity: 0 }, { offset: 0.71, transform: inside, opacity: 1, easing: 'ease-out' },
+            { offset: 0.84, transform: air, easing: 'ease-in-out' }, { offset: 1, transform: 'none', opacity: 1 },
+          ], { duration: BIN_MS, delay: far / farthest * BIN_SPREAD_MS });
+        });
+        const ms = BIN_MS + BIN_SPREAD_MS;
+        plays.push(bin.querySelector('.lid').animate({ rotate: ['0deg', '-70deg', '-70deg', '0deg', '0deg', '-70deg', '-70deg', '0deg'], offset: [0, 0.06, 0.3, 0.34, 0.58, 0.62, 0.9, 0.95] }, ms));
+        return { ms, undo() { plays.forEach(a => a.cancel()); unloaded.forEach(f => seen.observe(f)); sink(bin); } };
+      } },
     { id: 'dust-delete', name: 'Clean sweep', hint: 'Leave no message behind.',
       hit: d => d.querySelector('#status').textContent === 'All deleted',
       run: own => sheetsPlay(own, { opacity: [1, 0, 0, 1], offset: [0, 0.25, 0.7, 1] }, x => ({ duration: 2000, delay: 700 + x * 400 })) },
@@ -316,11 +356,7 @@ if (eggBox) {
         cat.append(document.importNode(own.querySelector('iframe').contentDocument.querySelector('#cat svg'), true));
         cat.addEventListener('click', () => stop(true));
         document.body.append(cat);
-        return { ms: CAT_MS, undo() {
-          cat.inert = true;
-          cat.animate(calm.matches ? { opacity: [1, 0] } : { translate: ['0 0', '0 100%'] }, { duration: 150, fill: 'forwards' });
-          setTimeout(() => cat.remove(), 150);       // not onfinish, which waits while the browser tab is hidden
-        } };
+        return { ms: CAT_MS, undo: () => sink(cat) };
       } },
     { id: 'edit-mode-jiggle', name: 'Ten gone', hint: 'What does a page do when there is nothing left to edit?',
       hit: d => d.querySelector('#phone.editing') && !d.querySelector('.slot'),
@@ -339,7 +375,7 @@ if (eggBox) {
           clearTimeout(ring);
           const [, h, m] = out.textContent.match(/(\d\d):(\d\d)/) || [];
           let ms = new Date().setHours(h, m, 0, 0) - Date.now();
-          if (ms <= -60000) ms += 86400000;          // already past, so it means tomorrow
+          if (ms <= -ALARM_LATE_MS) ms += 86400000;          // already past, so it means tomorrow
           if (ms < ALARM_AHEAD_MS) ring = setTimeout(due, Math.max(ALARM_SETTLE_MS, ms));
         }).observe(out, { childList: true });
       },
