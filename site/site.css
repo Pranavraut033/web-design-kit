@@ -20,6 +20,7 @@
   --rule: #A4DDED;        /* non-photo blue */
   --danger: #B93229;
   --track: #DCE7EE;
+  --shadow: var(--text);
   --radius: 6px;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --sans: "Bricolage Grotesque", "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -28,7 +29,7 @@
   :root {
     --bg: #0F151A; --surface: #172029; --surface-2: #202B36; --text: #E4EDF2; --muted: #98A9B5;
     --primary: #74B4EE; --on-primary: #0B1620; --accent: #FF8087; --border: #2B3A47; --rule: #2D5A6B;
-    --danger: #FF7A70; --track: #2A3743;
+    --danger: #FF7A70; --track: #2A3743; --shadow: #000;
   }
 }
 * { box-sizing: border-box; }
@@ -77,7 +78,7 @@ a { color: var(--primary); text-underline-offset: 2px; }
 .hero > .wrap { padding-block: clamp(28px, 4.5vw, 56px) 32px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .leaf { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 28px;
-  box-shadow: 0 18px 40px -28px color-mix(in srgb, var(--text) 45%, transparent); }
+  box-shadow: 0 18px 40px -28px color-mix(in srgb, var(--shadow) 45%, transparent); }
 .title { display: grid; gap: 28px; }
 .title > section { margin-top: 44px; }
 .slate { display: flex; flex-wrap: wrap; font: 12px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.08em;
@@ -218,7 +219,7 @@ a { color: var(--primary); text-underline-offset: 2px; }
 #gallery:focus { outline: none; }
 #about { padding-top: 8px; }
 /* The group tabs sit in a band that sticks under the top bar. */
-.finder { position: sticky; top: var(--bar); z-index: 2; background: var(--bg); border-bottom: 1px solid var(--rule); }
+.finder { position: sticky; top: var(--bar); z-index: 2; margin-top: 40px; background: var(--bg); border-bottom: 1px solid var(--rule); }
 /* Going down through the sheets, the top bar slides away and only the tabs stay. Going up brings it back (site.js sets .down). */
 @media (min-height: 501px) {
   .pegbar:has(.search), .finder { transition: translate 220ms ease-out, top 220ms ease-out; }
@@ -244,7 +245,18 @@ a { color: var(--primary); text-underline-offset: 2px; }
 .read li b { color: var(--text); }
 
 /* Tabs */
-.tabs .wrap { display: flex; gap: 4px; overflow-x: auto; padding-block: 6px; scrollbar-width: thin; }
+.tabs { position: relative; }
+.tabs .wrap { display: flex; gap: 4px; overflow-x: auto; padding-block: 6px; scrollbar-width: none; 
+  --l: 0; --r: 0; --cut: 64px; --fade: 32px; mask-image: linear-gradient(90deg, transparent calc(var(--l) * var(--cut)), #000 calc(var(--l) * (var(--cut) + var(--fade))), #000 calc(100% - var(--r) * (var(--cut) + var(--fade))), transparent calc(100% - var(--r) * var(--cut))); }
+/* When there are more groups than fit, the row fades out on that side and an arrow moves it (site.js). */
+.tabs.more-l .wrap { --l: 1; }
+.tabs.more-r .wrap { --r: 1; }
+.tabs .move { position: absolute; top: 6px; min-height: 36px; width: 40px; padding: 0; border: 1px solid var(--border); background: var(--surface); color: var(--primary); display: none; place-items: center; }
+.tabs .move svg { display: block; }
+.tabs .move.l { left: max(8px, 50% - 566px); }
+.tabs .move.r { right: max(8px, 50% - 566px); }
+.tabs.more-l .move.l, .tabs.more-r .move.r { display: grid; }
+@media (hover: none) { .tabs .wrap { --cut: 0px; } .tabs .move.move.move { display: none; } }   /* fingers swipe the row */
 .tabs button { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius);
   background: none; color: var(--muted); font: 13px/1 var(--mono); cursor: pointer; }
 .tabs button span { margin-left: 4px; }
@@ -341,7 +353,7 @@ section[hidden] { display: none; }
 .eggs details p { margin: 0; font-size: 14px; }
 #note { position: fixed; left: 16px; bottom: 16px; z-index: 4; max-width: min(440px, calc(100vw - 128px)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   padding: 10px 10px 10px 16px; border: 1px solid var(--primary); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 15px;
-  box-shadow: 0 18px 40px -20px color-mix(in srgb, var(--text) 60%, transparent); opacity: 0; pointer-events: none; transition: opacity 150ms ease-out; }
+  box-shadow: 0 18px 40px -20px color-mix(in srgb, var(--shadow) 60%, transparent); opacity: 0; pointer-events: none; transition: opacity 150ms ease-out; }
 #note.on { opacity: 1; pointer-events: auto; }
 #note p { margin: 0 8px 0 0; }
 #note button { min-height: 44px; padding: 0 12px; border: 1px solid var(--primary); border-radius: var(--radius); background: none; color: var(--primary); font: 600 14px/1 var(--sans); cursor: pointer; }

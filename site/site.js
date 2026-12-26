@@ -108,6 +108,26 @@ if (q) {
   document.querySelectorAll('.sheet iframe').forEach(f => f.addEventListener('load', () => f.contentWindow.addEventListener('keydown', toSearch)));
   addEventListener('pageshow', () => show());           // a reload or Back can restore the typed search
 }
+// The row of groups is wider than most windows. The arrows are for the mouse; Tab and swiping reach every group without them.
+const row = document.querySelector('.tabs .wrap');
+if (row) {
+  const slide = x => row.scrollBy({ left: x, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  const edges = () => {
+    row.parentElement.classList.toggle('more-l', row.scrollLeft > 4);
+    row.parentElement.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
+  };
+  [['l', 'M10 3 5 8l5 5'], ['r', 'M6 3l5 5-5 5']].forEach(([side, path]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'move ' + side; b.tabIndex = -1; b.setAttribute('aria-hidden', 'true');
+    b.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+    b.addEventListener('click', () => slide((side === 'l' ? -0.7 : 0.7) * row.clientWidth));
+    row.after(b);
+  });
+  row.addEventListener('scroll', edges, { passive: true });
+  row.addEventListener('focusin', e => { const a = e.target.getBoundingClientRect(), w = row.getBoundingClientRect(); if (a.left < w.left + 100) slide(a.left - w.left - 100); else if (a.right > w.right - 100) slide(a.right - w.right + 100); });
+  new ResizeObserver(edges).observe(row);
+  edges();
+}
 tabs.forEach(b => b.addEventListener('click', () => {
   show(b.dataset.tab, true);
   if (document.querySelector('.finder').getBoundingClientRect().top <= document.querySelector('.pegbar').offsetHeight) document.getElementById('gallery').scrollIntoView();
