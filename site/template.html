@@ -87,6 +87,16 @@
 </div>
 <main class="wrap" id="gallery" tabindex="-1">
   <h2 class="galleryhead">UI Interactions: {{TOTAL}} microinteractions with live demos</h2>
+  <!-- Easter eggs (site.js): some demos spill over onto the page. The count is held in memory only. -->
+  <div class="eggs" id="eggs" tabindex="-1" hidden>
+    <p id="eggs-count"></p>
+    <p id="eggs-start">Find one and you get hints for the rest.</p>
+    <details id="eggs-hints" hidden>
+      <summary></summary>
+      <ul></ul>
+      <p>The count is kept in this page only. Leaving or reloading clears it.</p>
+    </details>
+  </div>
   <p role="status" id="q-status"></p>
   <p class="none" id="none" hidden>No interaction matches that search. <button type="button" id="q-clear">Clear the search</button></p>
 <div class="sheets">
@@ -101,6 +111,12 @@
   </section>
 </main>
 <footer class="wrap foot" id="foot" tabindex="-1"><span>© {{YEAR}} {{AUTHOR}}</span><a href="how-it-was-built.html">How it was built</a><span>This page sets no cookies.</span><span>Company names belong to their owners. None of them, nor Awwwards, is connected to this site or endorses it.</span>{{LEGAL_LINKS}}</footer>
+<div id="note">
+  <p role="status"></p>
+  <button type="button" id="note-count" hidden>See the count</button>
+  <button type="button" id="note-stop" hidden></button>
+</div>
+<dialog class="off" id="off" aria-label="Lights out"><button type="button">Tap to switch on</button></dialog>
 <script src="site/site.js?v={{BUILD}}"></script>
 </body>
 </html>
