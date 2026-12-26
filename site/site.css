@@ -357,7 +357,7 @@ section[hidden] { display: none; }
 #note.on { opacity: 1; pointer-events: auto; }
 #note p { margin: 0 8px 0 0; }
 #note button { min-height: 44px; padding: 0 12px; border: 1px solid var(--primary); border-radius: var(--radius); background: none; color: var(--primary); font: 600 14px/1 var(--sans); cursor: pointer; }
-@media (max-width: 480px) { #note button { padding: 0 8px; } }   /* both buttons fit on one line beside the cat */
+@media (max-width: 480px) { #note p { flex: 1 0 100%; } #note button { padding: 0 8px; } }   /* the words, then both buttons on one line */
 #note button[hidden] { display: none; }
 #note button:hover { background: var(--surface-2); }
 #note button:active { translate: 0 1px; }
@@ -372,21 +372,39 @@ section[hidden] { display: none; }
 @keyframes lids { from { background-size: 100% 0, 100% 0; } }
 @keyframes line { 0%, 54% { scale: 1 1; opacity: 0; } 55% { scale: 1 1; opacity: 1; } 100% { scale: 0 1; opacity: 1; } }
 @keyframes appear { from { opacity: 0; } }
-/* The stray: the cat from its demo, at the corner of the window */
-.stray { position: fixed; right: 16px; bottom: 0; z-index: 4; width: 72px; padding: 0; border: 0; background: none; cursor: pointer; clip-path: inset(-20px -20px 0); }
-.stray svg { display: block; width: 100%; height: auto; animation: climb 600ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* The stray and the bin stay in the corner of the window until they are put away. Both are buttons. */
+.stray, .bin { position: fixed; right: 16px; bottom: 0; z-index: 4; padding: 0; border: 0; border-radius: var(--radius); background: none; cursor: pointer; }
+.stray { clip-path: inset(-80px -80px 0); font: 600 14px/1 var(--mono); color: var(--text); }
+.stray:focus-visible, .bin:focus-visible { outline-offset: -2px; }   /* the corner would cut it off */
+.stray svg, .bin svg { display: block; width: 72px; height: auto; overflow: visible; }
+.stray svg { animation: climb 600ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.bin { animation: climb 200ms ease-out; }
+body:has(.stray) .bin { right: 136px; }
+body:has(.stray, .bin) .foot { padding-bottom: 128px; }   /* the last line can still be scrolled clear of them */
+@media (max-width: 680px) { body:has(.stray, .bin) #note { bottom: 116px; max-width: calc(100vw - 32px); } }
 .stray .ink { fill: var(--text); }
-.stray .fur { fill: var(--track); stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
-.stray .line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
-@keyframes climb { from { translate: 0 100%; } }
-/* In the bin: stands where the cat does, and the page flies into it */
-.bin { position: fixed; right: 16px; bottom: 0; z-index: 4; width: 72px; pointer-events: none; animation: climb 200ms ease-out; }
-.bin svg { display: block; width: 100%; height: auto; overflow: visible; }
-.bin .fur { fill: var(--track); stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
-.bin .line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.stray .fur, .bin .fur { fill: var(--track); stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.stray .line, .bin .line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
 .bin .lid { transform-box: fill-box; transform-origin: 0 100%; }
+/* Asleep or scared it is a loaf, otherwise it sits. Perched is asleep on the mouse pointer, which it hides. */
+.stray .loaf, .stray .zzz, .stray .wide, .stray.asleep svg:not(.loaf), .stray.scared svg:not(.loaf), .stray.scared .shut { display: none; }
+.stray.asleep .loaf, .stray.scared .loaf { display: block; width: 104px; animation: curl 300ms ease-out; }
+.stray.scared .loaf { animation: none; }
+.stray.scared .wide { display: inline; }
+.stray.perched { right: auto; bottom: auto; }
+.stray.perched.asleep { cursor: none; }
+.stray.scared { pointer-events: none; }
+.stray > b { position: absolute; left: 0; right: 0; top: -22px; text-align: center; }
+.stray > i { position: absolute; left: calc(50% - 4px); top: 30%; width: 8px; height: 8px; background: var(--accent); opacity: 0; pointer-events: none; }
+.stray.asleep .zzz { display: block; position: absolute; left: 44px; top: 0; }
+.zzz b { position: absolute; opacity: 0; animation: snore 3s linear infinite; }
+.zzz b:nth-child(2) { animation-delay: 1s; } .zzz b:nth-child(3) { animation-delay: 2s; }
+@keyframes snore { 0% { opacity: 0; translate: 0 4px; font-size: 12px; } 20% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; translate: 22px -44px; font-size: 20px; } }
+@keyframes curl { from { opacity: 0; translate: 0 -16px; } }
+@keyframes climb { from { translate: 0 100%; } }
 @media (prefers-reduced-motion: reduce) {
-  .off[open] { animation: appear 150ms; } .off::before { animation: none; } .stray svg, .bin { animation: appear 150ms; }
+  .off[open] { animation: appear 150ms; } .off::before { animation: none; } .stray svg, .bin, .stray.asleep .loaf { animation: appear 150ms; }
+  .zzz b { animation: none; opacity: 1; } .zzz b:nth-child(1) { translate: 0 0; } .zzz b:nth-child(2) { translate: 9px -12px; } .zzz b:nth-child(3) { translate: 18px -24px; }
 }
 /* Generic UI: the look the headline warns about. Colours and alignment only, so no sheet changes its height. */
 html.generic { --bg: #F5F3FF; --surface: #FFFFFF; --surface-2: #FAF5FF; --text: #1E1B3A; --muted: #5B5675; --primary: #7C3AED; --on-primary: #FFFFFF;

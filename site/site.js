@@ -278,16 +278,17 @@ document.querySelectorAll('.word').forEach(w => {
 // watches them from outside, so an egg stops working if its demo is reworded. tools/check_entries.py guards that wording.
 const eggBox = document.getElementById('eggs');
 if (eggBox) {
-  const NOTE_MS = 8000, CAT_MS = 20000;
+  const NOTE_MS = 8000;
   const ALARM_SETTLE_MS = 700, ALARM_AHEAD_MS = 600000;   // the wheel must rest; an alarm further off than this never rings
   const ALARM_LATE_MS = 120000;                      // the minute may pass while someone is still turning the wheel
   const BIN_MS = 4300, BIN_SPREAD_MS = 500;          // one trip into the bin and back; the farthest piece leaves this much later
   const PETS = 3;
+  const NAP_MS = 20000, STIR_PX = 4, AWAY_MS = 1600; // idle time until the cat sleeps; how far the mouse moves before it notices; how long a fright lasts
   const root = document.documentElement, off = document.getElementById('off');
   const note = document.getElementById('note'), noteText = note.querySelector('p');
   const noteCount = document.getElementById('note-count'), noteStop = document.getElementById('note-stop');
-  const found = new Set();
-  let running = null, noteTimer = 0, back = () => {};
+  const found = new Set(), staying = new Map();      // staying: the bin and the cat, by egg, until they are put away
+  let running = null, told = null, noteTimer = 0, back = () => {};
 
   // Remembers what has the focus, inside a demo too, and returns a function that gives it back.
   const keepFocus = () => {
@@ -297,16 +298,36 @@ if (eggBox) {
       (inner && inner !== outer.contentDocument.body ? inner : outer).focus({ preventScroll: true });
     };
   };
+  const remember = () => { if (!document.activeElement.closest('#note, .stray, .bin')) back = keepFocus(); };
   // Called with what had the focus before something was put away: if that is gone now, the focus goes back to where it was.
-  const giveBack = had => { if (had.hidden || had.matches('.stray')) back(); };
+  const giveBack = had => { if (had.hidden || had.inert) back(); };
 
   const onScreen = el => { const r = el.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < innerHeight; };
   // Sinks the cat or the bin out of the window.
   function sink(el) {
     el.inert = true;
-    el.animate(calm.matches ? { opacity: [1, 0] } : { translate: ['0 0', '0 100%'] }, { duration: 150, fill: 'forwards' });
+    el.animate(calm.matches ? { opacity: [1, 0] } : { translate: el.matches('.scared') ? '0 100vh' : ['0 0', '0 100%'] }, { duration: 150, fill: 'forwards' });   // a scared cat falls on from where it is
     setTimeout(() => el.remove(), 150);              // not onfinish, which waits while the browser tab is hidden
   }
+
+  // Puts a button on the page that stays until it is put away, whatever other eggs do meanwhile.
+  function stay(egg, className, label, art, onClick) {
+    const el = document.createElement('button');
+    el.type = 'button'; el.className = className; el.setAttribute('aria-label', label);
+    el.append(...art);
+    el.addEventListener('click', onClick);
+    document.body.append(el);
+    staying.set(egg, el);
+    return el;
+  }
+  function putAway(egg) {
+    const el = staying.get(egg), had = document.activeElement;
+    if (!el) return;
+    staying.delete(egg);
+    sink(el);
+    giveBack(had);
+  }
+  const drawing = html => document.createRange().createContextualFragment(html).children;
 
   // Plays one animation on the sheets on screen, except the demo's own. With reduced motion they all just dim once.
   function sheetsPlay(own, keys, timing) {
@@ -317,8 +338,14 @@ if (eggBox) {
     return { ms: Math.max(...plays.map(a => a.effect.getComputedTiming().endTime)), undo: () => plays.forEach(a => a.cancel()) };
   }
 
+  // The cat curled up. Its eyes are drawn twice, shut for sleeping and wide for a fright.
+  const LOAF = `<svg class="loaf" viewBox="0 0 112 72" aria-hidden="true"><path class="fur" d="M20 70C14 40 40 26 66 28c28 2 42 20 40 42z"/><path class="line" d="M104 56c2 12-16 13-40 10"/>
+    <path class="fur" d="M6 62V34l2-18 13 10h14l13-10 2 18v28a8 8 0 0 1-8 8H14a8 8 0 0 1-8-8z"/><path class="line" d="M24 56q2 2 4 0q2 2 4 0M2 52l10 2M2 60l10-1M54 52l-10 2M54 60l-10-1"/>
+    <path class="line shut" d="M15 45q4 4 8 0M33 45q4 4 8 0"/><g class="wide"><circle class="ink" cx="19" cy="44" r="5"/><circle class="ink" cx="37" cy="44" r="5"/></g></svg>
+    <span class="zzz" aria-hidden="true"><b>z</b><b>z</b><b>z</b></span>`;
+
   // Each egg: the sheet it lives in, its name and hint, how it is noticed (hit: a state of the demo; wire: its own listener),
-  // and run, which returns how to undo it, after how long it ends by itself (ms), and an extra line for the note.
+  // and run, which returns how to undo it, after how long it ends by itself (ms), and an extra line for the note. What stays has an awayLabel.
   const EGGS = [
     { id: 'slide-to-confirm', name: 'Lights out', hint: 'One slider says exactly what it does. Believe it.', quiet: true, delay: 450,   // time to read "Powered off"
       hit: d => d.querySelector('#track.done'),
@@ -334,15 +361,17 @@ if (eggBox) {
       } },
     { id: 'hold-to-confirm', name: 'In the bin', hint: 'One button makes sure you mean it. Mean it.', delay: 450,   // time to read "Deleted"
       hit: d => d.querySelector('#label').textContent === 'Deleted',
-      run(own) {
-        const bin = document.createElement('div');
-        bin.className = 'bin'; bin.setAttribute('aria-hidden', 'true');
-        bin.innerHTML = '<svg viewBox="0 0 80 100"><path class="fur" d="M14 30h52l-6 66H20z"/><path class="line" d="M30 44l3 38M40 44v38M50 44l-3 38"/><path class="fur lid" d="M8 30v-8h22v-7h20v7h22v8z"/></svg>';
-        document.body.append(bin);
-        if (calm.matches) { const dim = sheetsPlay(own); return { ms: dim.ms, undo() { dim.undo(); sink(bin); } }; }
+      awayLabel: 'Put it away',
+      run(own, egg) {
+        const bin = staying.get(egg) || stay(egg, 'bin', 'Throw the page in the bin again', drawing('<svg viewBox="0 0 80 100" aria-hidden="true"><path class="fur" d="M14 30h52l-6 66H20z"/><path class="line" d="M30 44l3 38M40 44v38M50 44l-3 38"/><path class="fur lid" d="M8 30v-8h22v-7h20v7h22v8z"/></svg>'), () => fire(egg, own));
+        const parts = [...document.querySelectorAll('.pegbar > .wrap, .finder .wrap, .hero > .wrap > *, .galleryhead, .eggs, #gallery .label, .sheet, #support, .foot')].filter(onScreen);
+        if (calm.matches) {
+          const dims = parts.map(el => el.animate({ opacity: [1, 0.4, 1] }, 1200));
+          return { ms: 1200, undo: () => dims.forEach(a => a.cancel()) };
+        }
         // Every piece of the page on screen shrinks into the bin, stays there for two seconds and comes back out.
-        const size = bin.offsetWidth, to = { x: innerWidth - 16 - size / 2, y: innerHeight - size };
-        const pieces = [...document.querySelectorAll('.pegbar > .wrap, .finder .wrap, .hero > .wrap > *, .galleryhead, .eggs, #gallery .label, .sheet, #support, .foot')].filter(onScreen).map(el => {
+        const size = bin.offsetWidth, to = { x: bin.offsetLeft + size / 2, y: innerHeight - size };
+        const pieces = parts.map(el => {
           const r = el.getBoundingClientRect(), x = to.x - r.left - r.width / 2, y = to.y - r.top - r.height / 2;
           return { el, x, y, far: Math.hypot(x, y), scale: size * 0.5 / Math.max(r.width, r.height) };
         });
@@ -363,20 +392,22 @@ if (eggBox) {
         });
         const ms = BIN_MS + BIN_SPREAD_MS;
         plays.push(bin.querySelector('.lid').animate({ rotate: ['0deg', '-70deg', '-70deg', '0deg', '0deg', '-70deg', '-70deg', '0deg'], offset: [0, 0.06, 0.3, 0.34, 0.58, 0.62, 0.9, 0.95] }, ms));
-        return { ms, undo() { plays.forEach(a => a.cancel()); unloaded.forEach(f => seen.observe(f)); sink(bin); } };
+        return { ms, undo() { plays.forEach(a => a.cancel()); unloaded.forEach(f => seen.observe(f)); } };
       } },
     { id: 'dust-delete', name: 'Clean sweep', hint: 'Leave no message behind.',
       hit: d => d.querySelector('#status').textContent === 'All deleted',
       run: own => sheetsPlay(own, { opacity: [1, 0, 0, 1], offset: [0, 0.25, 0.7, 1] }, x => ({ duration: 2000, delay: 700 + x * 400 })) },
     { id: 'completion-easter-egg', name: 'The stray', hint: 'Someone here likes being petted. Once is not enough.',
       wire(d, go) { let pets = 0; d.querySelector('#cat').addEventListener('click', () => { if (++pets % PETS === 0) go(); }); },
-      run(own) {
-        const cat = document.createElement('button');
-        cat.type = 'button'; cat.className = 'stray'; cat.setAttribute('aria-label', 'Send the cat home');
-        cat.append(document.importNode(own.querySelector('iframe').contentDocument.querySelector('#cat svg'), true));
-        cat.addEventListener('click', () => stop(true));
-        document.body.append(cat);
-        return { ms: CAT_MS, undo: () => sink(cat) };
+      awayLabel: 'Send it home',
+      run(own, egg) {
+        if (staying.has(egg)) purr();                // petted again in its demo while it is out
+        else {
+          stay(egg, 'stray', 'Pet the cat', [document.importNode(own.querySelector('iframe').contentDocument.querySelector('#cat svg'), true), ...drawing(LOAF)],
+            () => { purr(); if (!running) tell(egg, 'Purr.'); });
+          stir();
+        }
+        return {};
       } },
     { id: 'edit-mode-jiggle', name: 'Ten gone', hint: 'What does a page do when there is nothing left to edit?',
       hit: d => d.querySelector('#phone.editing') && !d.querySelector('.slot'),
@@ -414,13 +445,90 @@ if (eggBox) {
       } },
   ];
 
+  // The cat, once it is out. When nothing has moved for a while it falls asleep, in its corner or, every other time, on top of
+  // the mouse pointer. The next move, scroll or key gives it a fright: it leaps, drops off the screen and climbs back into its corner.
+  const stray = EGGS.find(e => e.id === 'completion-easter-egg');
+  let mouse = null, nap = 0, naps = 0;               // mouse: where it was last seen, over a demo too
+
+  function purr() {
+    const cat = staying.get(stray);
+    if (cat.matches('.scared')) return;
+    say(cat, 'Purr.');
+    if (calm.matches || cat.getAnimations().length) return;
+    cat.animate({ scale: ['1 1', '1.05 0.92', '0.97 1.07', '1 1'] }, { duration: 500, easing: 'ease-in-out' });
+    for (let i = 0; i < 7; i++) {
+      const star = document.createElement('i'), a = Math.PI * (1 + (i + 0.5) / 7);   // the upper half of a circle
+      cat.append(star);
+      star.animate({ translate: ['0 0', `${Math.cos(a) * 64}px ${Math.sin(a) * 64}px`], rotate: ['45deg', '225deg'], opacity: [1, 0] }, { duration: 700, easing: 'ease-out' });
+      setTimeout(() => star.remove(), 700);
+    }
+  }
+  function say(cat, text) {
+    const word = document.createElement('b');
+    word.textContent = text; word.setAttribute('aria-hidden', 'true');
+    cat.querySelector(':scope > b')?.remove();       // petted again before the last one faded
+    cat.append(word);
+    word.animate({ opacity: [0, 1, 1, 0], ...calm.matches ? {} : { translate: ['0 6px', '0 0', '0 -4px', '0 -14px'] } }, 1100);
+    setTimeout(() => word.remove(), 1100);
+  }
+
+  function doze() {
+    const cat = staying.get(stray);
+    if (!cat) return;
+    if (document.hidden || off.open || running && running.timer) return stir();   // not now, so try again later
+    cat.classList.add('asleep');
+    const outer = document.activeElement, typing = ((outer.contentDocument || document).activeElement || outer).matches('input:not([type=checkbox], [type=radio], [type=range]), textarea, select, [contenteditable]');
+    if (calm.matches || !mouse || mouse.gone || mouse.held || typing || cat.matches(':focus-visible')) return;
+    const under = document.elementFromPoint(mouse.x, mouse.y);
+    if (!under || under.closest('.stray, .bin, #note') || naps++ % 2) return;
+    cat.classList.add('perched');
+    cat.style.left = Math.min(Math.max(8, mouse.x - cat.offsetWidth / 2), innerWidth - cat.offsetWidth - 8) + 'px';
+    cat.style.top = Math.min(Math.max(8, mouse.y - cat.offsetHeight / 2), innerHeight - cat.offsetHeight - 8) + 'px';
+  }
+  // Something moved: start waiting again, and scare the cat if it was asleep.
+  function stir() {
+    clearTimeout(nap);
+    const cat = staying.get(stray);
+    if (!cat) return;
+    nap = setTimeout(doze, NAP_MS);
+    if (!cat.matches('.asleep')) return;
+    cat.classList.remove('asleep');
+    const home = () => { cat.classList.remove('perched', 'scared'); cat.style.left = cat.style.top = ''; };
+    if (calm.matches) return home();
+    cat.classList.add('scared');
+    const drop = innerHeight - cat.getBoundingClientRect().top + 80;
+    cat.animate([{ translate: '0 0', scale: '1 0.8', easing: 'ease-out' }, { offset: 0.35, translate: '0 -72px', scale: '1 1.15', easing: 'ease-in' }, { translate: `0 ${drop}px`, scale: '1 1' }],
+      { duration: 650, fill: 'forwards' });
+    setTimeout(() => { if (cat.inert) return; cat.getAnimations().forEach(a => a.cancel()); home(); }, AWAY_MS);
+  }
+  function onPointer(e, f) {
+    if (e.pointerType === 'touch') mouse = null;
+    else {
+      const r = f ? f.getBoundingClientRect() : { left: 0, top: 0 }, x = e.clientX + r.left, y = e.clientY + r.top, held = e.buttons > 0;
+      // The browser reports the still mouse again when something appears under it.
+      if (e.type === 'pointermove' && mouse && Math.hypot(x - mouse.x, y - mouse.y) < STIR_PX) { mouse.gone = false; mouse.held = held; return; }
+      mouse = { x, y, held };
+    }
+    if (e.type === 'pointermove' || !petting(e)) stir();
+  }
+  const petting = e => staying.has(stray) && staying.get(stray).contains(e.target);
+  function watch(win, f) {
+    const on = (type, fn) => win.addEventListener(type, fn, { capture: true, passive: true });
+    ['pointermove', 'pointerdown', 'pointerup', 'pointercancel'].forEach(type => on(type, e => onPointer(e, f)));
+    (f ? ['wheel'] : ['wheel', 'scroll', 'resize']).forEach(type => on(type, stir));   // some demos scroll by themselves
+    on('focusin', remember);
+    on('keydown', e => { if (!petting(e) || e.key !== 'Enter' && e.key !== ' ') stir(); });
+    win.document.documentElement.addEventListener('pointerleave', () => { if (mouse) mouse.gone = true; });
+  }
+  watch(window);
+
   function fire(egg, own) {
     found.add(egg);
     score();
     if (running && running.egg === egg) return;
     stop();
     const { undo, ms, line } = egg.run(own, egg);
-    running = { egg, undo, timer: ms ? setTimeout(stop, ms) : 0 };
+    if (undo) running = { egg, undo, timer: ms ? setTimeout(stop, ms) : 0 };
     if (!egg.quiet) tell(egg, line);
   }
   // The one way out, for the end of the time, Escape, the note's button and a next egg. byUser also puts the note away.
@@ -431,16 +539,17 @@ if (eggBox) {
       running = null;
       clearTimeout(timer); undo();
     }
-    noteStop.hidden = true;
+    noteStop.hidden = !staying.has(told);
     giveBack(had);
     if (byUser === true) hush();
   }
 
   function tell(egg, line) {
-    if (!note.contains(document.activeElement)) back = keepFocus();
+    told = egg;
+    remember();
     noteText.textContent = `${found.size} of ${EGGS.length}: ${egg.name}${line ? '. ' + line : ''}`;
-    noteStop.textContent = egg.stopLabel || 'Stop';
-    noteStop.hidden = !running; noteCount.hidden = false;
+    noteStop.textContent = egg.stopLabel || egg.awayLabel || 'Stop';
+    noteStop.hidden = !running && !staying.has(egg); noteCount.hidden = false;
     note.classList.add('on');
     clearTimeout(noteTimer);
     if (!egg.stopLabel) noteTimer = setTimeout(leave, NOTE_MS);   // the purple page keeps its way back in sight
@@ -469,7 +578,7 @@ if (eggBox) {
     }));
   }
 
-  noteStop.addEventListener('click', () => stop(true));
+  noteStop.addEventListener('click', () => { putAway(told); stop(true); });
   noteCount.addEventListener('click', () => {
     hints.open = true;
     const jump = () => eggBox.scrollIntoView({ behavior: 'instant' });   // a smooth scroll would load every demo on the way
@@ -479,12 +588,16 @@ if (eggBox) {
   });
   off.addEventListener('click', () => off.close());
   const onEscape = e => { if (e.key === 'Escape' && !e.defaultPrevented) stop(true); };
-  addEventListener('keydown', onEscape);
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !running) [...staying.keys()].forEach(putAway);   // not from inside a demo, which may use the key itself
+    onEscape(e);
+  });
 
   frames.forEach(f => f.addEventListener('load', () => {
     const d = f.contentDocument;
     if (!d || !d.querySelector('main')) return;
-    f.contentWindow.addEventListener('keydown', onEscape);   // keys pressed inside a demo stay in its frame
+    f.contentWindow.addEventListener('keydown', onEscape);   // keys and pointer moves inside a demo stay in its frame
+    watch(f.contentWindow, f);
     const own = f.closest('.sheet'), egg = EGGS.find(e => e.id === own.id);
     if (!egg) return;
     if (egg.wire) return egg.wire(d, () => fire(egg, own));
