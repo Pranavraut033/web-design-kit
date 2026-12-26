@@ -357,6 +357,7 @@ section[hidden] { display: none; }
 #note.on { opacity: 1; pointer-events: auto; }
 #note p { margin: 0 8px 0 0; }
 #note button { min-height: 44px; padding: 0 12px; border: 1px solid var(--primary); border-radius: var(--radius); background: none; color: var(--primary); font: 600 14px/1 var(--sans); cursor: pointer; }
+@media (max-width: 480px) { #note button { padding: 0 8px; } }   /* both buttons fit on one line beside the cat */
 #note button[hidden] { display: none; }
 #note button:hover { background: var(--surface-2); }
 #note button:active { translate: 0 1px; }
@@ -378,8 +379,14 @@ section[hidden] { display: none; }
 .stray .fur { fill: var(--track); stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
 .stray .line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
 @keyframes climb { from { translate: 0 100%; } }
+/* In the bin: stands where the cat does, and the page flies into it */
+.bin { position: fixed; right: 16px; bottom: 0; z-index: 4; width: 72px; pointer-events: none; animation: climb 200ms ease-out; }
+.bin svg { display: block; width: 100%; height: auto; overflow: visible; }
+.bin .fur { fill: var(--track); stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.bin .line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.bin .lid { transform-box: fill-box; transform-origin: 0 100%; }
 @media (prefers-reduced-motion: reduce) {
-  .off[open] { animation: appear 150ms; } .off::before { animation: none; } .stray svg { animation: appear 150ms; }
+  .off[open] { animation: appear 150ms; } .off::before { animation: none; } .stray svg, .bin { animation: appear 150ms; }
 }
 /* Generic UI: the look the headline warns about. Colours and alignment only, so no sheet changes its height. */
 html.generic { --bg: #F5F3FF; --surface: #FFFFFF; --surface-2: #FAF5FF; --text: #1E1B3A; --muted: #5B5675; --primary: #7C3AED; --on-primary: #FFFFFF;

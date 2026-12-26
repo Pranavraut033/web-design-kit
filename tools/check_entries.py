@@ -27,6 +27,7 @@ HEADINGS = ["## What it does", "## When to use", "## When not to use",
 # The page's Easter eggs (end of site/site.js) watch these demos from outside. Change a text here and there together.
 EGGS = {
     "slide-to-confirm": ['id="track"', "track.classList.add('done')"],
+    "hold-to-confirm": ['id="label"', "label.textContent = 'Deleted'"],
     "dust-delete": ['id="status"', "'All deleted'"],
     "completion-easter-egg": ['id="cat"'],
     "edit-mode-jiggle": ['id="phone"', "phone.classList.toggle('editing'", "'slot'"],
