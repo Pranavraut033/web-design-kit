@@ -33,14 +33,14 @@ function show(name, pressed) {
 if (q) {
   q.addEventListener('input', () => {
     show(q.value.trim() ? 'all' : undefined);           // a search looks through every group
-    if (q.value.trim()) document.getElementById('gallery').scrollIntoView({ behavior: 'instant' });   // bring the matches into view, from anywhere on the page
+    if (/[\p{L}\p{N}]/u.test(q.value)) document.getElementById('gallery').scrollIntoView({ behavior: 'instant' });   // bring the matches into view, from anywhere on the page
   });
   const clearSearch = () => { q.value = ''; show(); q.focus(); };
   document.getElementById('q-clear').addEventListener('click', clearSearch);
   q.addEventListener('keydown', e => {
     if (e.isComposing || e.keyCode === 229) return;     // Enter here confirms a word in an input method
     if (e.key === 'Escape' && q.value) { e.preventDefault(); clearSearch(); }
-    if (e.key === 'Enter') { const first = document.querySelector('#gallery section:not([hidden]) .sheet:not([hidden]) .open'); if (first) first.focus(); }
+    if (e.key === 'Enter' && q.value.trim()) { const first = document.querySelector('#gallery section:not([hidden]) .sheet:not([hidden]) .open'); if (first) first.focus(); }
   });
   // Cmd+K on Apple devices, Ctrl+K elsewhere, jumps to the search. The key hint is shown only where it is true.
   const apple = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform);
@@ -203,3 +203,206 @@ document.querySelectorAll('.word').forEach(w => {
     w.addEventListener('pointerleave', rest);
   }
 });
+
+// Easter eggs (home page only): used for real, some demos spill over onto the whole page, and a counter keeps score.
+// The count lives in this Set and nowhere else, as the privacy notice promises. The demos know nothing about it: the page
+// watches them from outside, so an egg stops working if its demo is reworded. tools/check_entries.py guards that wording.
+const eggBox = document.getElementById('eggs');
+if (eggBox) {
+  const NOTE_MS = 8000, CAT_MS = 20000;
+  const ALARM_SETTLE_MS = 700, ALARM_AHEAD_MS = 600000;   // the wheel must rest; an alarm further off than this never rings
+  const PETS = 3;
+  const root = document.documentElement, off = document.getElementById('off');
+  const note = document.getElementById('note'), noteText = note.querySelector('p');
+  const noteCount = document.getElementById('note-count'), noteStop = document.getElementById('note-stop');
+  const found = new Set();
+  let running = null, noteTimer = 0, back = () => {};
+
+  // Remembers what has the focus, inside a demo too, and returns a function that gives it back.
+  const keepFocus = () => {
+    const outer = document.activeElement, inner = outer.contentDocument && outer.contentDocument.activeElement;
+    return () => {
+      if (outer === q && matchMedia('(pointer: coarse)').matches) return;   // it would open the phone's keyboard
+      (inner && inner !== outer.contentDocument.body ? inner : outer).focus({ preventScroll: true });
+    };
+  };
+  // Called with what had the focus before something was put away: if that is gone now, the focus goes back to where it was.
+  const giveBack = had => { if (had.hidden || had.matches('.stray')) back(); };
+
+  // Plays one animation on the sheets on screen, except the demo's own. With reduced motion they all just dim once.
+  function sheetsPlay(own, keys, timing) {
+    let on = sheets.filter(s => {
+      const r = s.getBoundingClientRect();
+      return s !== own && r.height && r.bottom > 0 && r.top < innerHeight;
+    });
+    if (!on.length) on = [own];
+    const plays = on.map(s => calm.matches ? s.animate({ opacity: [1, 0.4, 1] }, 1200)
+      : s.animate(keys, timing(Math.max(0, s.getBoundingClientRect().left / innerWidth))));   // 0 at the left edge, 1 at the right
+    return { ms: Math.max(...plays.map(a => a.effect.getComputedTiming().endTime)), undo: () => plays.forEach(a => a.cancel()) };
+  }
+
+  // Each egg: the sheet it lives in, its name and hint, how it is noticed (hit: a state of the demo; wire: its own listener),
+  // and run, which returns how to undo it, after how long it ends by itself (ms), and an extra line for the note.
+  const EGGS = [
+    { id: 'slide-to-confirm', name: 'Lights out', hint: 'One slider says exactly what it does. Believe it.', quiet: true, delay: 450,   // time to read "Powered off"
+      hit: d => d.querySelector('#track.done'),
+      run(own, egg) {
+        const y = scrollY, refocus = keepFocus();
+        off.onclose = () => {
+          scrollTo({ top: y, behavior: 'instant' }); refocus();
+          if (running && running.egg === egg) stop();
+          if (!running) tell(egg);                   // the note cannot be seen while the dialog covers everything
+        };
+        off.showModal();
+        return { undo: () => off.close() };
+      } },
+    { id: 'dust-delete', name: 'Clean sweep', hint: 'Leave no message behind.',
+      hit: d => d.querySelector('#status').textContent === 'All deleted',
+      run: own => sheetsPlay(own, { opacity: [1, 0, 0, 1], offset: [0, 0.25, 0.7, 1] }, x => ({ duration: 2000, delay: 700 + x * 400 })) },
+    { id: 'completion-easter-egg', name: 'The stray', hint: 'Someone here likes being petted. Once is not enough.',
+      wire(d, go) { let pets = 0; d.querySelector('#cat').addEventListener('click', () => { if (++pets % PETS === 0) go(); }); },
+      run(own) {
+        const cat = document.createElement('button');
+        cat.type = 'button'; cat.className = 'stray'; cat.setAttribute('aria-label', 'Send the cat home');
+        cat.append(document.importNode(own.querySelector('iframe').contentDocument.querySelector('#cat svg'), true));
+        cat.addEventListener('click', () => stop(true));
+        document.body.append(cat);
+        return { ms: CAT_MS, undo() {
+          cat.inert = true;
+          cat.animate(calm.matches ? { opacity: [1, 0] } : { translate: ['0 0', '0 100%'] }, { duration: 150, fill: 'forwards' });
+          setTimeout(() => cat.remove(), 150);       // not onfinish, which waits while the browser tab is hidden
+        } };
+      } },
+    { id: 'edit-mode-jiggle', name: 'Ten gone', hint: 'What does a page do when there is nothing left to edit?',
+      hit: d => d.querySelector('#phone.editing') && !d.querySelector('.slot'),
+      run: own => sheetsPlay(own, { rotate: ['-0.4deg', '0.4deg'] }, () => ({ duration: 180, iterations: 22, direction: 'alternate', delay: Math.random() * 180 })) },
+    { id: 'applause-button', name: 'Encore', hint: 'Nobody ever claps fifty times.',
+      hit: d => d.querySelector('#status').textContent === 'You gave 50 of 50',
+      run: own => ({ line: 'Thank you. That was all fifty.', ...sheetsPlay(own,
+        { transform: ['none', 'perspective(1600px) rotateX(-10deg)', 'none'], transformOrigin: ['50% 100%', '50% 100%', '50% 100%'], easing: 'ease-in-out' },
+        x => ({ duration: 1000, delay: x * 600 })) }) },
+    { id: 'wheel-picker', name: 'Wake-up call', hint: 'The alarm clock knows what time it is, all 24 hours of it.',
+      wire(d, go) {
+        const out = d.querySelector('#out');
+        let ring = 0;
+        const due = () => document.hidden ? document.addEventListener('visibilitychange', due, { once: true }) : go();   // rings when someone is there
+        new MutationObserver(() => {
+          clearTimeout(ring);
+          const [, h, m] = out.textContent.match(/(\d\d):(\d\d)/) || [];
+          let ms = new Date().setHours(h, m, 0, 0) - Date.now();
+          if (ms <= -60000) ms += 86400000;          // already past, so it means tomorrow
+          if (ms < ALARM_AHEAD_MS) ring = setTimeout(due, Math.max(ALARM_SETTLE_MS, ms));
+        }).observe(out, { childList: true });
+      },
+      run(own) {
+        const shake = [0, -3, 3, -3, 3, -3, 3, 0, 0, 0, -3, 3, -3, 3, -3, 3, 0].map(x => `translateX(${x}px)`);
+        const plays = calm.matches ? [] : [own, finderEl.firstElementChild].map(el => el.animate({ transform: shake }, 1500));
+        const time = own.querySelector('iframe').contentDocument.querySelector('#out').textContent.replace('Alarm ', '');
+        const now = new Date().toTimeString().slice(0, 5) === time;
+        return { line: `It ${now ? 'is' : 'was'} ${time}. Your alarm works.`, ms: 1500, undo: () => plays.forEach(a => a.cancel()) };
+      } },
+    { id: 'generic', name: 'Generic UI', hint: 'The headline warns you about something. Click it, or search for it.', stopLabel: 'Put it back',
+      run() {
+        const set = on => { root.classList.toggle('generic', on); frames.forEach(theme); };
+        set(true);
+        return { undo: () => set(false) };           // stays until it is stopped
+      } },
+  ];
+
+  function fire(egg, own) {
+    found.add(egg);
+    score();
+    if (running && running.egg === egg) return;
+    stop();
+    const { undo, ms, line } = egg.run(own, egg);
+    running = { egg, undo, timer: ms ? setTimeout(stop, ms) : 0 };
+    if (!egg.quiet) tell(egg, line);
+  }
+  // The one way out, for the end of the time, Escape, the note's button and a next egg. byUser also puts the note away.
+  function stop(byUser) {
+    const had = document.activeElement;
+    if (running) {
+      const { undo, timer } = running;
+      running = null;
+      clearTimeout(timer); undo();
+    }
+    noteStop.hidden = true;
+    giveBack(had);
+    if (byUser === true) hush();
+  }
+
+  function tell(egg, line) {
+    if (!note.contains(document.activeElement)) back = keepFocus();
+    noteText.textContent = `${found.size} of ${EGGS.length}: ${egg.name}${line ? '. ' + line : ''}`;
+    noteStop.textContent = egg.stopLabel || 'Stop';
+    noteStop.hidden = !running; noteCount.hidden = false;
+    note.classList.add('on');
+    clearTimeout(noteTimer);
+    if (!egg.stopLabel) noteTimer = setTimeout(leave, NOTE_MS);   // the purple page keeps its way back in sight
+  }
+  const leave = () => { if (note.matches(':hover, :focus-within')) noteTimer = setTimeout(leave, NOTE_MS); else hush(); };
+  function hush() {
+    const had = document.activeElement;
+    clearTimeout(noteTimer);
+    note.classList.remove('on'); noteText.textContent = '';
+    noteStop.hidden = noteCount.hidden = true;
+    giveBack(had);
+  }
+
+  const hints = document.getElementById('eggs-hints');
+  function score() {
+    const n = found.size, all = n === EGGS.length;
+    document.getElementById('eggs-count').textContent = (n ? '' : 'Some demos do more than they show. ') + `${n} of ${EGGS.length} found.` + (all ? ' You tried everything.' : '');
+    document.getElementById('eggs-start').hidden = n > 0;
+    hints.hidden = !n;
+    hints.querySelector('summary').textContent = all ? 'What you found' : 'Hints for the rest';
+    hints.querySelector('ul').replaceChildren(...EGGS.map(egg => {
+      const li = document.createElement('li');
+      li.textContent = found.has(egg) ? egg.name : egg.hint;
+      li.classList.toggle('got', found.has(egg));
+      return li;
+    }));
+  }
+
+  noteStop.addEventListener('click', () => stop(true));
+  noteCount.addEventListener('click', () => {
+    hints.open = true;
+    const jump = () => eggBox.scrollIntoView({ behavior: 'instant' });   // a smooth scroll would load every demo on the way
+    jump(); setTimeout(jump, 400);
+    eggBox.focus({ preventScroll: true });
+    if (!running) hush();
+  });
+  off.addEventListener('click', () => off.close());
+  const onEscape = e => { if (e.key === 'Escape' && !e.defaultPrevented) stop(true); };
+  addEventListener('keydown', onEscape);
+
+  frames.forEach(f => f.addEventListener('load', () => {
+    const d = f.contentDocument;
+    if (!d || !d.querySelector('main')) return;
+    f.contentWindow.addEventListener('keydown', onEscape);   // keys pressed inside a demo stay in its frame
+    const own = f.closest('.sheet'), egg = EGGS.find(e => e.id === own.id);
+    if (!egg) return;
+    if (egg.wire) return egg.wire(d, () => fire(egg, own));
+    let was = !!egg.hit(d);
+    new MutationObserver(() => {
+      const is = !!egg.hit(d);
+      if (is && !was) setTimeout(fire, egg.delay || 0, egg, own);
+      was = is;
+    }).observe(d.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  }));
+
+  const generic = EGGS.find(e => e.id === 'generic');
+  document.querySelector('.title h1 em').addEventListener('click', () => {
+    if (!getSelection().isCollapsed) return;         // someone is selecting the headline
+    if (running && running.egg === generic) stop(true); else fire(generic);
+  });
+  q.addEventListener('input', () => {
+    if (q.value.trim().toLowerCase() !== 'generic ui') return;
+    q.value = ''; show();                            // no sheet matches these words, so bring them all back
+    scrollTo({ top: 0, behavior: 'instant' });
+    fire(generic);
+  });
+
+  score();
+  eggBox.hidden = false;
+}

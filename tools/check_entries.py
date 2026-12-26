@@ -24,6 +24,16 @@ PLATFORMS = {"android", "ios", "web", "desktop", "any"}
 HEADINGS = ["## What it does", "## When to use", "## When not to use",
             "## Numbers", "## Reduced motion"]
 
+# The page's Easter eggs (end of site/site.js) watch these demos from outside. Change a text here and there together.
+EGGS = {
+    "slide-to-confirm": ['id="track"', "track.classList.add('done')"],
+    "dust-delete": ['id="status"', "'All deleted'"],
+    "completion-easter-egg": ['id="cat"'],
+    "edit-mode-jiggle": ['id="phone"', "phone.classList.toggle('editing'", "'slot'"],
+    "applause-button": ['id="status"', "'You gave ' + count + ' of ' + MAX_CLAPS", "MAX_CLAPS = 50"],
+    "wheel-picker": ['id="out"', "'Alarm ' + pad("],
+}
+
 
 def check(entry_id):
     errs = []
@@ -86,6 +96,9 @@ def check(entry_id):
         errs.append("demo: loads an external file")
     if re.search(r"touchstart|touchmove|touchend|mousedown|mouseup|mousemove", demo):
         errs.append("demo: uses touch/mouse events (pointer events only)")
+    for text in EGGS.get(entry_id, []):
+        if text not in demo:
+            errs.append(f"demo: {text} is gone, so its Easter egg in site/site.js no longer works")
     if "prefers-reduced-motion" not in demo:
         errs.append("demo: no prefers-reduced-motion handling")
     if "prefers-color-scheme" not in demo:
