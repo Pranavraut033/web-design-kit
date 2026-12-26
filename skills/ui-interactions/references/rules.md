@@ -14,6 +14,7 @@ The numbers are common starting points tuned by eye, not measured values from an
 8. **Size the effect to the event:** a like gets a small pop, a finished streak gets the big celebration.
 9. **Waiting:** show the change immediately and save in the background; show a skeleton, not a blank; hold a spinner long enough to be seen.
 10. **Respect `prefers-reduced-motion`:** swap movement for a short fade.
+11. **Never hang clean-up on an animation's end** (`onfinish`, `finished`, `animationend`, `transitionend`): it does not fire while the browser tab is hidden, so the element stays behind. Remove it with a timer of the same length.
 
 ## Default numbers
 
