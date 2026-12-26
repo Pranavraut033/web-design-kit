@@ -51,7 +51,7 @@ on Awwwards; this project is not featured on Awwwards and is not connected to it
 
 ## See the demos
 
-All of them are online at https://ui-interactions.pranavraut.dev/. To run them on your own machine:
+All of them are online at https://webdesignkit.pranavraut.dev/. To run them on your own machine:
 
 ```bash
 python3 -m http.server 8733

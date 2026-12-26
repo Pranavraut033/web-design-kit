@@ -59,11 +59,12 @@
       </section>
       <section class="install" id="install" aria-labelledby="install-h">
         <h2 class="label" id="install-h">Install the kit</h2>
-        {{KIT_NOTE}}<p>Paste this into your coding agent. It does the rest and tells you when it is done.</p>
-        <div class="prompt">
+        {{KIT_NOTE}}<button class="btn primary copy" type="button" data-copy="install-prompt" hidden>Copy the prompt</button>
+        <details>
+          <summary>Show the prompt</summary>
+          <p>Paste this into your coding agent. It does the rest and tells you when it is done.</p>
           <pre id="install-prompt" tabindex="0" aria-label="Install prompt">{{INSTALL_PROMPT}}</pre>
-          <button class="btn primary copy" type="button" data-copy="install-prompt" hidden>Copy the prompt</button>
-        </div>
+        </details>
         <details>
           <summary>Rather do it yourself in Claude Code?</summary>
           <p>Type these two lines into Claude Code, one after the other, then restart it.</p>
@@ -86,9 +87,11 @@
 </div>
 <main class="wrap" id="gallery" tabindex="-1">
   <h2 class="galleryhead">UI Interactions: {{TOTAL}} microinteractions with live demos</h2>
-  <p class="sr" role="status" id="q-status"></p>
+  <p role="status" id="q-status"></p>
   <p class="none" id="none" hidden>No interaction matches that search. <button type="button" id="q-clear">Clear the search</button></p>
+<div class="sheets">
 {{SECTIONS}}
+</div>
   <section class="support" id="support" aria-labelledby="support-h">
     <div>
       <h2 id="support-h">Made by {{AUTHOR}}</h2>

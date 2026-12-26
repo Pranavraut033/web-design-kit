@@ -132,8 +132,7 @@ a { color: var(--primary); text-underline-offset: 2px; }
 /* Install: one prompt to paste into an agent, the two commands behind a fold. */
 .install .label { margin: 0 0 14px; }
 .install pre { margin: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: var(--text); font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.install .prompt { display: grid; justify-items: start; gap: 12px; margin: 12px 0 16px; }
-.install .prompt pre { width: 100%; }
+.install .copy { margin-bottom: 8px; }
 .install .copy[hidden] { display: none; }
 .install .soon { margin-bottom: 8px; color: var(--accent); }
 .install summary { width: fit-content; min-height: 36px; padding: 6px 0; color: var(--primary); font-weight: 600; cursor: pointer; }
@@ -206,6 +205,8 @@ a { color: var(--primary); text-underline-offset: 2px; }
 .pagehead { padding-block: 48px 0; }
 .pagehead h1 { margin: 0; font-size: clamp(36px, 6.4vw, 88px); line-height: 0.95; letter-spacing: -0.04em; font-weight: 800; }
 .pagehead + .read { padding-top: 32px; }
+#q-status { margin: 12px 0 24px; color: var(--muted); }
+#q-status:empty { margin: 0; }
 #none { margin: 48px 0; color: var(--muted); }
 #none button { min-height: 36px; margin-left: 8px; padding: 0 12px; border: 1px solid var(--primary); border-radius: var(--radius); background: none; color: var(--primary); font: 600 14px/1 var(--sans); cursor: pointer; }
 #none button:hover { background: var(--surface-2); }
@@ -254,6 +255,10 @@ section[hidden] { display: none; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 24px; align-items: start; }
 /* Masonry: site.js adds .masonry and gives each sheet a row span that matches its height, so short sheets leave no gap. */
 .grid.masonry { grid-auto-rows: 8px; row-gap: 0; }
+/* During a search the groups step aside, so matches from all of them share one grid. */
+.sheets.flat { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); column-gap: 24px; grid-auto-rows: 8px; align-items: start; }
+.sheets.flat section:not([hidden]), .sheets.flat .grid { display: contents; }
+.sheets.flat section > :not(.grid) { display: none; }
 .sheet { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px 16px 12px; }
 .sheet header { display: flex; align-items: baseline; gap: 10px; }

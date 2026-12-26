@@ -9,14 +9,62 @@ const frames = [...document.querySelectorAll('.sheet iframe')];
 const sheets = [...document.querySelectorAll('#gallery .sheet')];
 const q = document.getElementById('q'), qStatus = document.getElementById('q-status'), none = document.getElementById('none');
 let tab = 'all';
+
+// Search. A sheet matches when every word typed starts a word on it (data-q) or one of its related words (data-k, from
+// tools/search-words.json), so "clock" finds the time drum. Endings (-s, -ing, -ed) are forgiven and "drop down" finds "dropdown".
+// Only when nothing matches: one typing mistake per word is forgiven, then the sheets sharing the most words are shown.
+const wordsOf = t => t.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/['\u2019]/g, '').match(/[\p{L}\p{N}]+/gu) || [];
+const SMALL = new Set('a an and are as at by for from i in into is it like of on or that the this to when where which with effect animation interaction ui'.split(' '));
+const index = sheets.map(s => {
+  const w = wordsOf(s.dataset.q + ' ' + (s.dataset.k || ''));
+  return [...new Set([...w, ...w.slice(1).map((x, i) => w[i] + x)])];      // the pairs find "dropdown" in "drop down"
+});
+const vocabulary = [...new Set(sheets.flatMap(s => wordsOf(s.dataset.q + ' ' + (s.dataset.k || ''))))];
+const forms = w => [w, ...['s', 'es', 'ing', 'ed'].filter(e => w.endsWith(e) && w.length - e.length >= 4).map(e => w.slice(0, -e.length)),
+  ...(/(.)\1(ing|ed)$/.test(w) ? [w.replace(/.(ing|ed)$/, '')] : []), ...(w.endsWith('ies') && w.length > 5 ? [w.slice(0, -3) + 'y'] : []), ...(w.endsWith('e') && w.length > 5 ? [w.slice(0, -1)] : [])];
+const has = (i, w) => forms(w).some(f => index[i].some(x => x.startsWith(f)));
+// Letters changed, missing, added or swapped between two words; stops counting above the limit.
+function mistakes(a, b, limit) {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+  let before, last = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(last[j] + 1, row[j - 1] + 1, last[j - 1] + (a[i - 1] !== b[j - 1]));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], before[j - 2] + 1);
+    }
+    before = last; last = row;
+  }
+  return last[b.length];
+}
+function nearest(w) {
+  if (w.length < 4 || sheets.some((_, i) => has(i, w))) return w;
+  const limit = w.length < 8 ? 1 : 2;
+  const near = vocabulary.filter(x => x[0] === w[0] || w.length > 5).map(x => [Math.min(...forms(w).map(f => mistakes(f, x, limit))) + (x[0] !== w[0]) / 2, x]).filter(n => n[0] <= limit).sort((a, b) => a[0] - b[0]);
+  return near.length ? near[0][1] : w;
+}
+let asked, answer;
+function search(text) {
+  if (text === asked) return answer;
+  const typed = wordsOf(text), words = typed.filter(w => !SMALL.has(w));
+  const all = ws => new Set(sheets.filter((_, i) => ws.every(w => has(i, w)) || (ws.length === 2 && has(i, ws.join('')))));
+  let used = words.length ? words : typed, found = all(used), close = false;
+  if (used.length && !found.size) { used = used.map(nearest); found = all(used); close = found.size > 0; }
+  if (used.length > 1 && !found.size) {
+    const score = sheets.map((_, i) => used.filter(w => has(i, w)).length), best = Math.max(...score);
+    if (best) { found = new Set(sheets.filter((_, i) => score[i] === best)); close = true; }
+  }
+  asked = text;
+  return answer = { words: used, found, close };
+}
+
 function show(name, pressed) {
   if (name !== undefined) tab = tabs.some(b => b.dataset.tab === name) ? name : 'all';
   tabs.forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab));
-  // Search: every word typed must start a word in the sheet's data-q text ("arc" finds Arc, not search).
-  const plain = t => ' ' + t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const words = q ? plain(q.value).split(' ').filter(Boolean) : [];
+  const { words, found: matches, close } = search(q ? q.value : '');
   let found = 0;
-  sheets.forEach(s => { s.hidden = !words.every(w => plain(s.dataset.q).includes(' ' + w)); });
+  sheets.forEach(s => { s.hidden = !matches.has(s); });
+  document.querySelector('.sheets')?.classList.toggle('flat', words.length > 0);   // matches from all groups side by side
   sections.forEach(s => {
     const any = [...s.querySelectorAll('.sheet')].some(c => !c.hidden);
     s.hidden = !any || (tab !== 'all' && s.dataset.section !== tab);
@@ -27,7 +75,8 @@ function show(name, pressed) {
   const inUrl = location.hash.slice(1);                                // keep a group named in the address in step with the tab shown
   if (inUrl !== tab && (tabs.some(b => b.dataset.tab === inUrl) || pressed)) history.replaceState(null, '', tab === 'all' ? location.pathname : '#' + tab);
   if (none) none.hidden = found > 0;
-  if (qStatus) qStatus.textContent = words.length ? found + (found === 1 ? ' interaction matches' : ' interactions match') : '';
+  if (qStatus) qStatus.textContent = !words.length || !found ? '' : close ? `Nothing matches exactly. Closest: ${found} for \u201c${words.join(' ')}\u201d`
+    : `${found} ${found === 1 ? 'interaction' : 'interactions'} for \u201c${q.value.trim()}\u201d`;
   frames.forEach(fit);  // frames that loaded while hidden
 }
 if (q) {
@@ -158,8 +207,8 @@ document.querySelectorAll('[data-copy]').forEach(b => {
   b.hidden = false; b.setAttribute('aria-live', 'polite');
   let timer;
   b.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(text.textContent); b.textContent = 'Copied'; }
-    catch { getSelection().selectAllChildren(text); b.textContent = 'Selected, now copy it'; }
+    try { await navigator.clipboard.writeText(text.textContent); b.textContent = 'Copied. Paste it into your agent'; }
+    catch { const fold = text.closest('details'); if (fold) fold.open = true; getSelection().selectAllChildren(text); b.textContent = 'Selected, now copy it'; }
     clearTimeout(timer); timer = setTimeout(() => { b.textContent = label; }, 2500);
   });
 });

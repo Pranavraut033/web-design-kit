@@ -17,7 +17,7 @@ AUTHOR_URL = "https://www.pranavraut.dev/"
 AUTHOR_GITHUB = "https://github.com/Pranavraut033"
 SITE_NAME = "Web Design Kit"  # the gallery inside it is called "UI Interactions"
 DONATE_URL = "https://github.com/sponsors/Pranavraut033"    # e.g. a Ko-fi, GitHub Sponsors or PayPal link
-SITE_URL = "https://ui-interactions.pranavraut.dev/"      # public address (adds canonical, og:url, share image, sitemap)
+SITE_URL = "https://webdesignkit.pranavraut.dev/"      # public address (adds canonical, og:url, share image, sitemap)
 LEGAL_PAGES = [("Privacy", "privacy.html"), ("Imprint", "imprint.html")]  # imprint.html is not in the repository; build_site.py refuses to publish without it
 
 SHORT = 70         # a first sentence shorter than this does not explain an interaction, so the card adds the next
@@ -104,8 +104,12 @@ def read_entry(folder):
             "use": section("When to use"), "avoid": section("When not to use")}
 
 
+SEARCH_WORDS = json.loads((ROOT / "tools/search-words.json").read_text())   # entry id: words people type for it
+
+
 def card(e, n, group):
     # data-q is what the gallery search looks through: name, other names, description, origins, brands, tier and group.
+    # data-k holds related everyday words that are not printed on the card.
     q = html.escape(" ".join([e["name"], e["also"], e["what"], *e["origins"], *(b for _, b, _ in e["first"]), TIER_LABEL.get(e["tier"], e["tier"]), group]).lower())
     i, name, what = html.escape(e["id"]), html.escape(e["name"]), html.escape(e["what"])
     if e["sources"]:
@@ -126,7 +130,7 @@ def card(e, n, group):
     demo = ROOT / "entries" / e["id"] / "demo.html"
     # A demo with nothing to focus would be an invisible Tab stop.
     still = "" if re.search(r"<(button|a |input|select|textarea|summary|md-)|tabindex|tabIndex|contenteditable|createElement\(.button", demo.read_text()) else ' tabindex="-1"'
-    return f"""      <article class="sheet" id="{i}" data-q="{q}">
+    return f"""      <article class="sheet" id="{i}" data-q="{q}" data-k="{html.escape(SEARCH_WORDS.get(e["id"], ""))}">
         <header><span class="no">{n:03d}</span><h3>{name}</h3><span class="badge">{TIER_LABEL.get(e['tier'], html.escape(e['tier']))}</span></header>
         {chips}
         <p>{what}</p>
