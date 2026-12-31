@@ -1,0 +1,35 @@
+# Runs when a version tag is pushed: builds the small zip and publishes the GitHub release.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+# Without this the last step cannot create the release.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag matches the plugin version
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version .claude-plugin/plugin.json)"
+
+      - name: Skill files load in strict agents
+        run: node --test tests/skills/*.test.mjs
+
+      - name: Every interaction entry is complete
+        run: python3 scripts/check_entries.py
+
+      - name: Build the zip
+        run: sh scripts/kit_zip.sh web-design-kit.zip
+
+      # .github/RELEASE_NOTES.md must be committed before the tag, it is read from the tagged checkout.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" web-design-kit.zip --verify-tag --title "Web Design Kit ${GITHUB_REF_NAME#v}" --notes-file .github/RELEASE_NOTES.md

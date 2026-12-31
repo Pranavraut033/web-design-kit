@@ -1,0 +1,11 @@
+{
+  "name": "web-design-kit",
+  "displayName": "Web Design Kit",
+  "description": "Pickiest in the room. Eighteen skills that stop a coding agent from making generic UI. They cover the jobs a design team splits up: brand, words, components, motion (219 interactions with demos), accessibility, speed and launch. Manbun, a short page of design rules, loads by itself in web and app projects. For a marketing site, marketing-website runs them in order.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": { "name": "Pranav Raut", "url": "https://github.com/Pranavraut033" },
+  "homepage": "https://github.com/Pranavraut033/web-design-kit",
+  "repository": "https://github.com/Pranavraut033/web-design-kit",
+  "keywords": ["marketing", "landing-page", "design", "animation", "seo", "gdpr"]
+}

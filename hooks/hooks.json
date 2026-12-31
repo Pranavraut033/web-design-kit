@@ -1,0 +1,20 @@
+{
+  "description": "Manbun: loads the short design rules in hooks/always-on.md, so nobody has to call a skill for them.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/always-on.sh\" SessionStart", "timeout": 5, "statusMessage": "Loading Manbun..." }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/always-on.sh\" SubagentStart", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}

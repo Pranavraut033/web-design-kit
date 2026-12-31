@@ -1,0 +1,35 @@
+# Tests the kit on every push.
+name: Tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kit:
+    # A pull request from this repository is already tested by its push.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Playwright, which drives the Chrome that is already here
+        run: node skills/gdpr-audit/scripts/scan.mjs --install
+      - name: Every interaction entry is complete
+        run: python3 scripts/check_entries.py
+      - name: Skills, hooks and scripts
+        run: node --test --test-concurrency=2 tests/always-on/*.test.mjs tests/auditor/*.test.mjs tests/gdpr-audit/*.test.mjs tests/skills/*.test.mjs tests/entries/*.test.mjs
+      - name: The zip builds
+        run: sh scripts/kit_zip.sh /tmp/web-design-kit.zip
