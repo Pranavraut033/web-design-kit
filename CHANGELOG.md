@@ -7,6 +7,9 @@ Versions up to 0.6.0 come from before this repository.
 
 ## [Unreleased]
 
+### Fixed
+- `ui-interactions` and `gdpr-audit` say so when a skill site delivered them without all their files, and offer the full kit.
+
 ## [1.0.0] - 2026-12-31
 
 ### Added

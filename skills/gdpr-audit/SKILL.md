@@ -44,6 +44,10 @@ If only a repo is given, start its dev server and scan the local URL. Say that p
 
 The script is at `scripts/scan.mjs` under this skill's base directory.
 
+**Is this copy complete?** Some skill sites leave files out. If `data/open-cookie-database.csv` is missing, the scan cannot run. Tell the
+user, and offer to install the full kit as the README at `https://github.com/Pranavraut033/web-design-kit` describes. Install only after
+a yes.
+
 ```bash
 node <base>/scripts/scan.mjs <url> [--out <dir>] [--pages 3] [--locale de-DE] [--proxy <url>] [--headless] [--browser chrome|chromium]
 ```

@@ -14,6 +14,10 @@ own stack.
 
 **The library** is the `library/` folder beside this file: the texts and numbers of every entry, scene and look.
 
+**Is this copy complete?** Some skill sites leave files out. If `references/catalogue.md` or `library/entries/` is missing, tell the
+user, and offer to install the full kit as the README at `https://github.com/Pranavraut033/web-design-kit` describes. Install only after
+a yes. Without it, use the demos online and say that the entry's text and numbers were not available.
+
 **Demos are online,** not in the plugin: `https://webdesignkit.pranavraut.dev`. Each is plain HTML, CSS and JS. To read its code, load the
 page's source (`curl -L`), not a summary of it. No internet: build from the entry's numbers, and say that you did not see the demo.
 
