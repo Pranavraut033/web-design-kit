@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "web-design-kit",
+  "displayName": "Web Design Kit",
+  "description": "Eighteen skills for building websites with a coding agent, from brand and copy to speed and launch. Describe an interaction and it finds the name, with 219 to choose from and a live demo of each.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "author": { "name": "Pranav Raut", "url": "https://github.com/Pranavraut033" },
+  "homepage": "https://webdesignkit.pranavraut.dev/",
+  "repository": "https://github.com/Pranavraut033/web-design-kit",
+  "keywords": ["marketing", "landing-page", "design", "animation", "seo", "gdpr"]
+}
