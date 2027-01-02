@@ -8,6 +8,7 @@ Claude Code, Copilot, Codex, Antigravity, OpenCode or another agent that reads s
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Pranavraut033/web-design-kit)](https://github.com/Pranavraut033/web-design-kit/releases)
 [![Listed on agentskill.sh](https://img.shields.io/badge/agentskill.sh-listed-blue)](https://agentskill.sh/skillsets/web-design-kit)
+[![Listed on AgentSkillsDir](https://img.shields.io/badge/AgentSkillsDir-listed-blue)](https://agentskillsdir.com/plugins/web-design-kit)
 
 They cover the jobs a design team splits up: brand, words, components, motion, accessibility, speed and launch.
 [See every demo](https://webdesignkit.pranavraut.dev/).
